@@ -52,6 +52,7 @@ def css():
 #ld i{display:block;height:8px;border-radius:8px;background:#0a131e;overflow:hidden}#ld u{display:block;height:100%;background:var(--lg);box-shadow:0 0 12px var(--lg);transform:scaleX(0);transform-origin:0 50%;will-change:transform}
 #ld.out{pointer-events:none}#ld.out:before{opacity:0}#ld.out .lb{transform:translateY(105vh) rotate(3deg);transition:transform .55s cubic-bezier(.55,0,.85,.35)}
 @media(prefers-reduced-motion:reduce){#ld.out .lb{transition:none;transform:none}}
+@keyframes ldin{from{transform:translateY(-70vh) rotate(-3deg);opacity:0}}@media(prefers-reduced-motion:no-preference){#ld:not(.out) .lb{animation:ldin .5s cubic-bezier(.2,.85,.3,1) backwards}}
 @media(prefers-reduced-motion:no-preference){.play #home{transition:opacity 0s .44s}.play #ui.fly:not(.again){transition:opacity .12s .46s,visibility 0s .58s}.play #ui.fly:not(.again) h1{animation:none!important}}
 #ui{--gb:3vh}@media(max-height:700px){#ui{--gb:2vh}}#ui.again{padding-bottom:calc(var(--gb) + env(safe-area-inset-bottom))}
 #ui #go{--ink:#14202b;--glo:#ffb02e;--rim:#f3f6f8;isolation:isolate}[data-era=vintage] #ui #go{--ink:#241a14;--glo:#dca545;--rim:#efe2c4}

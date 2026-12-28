@@ -370,14 +370,17 @@
   const LD = document.getElementById('ld'),
     ldN = LD.querySelector('em'),
     ldB = LD.querySelector('u');
-  let ldAt = 0, // the number shown
+  let ldShown = 0,
+    ldAt = 0, // the number shown
     ldTo = 0,
     ldT0 = 0,
     ldMs = 1;
   // on to the next milestone: the bar glides there over `ms`, the number counts up with it
   const prog = (to, ms) => {
-    ldAt = ldAt + (ldTo - ldAt) * Math.min(1, (performance.now() - ldT0) / ldMs);
-    ldTo = to;
+    // (from where the number really is: it is eased, and this used to take the uneased place, which is behind it, so the count stepped back at each milestone)
+    const k = Math.min(1, (performance.now() - ldT0) / ldMs);
+    ldAt = ldAt + (ldTo - ldAt) * (1 - (1 - k) ** 2);
+    ldTo = Math.max(to, ldAt);
     ldT0 = performance.now();
     ldMs = ms;
     ldB.style.transition = `transform ${ms}ms cubic-bezier(.2,.6,.3,1)`;
@@ -386,7 +389,8 @@
   (function count() {
     if (!LD.isConnected) return;
     const k = Math.min(1, (performance.now() - ldT0) / ldMs);
-    ldN.textContent = Math.round(ldAt + (ldTo - ldAt) * (1 - (1 - k) ** 2)) + '%';
+    ldShown = Math.max(ldShown, Math.round(ldAt + (ldTo - ldAt) * (1 - (1 - k) ** 2))); // and it never counts down, whatever happens
+    ldN.textContent = ldShown + '%';
     requestAnimationFrame(count);
   })();
   requestAnimationFrame(() => prog(42, 2600)); // the files coming in and the first rink going up
