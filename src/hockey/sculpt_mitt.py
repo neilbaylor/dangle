@@ -5,6 +5,14 @@ from meshkit import *
 OLD='old' in sys.argv
 BLUE,DB,CREAM,GOLD,TAN,BROWN,DEEP,INK,LACE=map(H,('#2a5bd7','#1c3f9e','#fff4e0','#ffb02e','#c08347','#8a5530','#43261a','#26313c','#fff8ea'))
 if OLD: BLUE,DB,CREAM,GOLD,TAN,BROWN,DEEP,INK,LACE=map(H,('#6b3f20','#4b2b17','#a9692f','#c08a4c','#9a5d2b','#6b3d1d','#2b170c','#241a14','#dcc594'))
+import os
+OPT=int(os.environ.get('MITT','0' if OLD else '1'))          # which paint (glove15): 0 as it was; modern 1 white face, 2 blue face, 3 navy face with gold; old 1 dark oiled hide with pale lacing, 2 tan hide with dark lacing
+TEE=CREAM;SLAB,BAR,FLASH,BIND,WEBV,WEBH,WEBT=CREAM,BLUE,GOLD,BLUE,CREAM,GOLD*.96,BLUE   # the two padded slabs, their long panels, the short flash, the binding; the old web's upright and cross straps and its top bar
+if not OLD and OPT==1: TAN,BROWN,DEEP=map(H,('#f6eeda','#ccd4e4','#8493b6'));TEE=BLUE
+if not OLD and OPT==2: TAN,BROWN,DEEP=map(H,('#2f62dc','#1c3f9e','#0e2258'))
+if not OLD and OPT==3: TAN,BROWN,DEEP=map(H,('#2f3b4a','#1c2531','#0c1118'));BAR,FLASH=GOLD,BLUE
+if OLD and OPT==1: BLUE,DB,CREAM,GOLD,TAN,BROWN,DEEP,INK,LACE=map(H,('#3f2413','#24130a','#7c4b26','#d3b071','#56301a','#391f10','#150b05','#1c130e','#e6d3a2'));SLAB,BIND,WEBV,WEBH,WEBT=CREAM,BLUE,H('#c9a468'),H('#dcc189'),H('#8a5a2e')
+if OLD and OPT==2: BLUE,DB,CREAM,GOLD,TAN,BROWN,DEEP,INK,LACE=map(H,('#8a5a2e','#3a2010','#c58f4e','#5a341c','#b88044','#7a4a24','#22120a','#241a14','#3a2010'));SLAB,BIND,WEBV,WEBH,WEBT=CREAM,BLUE,H('#4b2b17'),H('#5e381d'),H('#6b3f20')
 ss=lambda a,b,x:(lambda t:t*t*(3-2*t))(np.clip((np.asarray(x,float)-a)/(b-a),0,1))
 FINE=.3                                       # laces and stitches get a hair of outline, so they stay laces from across the rink instead of clotting into ink
 RIG=-.118                                     # below this it is the cuff, which never folds
@@ -33,7 +41,7 @@ S2=[1,.84,.64,.44,.22];disc([np.c_[p:=c0+(OUT-c0)*s,Bk(p[:,0],p[:,1])+(.012 if s
 # (the break is left to the shading of the channel: a thin dark strip lying on the leather broke up into dashes at a distance)
 # binding, thick and rounded, with rawhide whipped over it
 e=np.c_[OUT,D(OUT[:,0],OUT[:,1])-.0125];BR=.0128 if OLD else .0135
-m.tube(e,BR,BLUE,n=N_,m=7,closed=True)
+m.tube(e,BR,BIND,n=N_,m=7,closed=True)
 E=spline(e,720,True);dE=np.roll(E,-3,0)-np.roll(E,3,0);dE/=np.linalg.norm(dE,axis=1)[:,None];IN=np.stack([-dE[:,1],dE[:,0]],1);IN*=np.sign(((c0-E[:,:2])*IN).sum(1))[:,None]
 def whip(i,r,c,sl=8):
     Q=[]
@@ -56,29 +64,29 @@ else:
     # finger slab, longer and curved; thumb slab, short and broad
     fw=lambda t:.028+.02*np.sin(np.clip(t*1.12,0,1)*np.pi)**.8;tw=lambda t:.040-.005*t
     m.ink=.6                                  # everything inside the glove is drawn with a finer line than its silhouette
-    m.ribbon(fp,fw,.0125,CREAM,lambda a,b,t:D(a,b)+.0065,n=20,m=10,sq=.42,end=.024,rnd=4)
-    m.ribbon(tp,tw,.0135,CREAM,lambda a,b,t:D(a,b)+.008,n=16,m=10,sq=.38,end=.022,rnd=4)
+    m.ribbon(fp,fw,.0125,SLAB,lambda a,b,t:D(a,b)+.0065,n=20,m=10,sq=.42,end=.024,rnd=4)
+    m.ribbon(tp,tw,.0135,SLAB,lambda a,b,t:D(a,b)+.008,n=16,m=10,sq=.38,end=.022,rnd=4)
     # bold panels: one long sweep, a gold flash, a tip
     F=spline(fp,60);T=spline(tp,60)
     m.ink=.4
     def bar(P,a,b,hw,c,th=.006,h=.0185,n=7,**k): m.ribbon(P[int(a*59):int(b*59)+1],hw,th,c,lambda x,y,t:D(x,y)+h,n=n,m=8,sq=.4,tag=2,rnd=3,**k)
-    bar(F,.07,.55,lambda t:.021+.0115*np.sin(np.clip(t*.85,0,1)*np.pi),BLUE,n=15,end=.014);bar(F,.59,.665,.032,GOLD,n=8,end=.007);bar(F,.71,.92,lambda t:.028-.008*t,BLUE,n=10,end=.014)
-    bar(T,.07,.56,.0235,BLUE,h=.021,n=12,end=.013);bar(T,.61,.7,.024,GOLD,h=.021,n=8,end=.007);bar(T,.75,.94,.021,BLUE,h=.021,n=9,end=.012)
+    bar(F,.07,.55,lambda t:.021+.0115*np.sin(np.clip(t*.85,0,1)*np.pi),BAR,n=15,end=.014);bar(F,.59,.665,.032,FLASH,n=8,end=.007);bar(F,.71,.92,lambda t:.028-.008*t,BAR,n=10,end=.014)
+    bar(T,.07,.56,.0235,BAR,h=.021,n=12,end=.013);bar(T,.61,.7,.024,FLASH,h=.021,n=8,end=.007);bar(T,.75,.94,.021,BAR,h=.021,n=9,end=.012)
 if OLD:
     # basket web: flat leather straps woven over and under, thumb to fingers
     m.ink=.4
     XS=[-.053,-.026,.001,.028,.055];YS=[.092,.114,.136,.158,.18]
     up=lambda i,j:.0052*(1 if (i+j)%2 else -1)
-    m.ribbon([(-.07,.196),(-.02,.2),(.046,.203)],.0095,.0085,BLUE,lambda a,b,t:D(a,b)*.75+.003,n=9,m=7,sq=.7,end=.006,rnd=2)
-    for i,x in enumerate(XS): m.tube([(x,.08,D(x,.08)*.9+.004)]+[(x+(.002 if j%2 else -.002),y,D(x,y)*.86+.007+up(i,j)) for j,y in enumerate(YS)]+[(x,.197,D(x,.197)*.8+.006)],.0056,CREAM,n=15,m=5)
-    for j,y in enumerate(YS): m.tube([(-.078,y-.003,D(-.078,y)+.011)]+[(x,y+(x+.01)*.1,D(x,y)*.86+.007-up(i,j)) for i,x in enumerate(XS)]+[(.078,y+.007,D(.078,y)+.011)],.0056,GOLD*.96,n=17,m=5)
+    m.ribbon([(-.07,.196),(-.02,.2),(.046,.203)],.0095,.0085,WEBT,lambda a,b,t:D(a,b)*.75+.003,n=9,m=7,sq=.7,end=.006,rnd=2)
+    for i,x in enumerate(XS): m.tube([(x,.08,D(x,.08)*.9+.004)]+[(x+(.002 if j%2 else -.002),y,D(x,y)*.86+.007+up(i,j)) for j,y in enumerate(YS)]+[(x,.197,D(x,.197)*.8+.006)],.0056,WEBV,n=15,m=5)
+    for j,y in enumerate(YS): m.tube([(-.078,y-.003,D(-.078,y)+.011)]+[(x,y+(x+.01)*.1,D(x,y)*.86+.007-up(i,j)) for i,x in enumerate(XS)]+[(.078,y+.007,D(.078,y)+.011)],.0056,WEBH,n=17,m=5)
     # rawhide ends tied off and left hanging
     m.tube([(.07,.21,D(.07,.21)+.012),(.084,.222,.02),(.1,.214,.026),(.106,.196,.026)],.003,LACE,n=7,m=4);m.tube([(.07,.21,D(.07,.21)+.012),(.078,.232,.012),(.09,.243,.004)],.003,LACE,n=6,m=4)
 else:
     # single T: a broad pale spine with a bar across and a cap along the top, three fat laces a side out to the boards; nothing thin enough to sparkle
     m.ink=.55;z=lambda x,y:D(x,y)*.93+.0085
-    m.ribbon([(-.074,.187),(-.02,.201),(.05,.206)],.0165,.0085,CREAM,lambda a,b,t:D(a,b)*.72+.004,n=10,m=8,sq=.5,end=.006,rnd=2)
-    m.ribbon([(-.006,.066),(-.008,.14),(-.01,.196)],.0165,.007,CREAM,lambda a,b,t:z(a,b),n=9,m=8,sq=.5,end=.008,rnd=2)
+    m.ribbon([(-.074,.187),(-.02,.201),(.05,.206)],.0165,.0085,TEE,lambda a,b,t:D(a,b)*.72+.004,n=10,m=8,sq=.5,end=.006,rnd=2)
+    m.ribbon([(-.006,.066),(-.008,.14),(-.01,.196)],.0165,.007,TEE,lambda a,b,t:z(a,b),n=9,m=8,sq=.5,end=.008,rnd=2)
     m.ink=FINE
     for sgn,X in((-1,-.086),(1,.084)):
         P=[(-.008+sgn*.012,.084),(X,.112),(-.008+sgn*.012,.142),(X*.94,.172)]
@@ -126,7 +134,10 @@ def fold(V,N,k):
     rig=V[:,1]<RIG;t=np.interp(V[:,0],g,a);c,s=np.where(rig,1,np.cos(t)),np.where(rig,0,np.sin(t));x,z=np.where(rig,V[:,0],np.interp(V[:,0],g,X)),np.where(rig,0,np.interp(V[:,0],g,Z));w=V[:,2]
     return np.c_[x-s*w,V[:,1],z+c*w],np.c_[N[:,0]*c-N[:,2]*s,N[:,1],N[:,0]*s+N[:,2]*c]
 if __name__=='__main__':
-    N=normals(m.V,m.F,m.G);P,Q=fold(m.V,N,0);o=ao(P,Q,m.F,64,.07,occ=(P,m.F[m.T[m.F[:,0]]!=2]));
+    N=normals(m.V,m.F,m.G)
+    if OPT:   # the floor of the pocket faced the shooter square on and caught the light as a pale streak down the break: its facing is tipped down, the deeper the more, so the pocket reads as a dark hollow
+        fl=np.abs(m.V[:,2]-D(m.V[:,0],m.V[:,1]))<1e-6;kk=(.8*ss(.01,.05,-m.V[:,2]))[:,None]*fl[:,None];N=N*(1-kk)+np.array([0,-.92,.38])*kk;N/=np.linalg.norm(N,axis=1)[:,None]
+    P,Q=fold(m.V,N,0);o=ao(P,Q,m.F,64,.07,occ=(P,m.F[m.T[m.F[:,0]]!=2]));
     # the leather itself is a few broad rings: let its shade run smoothly between them instead of blotching point by point
     sh=np.where(m.G<2)[0];E=m.F[np.isin(m.F,sh).all(1)];E=np.r_[E[:,[0,1]],E[:,[1,2]],E[:,[2,0]]];E=np.r_[E,E[:,::-1]]
     for _ in range(3):
