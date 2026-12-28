@@ -1,0 +1,353 @@
+{
+ "amb": {
+  "use": [
+   "ambA"
+  ],
+  "alt": [],
+  "g": 0.637,
+  "up": 1.0,
+  "hit": false,
+  "loop": [
+   0.3,
+   9.0
+  ]
+ },
+ "roar": {
+  "use": [
+   "roarA",
+   "roarB"
+  ],
+  "alt": [],
+  "g": 1.073,
+  "up": 1.0,
+  "hit": false
+ },
+ "groan": {
+  "use": [
+   "groanA",
+   "groanB"
+  ],
+  "alt": [],
+  "g": 1.1,
+  "up": 1.16,
+  "hit": false
+ },
+ "ooh": {
+  "use": [
+   "oohA",
+   "oohB"
+  ],
+  "alt": [],
+  "g": 0.691,
+  "up": 1.0,
+  "hit": false
+ },
+ "shot": {
+  "use": [
+   "shotA",
+   "shotB",
+   "shotC",
+   "back"
+  ],
+  "alt": [],
+  "g": 1.1,
+  "up": 1.6,
+  "hit": true,
+  "lead": 0.002
+ },
+ "shot2": {
+  "use": [],
+  "alt": [
+   "shotA",
+   "shotB",
+   "shotC",
+   "back"
+  ],
+  "g": 1.1,
+  "up": 1.6,
+  "hit": true,
+  "lead": 0.002
+ },
+ "shot3": {
+  "use": [],
+  "alt": [
+   "shotA",
+   "shotB",
+   "shotC"
+  ],
+  "g": 1.1,
+  "up": 1.6,
+  "hit": true,
+  "lead": 0.002
+ },
+ "post": {
+  "use": [
+   "postA",
+   "postB",
+   "postC"
+  ],
+  "alt": [],
+  "g": 1.1,
+  "up": 1.12,
+  "hit": true
+ },
+ "post2": {
+  "use": [],
+  "alt": [
+   "postA",
+   "postB",
+   "postC"
+  ],
+  "g": 1.1,
+  "up": 1.32,
+  "hit": true
+ },
+ "post3": {
+  "use": [],
+  "alt": [
+   "postA",
+   "postB",
+   "postC"
+  ],
+  "g": 1.1,
+  "up": 1.6,
+  "hit": true
+ },
+ "bar": {
+  "use": [],
+  "alt": [
+   "bar"
+  ],
+  "g": 1.1,
+  "up": 1.6,
+  "hit": true
+ },
+ "net": {
+  "use": [
+   "meshA"
+  ],
+  "alt": [],
+  "g": 1.1,
+  "up": 1.27,
+  "hit": true
+ },
+ "glove": {
+  "use": [
+   "gloveA",
+   "gloveC"
+  ],
+  "alt": [],
+  "g": 1.1,
+  "up": 1.6,
+  "hit": true
+ },
+ "pad1": {
+  "use": [
+   "padA",
+   "blockerC"
+  ],
+  "alt": [
+   "padC",
+   "blockerA"
+  ],
+  "g": 1.1,
+  "up": 1.6,
+  "hit": true
+ },
+ "pad2": {
+  "use": [
+   "padC",
+   "blockerA"
+  ],
+  "alt": [
+   "padA",
+   "blockerC"
+  ],
+  "g": 1.1,
+  "up": 1.6,
+  "hit": true
+ },
+ "boards": {
+  "use": [
+   "boardsA",
+   "boardsW"
+  ],
+  "alt": [],
+  "g": 0.971,
+  "up": 1.0,
+  "hit": true
+ },
+ "tap1": {
+  "use": [
+   "tapA"
+  ],
+  "alt": [
+   "tapW"
+  ],
+  "g": 1.1,
+  "up": 1.6,
+  "hit": true
+ },
+ "tap2": {
+  "use": [
+   "tapW"
+  ],
+  "alt": [
+   "tapA"
+  ],
+  "g": 1.1,
+  "up": 1.6,
+  "hit": true
+ },
+ "tap3": {
+  "use": [
+   "ice"
+  ],
+  "alt": [],
+  "g": 1.1,
+  "up": 1.18,
+  "hit": true
+ },
+ "tap4": {
+  "use": [
+   "poke"
+  ],
+  "alt": [
+   "tapA",
+   "tapW"
+  ],
+  "g": 1.1,
+  "up": 1.6,
+  "hit": true
+ },
+ "stop": {
+  "use": [
+   "stopA"
+  ],
+  "alt": [],
+  "g": 0.902,
+  "up": 1.0,
+  "hit": false
+ },
+ "stride1": {
+  "use": [
+   "strideA",
+   "strideB"
+  ],
+  "alt": [],
+  "g": 0.628,
+  "up": 1.0,
+  "hit": false
+ },
+ "stride2": {
+  "use": [],
+  "alt": [
+   "strideA",
+   "strideB"
+  ],
+  "g": 0.68,
+  "up": 1.0,
+  "hit": false
+ },
+ "stride3": {
+  "use": [],
+  "alt": [
+   "strideA",
+   "strideB"
+  ],
+  "g": 0.762,
+  "up": 1.0,
+  "hit": false
+ },
+ "stride4": {
+  "use": [],
+  "alt": [
+   "strideA",
+   "strideB"
+  ],
+  "g": 0.93,
+  "up": 1.0,
+  "hit": false
+ },
+ "stride5": {
+  "use": [],
+  "alt": [
+   "strideA",
+   "strideB"
+  ],
+  "g": 0.715,
+  "up": 1.0,
+  "hit": false
+ },
+ "edge": {
+  "use": [
+   "edge"
+  ],
+  "alt": [],
+  "g": 0.818,
+  "up": 1.0,
+  "hit": false,
+  "loop": [
+   0.1,
+   0.74
+  ]
+ },
+ "ambB": {
+  "use": [
+   "ambB"
+  ],
+  "alt": [],
+  "g": 0.766,
+  "up": 1.0,
+  "hit": false,
+  "loop": [
+   0.3,
+   10.0
+  ]
+ },
+ "horn": {
+  "use": [
+   "horn"
+  ],
+  "alt": [],
+  "g": 1.003,
+  "up": 1.0,
+  "hit": false
+ },
+ "yell1": {
+  "use": [
+   "yell1"
+  ],
+  "alt": [],
+  "g": 0.923,
+  "up": 1.0,
+  "hit": false
+ },
+ "yell2": {
+  "use": [
+   "yell2"
+  ],
+  "alt": [],
+  "g": 0.639,
+  "up": 1.0,
+  "hit": false
+ },
+ "yell3": {
+  "use": [
+   "yell3"
+  ],
+  "alt": [],
+  "g": 1.048,
+  "up": 1.0,
+  "hit": false
+ },
+ "yell4": {
+  "use": [
+   "yell4"
+  ],
+  "alt": [],
+  "g": 1.1,
+  "up": 1.15,
+  "hit": false
+ }
+}

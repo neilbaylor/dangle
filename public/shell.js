@@ -1,0 +1,489 @@
+// Dangle: one page, two looks. Each look has its own folder (modern/, vintage/) with the same five files.
+// The one you're playing loads first; the other is then built quietly behind it, so flipping the switch only has to show it.
+// Until a look has drawn its own first picture, a still of its opening view (ERA/still.jpg) lies over its canvas with the screen already laid out on top,
+// so a look can be shown the moment it is asked for: at load, on a flip made before the other one is ready, and on a phone that keeps one at a time.
+{
+  const D = (window.DANGLE = { modern: {}, vintage: {}, prof: window.DANGLEPROF }), // (prof: the device report, there only when the address has #prof, see prof.js)
+    FILES = ['gloves', 'legs', 'goalie', 'body', 'game'],
+    cover = document.getElementById('cover'),
+    page = document.getElementById('page'),
+    kept = {},
+    WIPE = 460, // ms the circle takes
+    SLICE = 12, // ms of building per frame behind the opening screen
+    other = (era) => (era == 'modern' ? 'vintage' : 'modern'),
+    wait = (ms) => new Promise((r) => setTimeout(r, ms)),
+    calmDown = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const store = (k, v) => {
+    try {
+      return v === undefined ? localStorage.getItem(k) : v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v);
+    } catch {}
+  };
+  let live = null,
+    busy = false,
+    hush = 0; // building behind the scenes holds off until then (the clock's reading): something on screen is in motion
+  const shh = (ms) => (hush = Math.max(hush, performance.now() + ms));
+  // whoever is waiting for a quiet moment is told when things change (a screen comes or goes, a switch ends, someone now wants the look in a hurry), and otherwise looks
+  // again when the hush runs out; once a second at the slowest. (It used to look five times a second, through every rush.)
+  const waiting = new Set(),
+    nudge = () => {
+      for (const f of [...waiting]) f();
+    };
+  // a phone that ran out of memory holding both rinks twice today keeps just one from then on, and builds the other when asked
+  let strikes = (store('dangle-two') || '').split(','),
+    solo = strikes[0] >= 2 && Date.now() - strikes[1] < 864e5;
+  if (!(Date.now() - strikes[1] < 864e5)) strikes = [0, 0];
+  if (/\bone\b/.test(location.hash)) solo = true; // test link #one: keep only the rink on screen (is it the second one that slows a phone down?)
+
+  // fetched once each. For a look built behind the scenes (`h` given, nobody waiting for it) the files are run one at a time, each at a quiet moment:
+  // running one is a long stretch of work that cannot be stopped once begun
+  const file = (era, f) =>
+    new Promise((ok, no) => {
+      const s = document.createElement('script');
+      s.src = era + '/' + f + '.js';
+      s.async = false;
+      s.onload = ok;
+      s.onerror = no;
+      document.head.append(s);
+    });
+  const load = (era, h) =>
+    (D[era].ready ??= (
+      h && !h.rush
+        ? (async () => {
+            for (const f of FILES) {
+              await h.pause();
+              await file(era, f);
+            }
+          })()
+        : Promise.all(FILES.map((f) => file(era, f)))
+    ).catch((e) => {
+      D[era].ready = null;
+      throw e;
+    }));
+  const pill = (h, era) => {
+    h.root.querySelector('#eM').setAttribute('aria-pressed', era == 'modern');
+    h.root.querySelector('#eV').setAttribute('aria-pressed', era == 'vintage');
+  };
+  // a good moment to build behind the scenes: the opening or between-shots screen is up and has settled (no switch under way, no entrance, letters or goal lamp playing, no tap just made)
+  const resting = () => !busy && performance.now() >= hush && (!live || /title|wait/.test(live.root.className));
+  const hands = (h, hand) => {
+    h.root.querySelector('#hL').setAttribute('aria-pressed', hand != -1);
+    h.root.querySelector('#hR').setAttribute('aria-pressed', hand == -1);
+  };
+  // the pictures on a look's screen, decoded before it is shown so nothing pops in (but never waited on for long)
+  const pictures = (h, ms) => Promise.race([Promise.all([...h.root.querySelectorAll('img')].map((i) => i.decode?.().catch(() => {}))), wait(ms)]);
+
+  // builds a look; `rush` means someone is waiting for it, otherwise it goes up in small steps while nothing much is happening
+  // `later` means only its screen for now: the 3D waits for h.start()
+  const make = (era, rush, later) => {
+    const root = document.createElement('div'),
+      still = new Image(),
+      h = { era, root, rush, still, on: false, ready: false, last: performance.now() };
+    root.className = 'look title';
+    root.dataset.era = era;
+    root.dataset.hold = ''; // being built: the still shows, nothing takes a tap, the button says so
+    root.append(document.getElementById('t-' + era).content.cloneNode(true));
+    still.className = 'still';
+    still.alt = '';
+    still.src = era + '/still.jpg';
+    root.querySelector('canvas').after(still);
+    pill(h, era);
+    hands(h, store('dangle-hand'));
+    // a screen's pieces slide in as it comes up (see the sheet): #ui gets `in` for a moment each time the between-shots screen appears,
+    // and the look that opened the page drops its `data-in` once the opening screen has been left, so its entrance never plays twice
+    let was = 'title',
+      tm = 0;
+    new MutationObserver(() => {
+      const n = root.className.replace('look', '').trim(),
+        ui = root.querySelector('#ui');
+      if (n == was) return;
+      // the screen that is coming up has the page to itself while it arrives. Between shots the next tap is usually a second or two away, and a stretch of building
+      // would show as a hitch in the goalie and the crowd: there it only goes on once the screen has been left standing for 4 s (after a goal 6 s: the lamp's show)
+      if (h == live) shh(n != 'wait' ? 700 : root.querySelector('#score.hit') ? 6000 : 4000);
+      nudge();
+      if (n == 'wait') {
+        ui.classList.add('in');
+        clearTimeout(tm);
+        tm = setTimeout(() => ui.classList.remove('in'), 520);
+      }
+      // Tap to start: the big title does not just leave, it flies up into the corner and becomes the small one there
+      if (n == 'play' && was == 'title' && !calmDown && h == live) {
+        ui.classList.add('fly'); // before anything is measured: measuring starts the screen's fade, and with this on it waits until the title has landed (the usual lift is off too)
+        const h1 = ui.querySelector('h1'),
+          a = h1?.querySelector('svg')?.getBoundingClientRect(),
+          b = root.querySelector('#home svg')?.getBoundingClientRect();
+        if (a?.width && b?.width && h1.animate) {
+          h1.style.transformOrigin = '0 0';
+          // the picture can sit a little way inside the heading (a margin above it), and that gap shrinks with the rest: allow for it, or the title lands short
+          const o = h1.getBoundingClientRect(),
+            k = b.width / a.width;
+          const fl = h1.animate([{ transform: 'translate(0px,0px) scale(1)', opacity: 1 }, { transform: `translate(${(b.left - o.left - (a.left - o.left) * k).toFixed(1)}px,${(b.top - o.top - (a.top - o.top) * k).toFixed(1)}px) scale(${k.toFixed(4)})`, opacity: 1 }], { duration: 440, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' });
+          const done = () => setTimeout(() => (fl.cancel(), (h1.style.transformOrigin = ''), ui.classList.remove('fly')), 300); // once the screen has faded out over it
+          fl.finished.then(done, done);
+        } else ui.classList.remove('fly');
+      }
+      if ('in' in root.dataset) n == 'play' && was == 'title' ? setTimeout(() => delete root.dataset.in, 600) : delete root.dataset.in;
+      was = n;
+    }).observe(root, { attributes: true, attributeFilter: ['class'] });
+    // its own picture is up: the still dissolves into it (or just goes, if nobody is looking)
+    h.show = (seen) => {
+      delete root.dataset.hold;
+      if (!still.isConnected) return;
+      if (!seen || !still.animate) return still.remove();
+      requestAnimationFrame(() => still.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: 'ease-out' }).finished.then(() => still.remove()));
+    };
+    // a tap anywhere on the toggle flips it
+    root.querySelector('#eM').onclick = root.querySelector('#eV').onclick = (e) => flip(other(era), e.currentTarget);
+    // a thumb coming down on the switch: the other look's pictures are got ready before it lifts
+    root.querySelector('#era').addEventListener('pointerdown', () => {
+      const o = kept[other(era)];
+      if (!o) return;
+      pictures(o, 0);
+      // ...and the rink itself is woken: full-size buffers and one picture drawn out of sight (the first switch stalled 120 ms on a phone doing this as the wipe began).
+      // If the thumb slides off and nothing is switched, it is put away again.
+      if (o.ready && o != live && !busy && o.wake) {
+        try {
+          o.wake(live.state?.().q);
+        } catch {}
+        clearTimeout(o.nap);
+        o.nap = setTimeout(() => o != live && !busy && o.rest?.(), 3000);
+      }
+    });
+    h.quick = () => h.rush;
+    // waits for a quiet moment, and then for the frame after it to have been drawn
+    h.pause = () =>
+      new Promise((r) => {
+        let tm = 0;
+        const go = () => {
+          clearTimeout(tm);
+          if (h.rush || (resting() && !document.hidden)) {
+            waiting.delete(go);
+            requestAnimationFrame(() => setTimeout(r, 0));
+          } else {
+            waiting.add(go);
+            tm = setTimeout(go, Math.min(1000, Math.max(30, hush - performance.now() + 5)));
+          }
+        };
+        go();
+      });
+    h.breathe = async () => {
+      if (h.dead) throw new Error('dropped');
+      // behind the opening screen it works in longer stretches than behind the between-shots view: nothing there is moving fast enough to show it
+      if (h.rush || performance.now() - h.last < (live && /title/.test(live.root.className) ? SLICE : 5)) return;
+      window.SLICES?.push([Math.round(performance.now() - h.last), new Error().stack.split('\n')[2]?.match(/:(\d+):\d+\)?$/)?.[1]]); // for firstflip.py: how long each stretch of building ran, and where it stopped
+      live?.calm?.(20);
+      await h.pause();
+      h.last = performance.now();
+    };
+    root.querySelector('canvas').addEventListener('webglcontextlost', () => {
+      if (h.dead) return;
+      if (h == live) return location.reload(); // the phone took the 3D away: a fresh page brings it back
+      h.dead = true;
+      solo = true;
+      if (kept[era] == h) delete kept[era];
+      root.remove();
+    });
+    page.append(root);
+    kept[era] = h;
+    h.start = () =>
+      (h.done ??= load(era, h)
+        .then(() => window.DANGLESND?.up) // sound asked for (#sound-N): its worker gets going first, so it works beside the build, not after it
+        .then(() => ((h.last = performance.now()), D[era].game(h, D[era])))
+        .then(() => {
+          h.ready = true;
+          if (!h.held) h.show(false); // nobody has it on screen: no need for the still any more
+          pictures(h, 0);
+        })
+        .catch((e) => {
+          if (kept[era] == h) delete kept[era];
+          h.dead = true;
+          root.remove();
+          throw e;
+        }));
+    D.prof?.look(h);
+    if (!later) h.start();
+    return h;
+  };
+  const drop = (h) => {
+    h.dead = true;
+    if (kept[h.era] == h) delete kept[h.era];
+    h.kill?.();
+    h.root.remove();
+  };
+  // the other rink, ready behind the scenes
+  const prepare = async (fast) => {
+    const era = other(live.era);
+    if (solo || kept[era]) return;
+    store('dangle-two', [+strikes[0] + 1, Date.now()].join());
+    const h = make(era, !!fast); // `fast`: the page is waiting for it behind the loader, so it goes up flat out
+    try {
+      await h.done;
+      if (h != live && !busy) h.rest();
+    } catch {}
+    D.at2 ??= Math.round(performance.now());
+    setTimeout(() => store('dangle-two', null), 15000);
+  };
+  addEventListener('pagehide', () => solo || store('dangle-two', null));
+  document.addEventListener('visibilitychange', () => nudge());
+
+  // the new rink opens up in a circle from under your thumb, the old one holding still beneath it
+  const iris = async (h, from) => {
+    if (!h.root.animate) return;
+    if (calmDown) return h.root.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250 }).finished;
+    const b = from?.getBoundingClientRect(),
+      x = b?.width ? b.left + b.width / 2 : innerWidth / 2,
+      y = b?.width ? b.top + b.height / 2 : innerHeight / 2,
+      r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) + 14,
+      r0 = Math.min(b?.width ? Math.min(b.width, b.height) * 0.42 : 0, r * 0.2), // it starts the size of the picture you pressed, not from a point
+      o = { duration: WIPE, easing: 'cubic-bezier(.3,.1,.2,1)' }, // off quickly, then it settles over the far corner
+      ring = document.createElement('div');
+    ring.id = 'ring';
+    ring.className = h.era;
+    Object.assign(ring.style, { left: x - r + 'px', top: y - r + 'px', width: r * 2 + 'px', height: r * 2 + 'px' });
+    page.append(ring);
+    ring.animate([{ transform: `scale(${r0 / r})` }, { transform: 'scale(1)' }], o);
+    try {
+      await h.root.animate([{ clipPath: `circle(${r0}px at ${x}px ${y}px)` }, { clipPath: `circle(${r}px at ${x}px ${y}px)` }], o).finished;
+    } finally {
+      ring.remove();
+    }
+  };
+  const above = (h, old) => {
+    h.root.style.zIndex = 2;
+    old.root.style.zIndex = 1;
+  };
+  async function flip(era, from) {
+    if (busy || !live || era == live.era) return;
+    busy = true;
+    const old = live,
+      st = old.state();
+    pill(old, era); // the switch answers at once
+    try {
+      let h = solo ? null : kept[era];
+      if (h?.warm && !h.ready) {
+        // built, and only running through a rush out of sight: that stops at its next breath, so there is nothing to wait for
+        h.rush = true;
+        nudge();
+        await h.done;
+      }
+      if (h?.ready) {
+        // it's there already: show it (its pictures were decoded when it was built, and again as the thumb came down)
+        old.on = false;
+        above(h, old);
+        h.resume(st);
+        h.calm(45); // the wipe
+        live = h;
+        h.root.dataset.on = '';
+        await iris(h, from);
+        delete old.root.dataset.on;
+        pill(old, old.era);
+        old.rest();
+      } else {
+        // Not built yet (asked for early, or a phone that keeps one rink at a time): the wipe opens at once all the same, onto a still of the other rink
+        // with its screen already laid out, and the real thing takes the still's place as soon as it is up. Between shots only the still: a rush is coming.
+        h ??= make(era, false, true);
+        h.held = true;
+        hands(h, st.h);
+        h.root.dataset.hold = st.w ? 'away' : '';
+        above(h, old);
+        await pictures(h, 60);
+        old.on = false; // the old rink holds still under the wipe
+        h.root.dataset.on = '';
+        if (!solo) h.start(); // it goes on building in small steps under the wipe
+        const got = solo && load(era).catch(() => 0);
+        await iris(h, from);
+        if (solo && !(await got)) {
+          drop(h); // no connection: stay as we were
+          old.resume(st);
+          throw 0;
+        }
+        delete old.root.dataset.on;
+        if (solo) {
+          drop(old); // one rink at a time: the old one goes before the new one is built
+          live = null;
+        }
+        h.rush = true; // nothing is moving on screen now: everything it has
+        nudge();
+        try {
+          await h.start();
+        } catch (e) {
+          if (!solo) {
+            // no connection: back to the one we had
+            old.root.dataset.on = '';
+            old.resume(st);
+            throw e;
+          }
+          store('dangle-era', era);
+          return location.reload();
+        }
+        h.resume(st);
+        live = h;
+        h.show(true);
+        if (!solo) {
+          pill(old, old.era);
+          old.rest();
+        }
+      }
+      store('dangle-era', era);
+    } catch {
+      if (live == old) pill(old, old.era); // stay as we were
+    }
+    busy = false;
+    nudge();
+  }
+  // a thumb has just come down: whatever it starts gets the next half second to itself
+  for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => shh(500), true);
+  // iOS: no copy menu, magnifier or text selection while a thumb is held down. Buttons still get their taps.
+  const quiet = (e) => {
+    if (e.cancelable && !e.target.closest?.('button')) e.preventDefault();
+  };
+  if (!/\blighttouch\b/.test(location.hash)) {
+    // (test word #lighttouch: touches are only listened to, see the head of the page; the style sheet alone keeps selection and scrolling off)
+    document.addEventListener('touchstart', quiet, { passive: false });
+    document.addEventListener('touchmove', quiet, { passive: false });
+  }
+  for (const t of ['contextmenu', 'selectstart', 'dragstart']) document.addEventListener(t, (e) => e.preventDefault());
+
+  // test links for the title's entrance: an address ending in #title-a ... #title-d puts t-a ... t-d on the page (see the sheet); without one the title stands still.
+  // `lv` goes on once the first rink is live. The written title (b) is shown through a mask (#pen, made by tips/penmake.py) only while it is being written.
+  const tt = /\btitle-([a-d0])\b/i.exec(location.hash)?.[1].toLowerCase() || 'a', // the deke-in is the title's entrance; #title-b, c, d try the others, #title-0 none
+   
+    TITLE = () => {
+      const h = document.documentElement,
+        g = tt == 'b' && !calmDown && first.root.querySelector('#ui .wr');
+      h.classList.add('lv');
+      if (!g || !document.getElementById('pen')) return;
+      g.setAttribute('mask', 'url(#pen)');
+      setTimeout(() => g.removeAttribute('mask'), 2600);
+    };
+  if (tt) document.documentElement.classList.add('t-' + tt);
+  { const pk = /\bpuck-([134])\b/.exec(location.hash)?.[1]; if (pk) document.documentElement.classList.add('pk-' + pk); } // (the puck's arrival, being tried)
+  // Both rinks are built before the opening screen shows, behind a small loader over the still: after that the look switch is always instant.
+  document.documentElement.classList.add('ld');
+  // The loading screen: the rink's still, dimmed, and a scoreboard hung over it with the owl, WARMING UP, a percentage and a bar. The bar is moved by
+  // the browser's own compositor (a long transition toward the next milestone), so it keeps moving while the page is busy building a rink; the number
+  // follows it when the page gets a turn. When all is ready the board drops away, the dimming lifts and the opening screen makes its entrance.
+  document.body.insertAdjacentHTML(
+    'beforeend',
+    '<div id="ld" role="progressbar" aria-label="Loading"><div class="lb"><svg viewBox="0 0 768 768" aria-hidden="true"><circle cx="384" cy="384" r="370" fill="var(--o1)"/><circle cx="384" cy="384" r="340" fill="var(--o4)"/><circle cx="384" cy="384" r="322" fill="var(--o2)"/><circle cx="384" cy="384" r="300" fill="var(--o3)"/><path d="M194 169Q264 234 384 226Q504 234 574 169Q619 414 504 549Q384 634 264 549Q149 414 194 169Z" fill="var(--o4)"/><circle cx="300" cy="354" r="82" fill="var(--o2)"/><circle cx="304" cy="354" r="42" fill="var(--o5)"/><circle cx="468" cy="354" r="82" fill="var(--o2)"/><circle cx="464" cy="354" r="42" fill="var(--o5)"/><path d="M356 296L219 246M412 296L549 246" stroke="var(--o5)" stroke-width="22" stroke-linecap="round"/><path d="M360 400L408 400L384 462Z" fill="var(--o5)"/><path d="M310 480l24 22l24-22M360 480l24 22l24-22M410 480l24 22l24-22M335 520l24 22l24-22M385 520l24 22l24-22" fill="none" stroke="var(--o1)" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/></svg><b>WARMING UP</b><em>0%</em><i><u></u></i></div></div>',
+  );
+  if (document.documentElement.dataset.era == 'vintage') document.getElementById('ld').classList.add('v');
+  const LD = document.getElementById('ld'),
+    ldN = LD.querySelector('em'),
+    ldB = LD.querySelector('u');
+  let ldAt = 0, // the number shown
+    ldTo = 0,
+    ldT0 = 0,
+    ldMs = 1;
+  // on to the next milestone: the bar glides there over `ms`, the number counts up with it
+  const prog = (to, ms) => {
+    ldAt = ldAt + (ldTo - ldAt) * Math.min(1, (performance.now() - ldT0) / ldMs);
+    ldTo = to;
+    ldT0 = performance.now();
+    ldMs = ms;
+    ldB.style.transition = `transform ${ms}ms cubic-bezier(.2,.6,.3,1)`;
+    ldB.style.transform = `scaleX(${to / 100})`;
+  };
+  (function count() {
+    if (!LD.isConnected) return;
+    const k = Math.min(1, (performance.now() - ldT0) / ldMs);
+    ldN.textContent = Math.round(ldAt + (ldTo - ldAt) * (1 - (1 - k) ** 2)) + '%';
+    requestAnimationFrame(count);
+  })();
+  requestAnimationFrame(() => prog(42, 2600)); // the files coming in and the first rink going up
+  let up = false;
+  const beat = (v) => {
+      try {
+        return v ? localStorage.setItem('dangle-beat', v) : localStorage.getItem('dangle-beat');
+      } catch {}
+    },
+    steady = () =>
+      new Promise((res) => {
+        const fast = beat() == '120',
+          t0 = performance.now();
+        let last = 0,
+          ok = 0;
+        const f = (t) => {
+          ok = last && t - last < (fast ? 10.5 : 21) ? ok + 1 : 0;
+          last = t;
+          if (ok >= (fast ? 24 : 12) || performance.now() - t0 > (fast ? 3200 : 1500) || document.hidden) return (D.warm = Math.round(performance.now() - t0)), res();
+          requestAnimationFrame(f);
+        };
+        requestAnimationFrame(f);
+      });
+  // what this screen can do is remembered for next time: eight seconds in, the middle one of 40 frame gaps
+  setTimeout(() => {
+    const g = [];
+    let last = 0;
+    const f = (t) => {
+      if (last) g.push(t - last);
+      last = t;
+      if (g.length < 40) requestAnimationFrame(f);
+      else beat(g.sort((a, b) => a - b)[20] < 10.5 ? '120' : '60');
+    };
+    document.hidden || requestAnimationFrame(f);
+  }, 12000);
+  const first = make(document.documentElement.dataset.era, true);
+  first.held = true;
+  let IN = performance.now(); // ... which takes 2 s from here (see the sheet: the puck is the last thing to settle)
+  // once it is over the page forgets it was made: from then on the pieces carry no finished animations, and leaving the screen is the plain case (see the sheet)
+  first.root.dataset.on = '';
+  delete document.documentElement.dataset.era; // from here on each look carries its own
+  const hot = window.claude?.hot,
+    start = (d) =>
+      first.done.then(
+        async () => {
+          live = first;
+          prog(solo ? 86 : 74, solo ? 700 : 2400); // the second rink
+          if (!solo) await prepare(true).catch(() => 0);
+          prog(90, 500); // the music and the sounds // (a phone that keeps one rink at a time skips this and builds the other when asked)
+          await Promise.race([D.settle?.(), wait(250)]); // the music hands its pieces to the decoder now, behind the loader, not on the opening screen's first second (music.js; nothing to wait for with #quiet)
+          const st = first.state();
+          first.resume({ ...st, ...(d?.n ? { g: d.g, n: d.n, y: d.y } : {}), ...(d?.h ? { h: d.h } : {}), w: false });
+          first.calm(240); // the first 4 s: Neil's iPhone ran at 43 a second for 3 s here, then a steady 60 for the rest of the visit
+          await window.DANGLESND?.ready;
+          // The rink is live and drawing now, out of sight under the still. It is not shown until it runs smoothly: a phone's first second or two of a
+          // new page is its worst (pictures still going to the graphics chip, a 120-a-second screen not yet up to speed: Neil's iPhone made 44 frames a
+          // second for the first two seconds of the opening screen, then 120). So the loader stays up until frames come evenly at the screen's own pace
+          // (at 120 if this phone has been seen to do 120 before), or for a few seconds at most.
+          prog(98, 1400); // and a moment for the rink to get up to speed
+          if (/\bholdload\b/.test(location.hash)) await new Promise(() => 0); // a test link: the loading screen stays up, to be looked at
+          await Promise.race([window.DANGLEFRESH, wait(21000)]); // served from its own address: a newer build, if the network has one, is taken now (the page reloads into it) and never once the game is showing
+          window.DANGLEUP = true;
+          await steady();
+          prog(100, 160);
+          first.show(true); // sound asked for (#sound-N): its buffers are made before the opening screen shows, never during play
+          D.at1 = Math.round(performance.now());
+          up = true;
+          document.documentElement.classList.remove('ld');
+          LD.classList.add('out'); // the board drops away
+          setTimeout(() => LD.remove(), 700);
+          first.root.dataset.in = ''; // the opening screen makes its entrance now, once
+          IN = performance.now();
+          setTimeout(() => /title/.test(first.root.className) && delete first.root.dataset.in, 2100);
+          setTimeout(TITLE, 30); // the rink is live and the page can draw again: the part of a title entrance that needs it
+          setTimeout(prepare, Math.max(320, IN + 2050 - performance.now())); // the other rink starts going up as soon as this one has faded in and the opening screen's entrance is over: its files are here already (see the head of the page)
+        },
+        () => {
+          page.innerHTML = '<div class="look" data-on><div id="msg">Couldn’t load the game. Check your connection and reload.</div></div>';
+        },
+      );
+  D.now = () => (up ? live?.era : undefined);
+  D.at = () => (live && up ? live.root.className.replace('look', '').trim() : 'loading');
+  D.eye = () => live?.eye?.();
+  D.two = () => Object.values(kept).filter((h) => h.ready).length;
+  // test links for the counter (see counter.js): only an address ending in #lamp-a, #lamp-b or #lamp-c ever loads lamps.js
+  const trial = () => {
+    if (!/^#lamp/i.test(location.hash)) return;
+    LAMPS();
+    if (document.getElementById('more')) return;
+    const s = document.createElement('script');
+    s.id = 'more';
+    s.src = 'lamps.js';
+    document.head.append(s);
+  };
+  addEventListener('hashchange', trial);
+  trial();
+  hot?.snapshot?.(() => live?.state?.() ?? {});
+  hot?.ready ? hot.ready(start) : start(hot?.data);
+}
+

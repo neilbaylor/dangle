@@ -1,0 +1,10 @@
+node_modules
+*.png
+*.jpg
+dbg*.html
+v[0-9]*.html
+!v39.html
+g[0-9A-Zv]*.html
+h[0-9].html
+t[0-9]*.html
+__pycache__

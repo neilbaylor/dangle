@@ -1,0 +1,18 @@
+s=open('index.html').read()
+def r(a,b):
+    global s
+    assert s.count(a)>=1,a[:110]; s=s.replace(a,b,1)
+r("S.by+=((sq?S.veer*.38:0)-S.by)*ease(sq?13:4)","S.by+=((sq?clamp(S.ya||0,-1.25,1.25)*.9+S.veer*.1:0)-S.by)*ease(sq?12:4)")
+r("const lean=S.br*","S.ya=S.phase=='skate'?0:Math.atan2(cam.position.x-F.x,cam.position.z-F.z);const lean=S.br*")
+r("S.veer*1.02,k)","S.veer*1.42-S.by,k)")
+r("inner.scale.y=1-.3*S.foc","inner.scale.y=1-.3*S.foc*(1-S.skid)")
+r("S.bx+s*.07,k)","S.bx+s*.12,k)");r("bz-1.42-lead*.19,k)","bz-1.04-lead*.17,k)")
+r("hip=V(S.bx+s*.15,.7-k*.06,bz+.12-k*.1)","hip=V(S.bx+s*(.15+k*.03),.7-k*.12,bz+.12)")
+r("S.bx+s*.13+S.veer*.07,k),.47+k*.05+q*.05*going,bz-.6+out*.12*going-k*(.36+lead*.1))","S.bx+s*.19,k),.47+k*.1+q*.05*going,bz-.6+out*.12*going-k*(.1+lead*.1))")
+r("const lz=-1.42+(q%2?-.2:.14)","const lz=-1.06+(q%2?-.2:.14)");r("f=1.5,x0=","f=1.12,x0=")
+r("V(bx+.46,.62+bob,bz-.6),S.foc)","V(bx+.46-S.skid*.06,.62+S.skid*.36+bob,bz-.6-S.skid*.12),S.foc)")
+r("-(A<.8?.1:.06)","-(A<.8?.05:.04)")
+r("float s=1.-smoothstep(mix(.25,0.,soft),1.,d);","float s=1.-smoothstep(mix(.45,.8,soft),1.,d);")
+r("mix(vec3(.80,.89,.98),vec3(1.),1.-gl_PointCoord.y*.8)","mix(vec3(1.),vec3(.52,.68,.87),clamp(smoothstep(.5,1.,d)*.75+(gl_PointCoord.y-.45)*.8,0.,1.))")
+r("a=(k-q)*.6;","a=(k-q)*.85;")
+open('index.html','w').write(s)

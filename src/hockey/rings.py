@@ -1,0 +1,58 @@
+# alternatives to the word ring at the top of the arena, in both looks -> /tmp/m2/ring_*.png
+import subprocess
+from playwright.sync_api import sync_playwright
+OPT=r'''  const led = ((OPT, OLD) => {
+    const put = (g, m) => { const q = new T.Mesh(g, m); q.frustumCulled = false; stands.add(q); return q; };
+    const AL = []; { let d = 0; path.forEach(([x, z, a, b], i) => { if (i) { const p = path[i - 1]; d += Math.hypot(x + a * 10 - p[0] - p[2] * 10, z + b * 10 - p[1] - p[3] * 10); } AL.push(d); }); }
+    const at = (s, o) => { let i = 1; while (i < AL.length - 1 && AL[i] < s) i++; const p = path[i - 1], q = path[i], t = (s - AL[i - 1]) / Math.max(1e-6, AL[i] - AL[i - 1]), a = mix(p[2], q[2], t), b = mix(p[3], q[3], t); return [mix(p[0], q[0], t) + a * o, mix(p[1], q[1], t) + b * o, a, b]; };
+    let mid = 0, best = 1e9; for (let s = 0; s < AL[AL.length - 1]; s += 0.1) { const c = at(s, 10); if (c[1] < 0 && Math.abs(c[0]) < best) { best = Math.abs(c[0]); mid = s; } }
+    const flatM = (c) => new T.MeshBasicMaterial({ color: c });
+    const truss = (z, y, c, h = 1.1) => { const g = new Part(), W = 40; g.add(new T.BoxGeometry(W, 0.16, 0.16), c, [0, y, z]).add(new T.BoxGeometry(W, 0.12, 0.12), c, [0, y - h, z]); for (let i = -13; i < 13; i++) g.add(new T.BoxGeometry(0.075, Math.hypot(h, 1.5), 0.075), c, [i * 1.5 + 0.75, y - h / 2, z], [0, 0, (i % 2 ? 1 : -1) * Math.atan2(1.5, h)]); const o = g.build(false); const q = o.geometry ? o : o.children[0]; put(q.geometry, new T.MeshBasicMaterial({ vertexColors: true })); };
+    const strip2 = (o0, y0, o1, y1, m, per = 1) => { const P = [], U = [], I = []; path.forEach(([x, z, a, b], i) => { P.push(x + a * o0, y0, z + b * o0, x + a * o1, y1, z + b * o1); U.push(AL[i] / per, 0, AL[i] / per, 1); if (i) I.push(i * 2 - 2, i * 2, i * 2 - 1, i * 2, i * 2 + 1, i * 2 - 1); }); const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g.setIndex(I); m.side = T.DoubleSide; return put(g, m); };
+    const C1 = OLD ? '#4a3320' : '#24405a', C2 = OLD ? '#3a2818' : '#1b3147', C3 = OLD ? '#2e1f12' : '#152738';
+    if (OPT == 1 || OPT == 2) { if (OPT == 1) { truss(-13.6, 8.6, C2, 0.8); truss(-10.5, 9.35, OLD ? '#5e4229' : '#2f5270', 0.95); } else { truss(-13.5, 11.2, C1); truss(-9, 12.4, C2); truss(-4, 13.4, C3); } }
+    if (OPT == 2) {
+      const owl = (x, cx, cy, r, c, d) => { x.fillStyle = c; x.beginPath(); x.moveTo(cx - r, cy - r * 1.05); x.quadraticCurveTo(cx - r * 0.6, cy - r * 0.72, cx, cy - r * 0.76); x.quadraticCurveTo(cx + r * 0.6, cy - r * 0.72, cx + r, cy - r * 1.05); x.quadraticCurveTo(cx + r * 1.2, cy + r * 0.2, cx + r * 0.6, cy + r * 0.85); x.quadraticCurveTo(cx, cy + r * 1.25, cx - r * 0.6, cy + r * 0.85); x.quadraticCurveTo(cx - r * 1.2, cy + r * 0.2, cx - r, cy - r * 1.05); x.fill(); for (const s of [-1, 1]) { x.fillStyle = d; x.beginPath(); x.arc(cx + s * r * 0.42, cy - r * 0.12, r * 0.38, 0, 7); x.fill(); x.fillStyle = c; x.beginPath(); x.arc(cx + s * r * 0.4, cy - r * 0.12, r * 0.17, 0, 7); x.fill(); } x.fillStyle = d; x.beginPath(); x.moveTo(cx - r * 0.13, cy + r * 0.2); x.lineTo(cx + r * 0.13, cy + r * 0.2); x.lineTo(cx, cy + r * 0.5); x.fill(); };
+      const K = OLD ? [['#2f5a3f', '#e6d3a8'], ['#e2d2ab', '#7a2f22'], ['#7a2f22', '#e6d3a8'], ['#c39a4c', '#2c2016']] : [['#2a5bd7', '#fff4e0'], ['#f3efe4', '#1c3f9e'], ['#ffb02e', '#14202b'], ['#1c3f9e', '#ffb02e']];
+      const N = OLD ? ['4', 'O', '1', 'O', '9', '7'] : ['31', 'O', '9', '17', 'O', '4'];
+      const tx = N.map((n, i) => { const [bg, fg] = K[i % 4]; return new T.MeshBasicMaterial({ transparent: true, side: T.DoubleSide, color: OLD ? new T.Color(0.62, 0.56, 0.48) : new T.Color(0.66, 0.7, 0.78), map: canvasTex(256, 416, (x, w, h) => { x.fillStyle = bg; x.beginPath(); x.moveTo(6, 0); x.lineTo(w - 6, 0); x.lineTo(w - 6, h - 80); if (OLD) { x.lineTo(w / 2, h - 6); } else { x.lineTo(w - 6, h - 6); x.lineTo(w / 2, h - 70); x.lineTo(6, h - 6); } x.lineTo(6, h - 80); x.fill(); x.fillStyle = fg; x.fillRect(6, 26, w - 12, 10); x.fillRect(6, 44, w - 12, 5); if (n == 'O') owl(x, w / 2, 190, 74, fg, bg); else { x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = (OLD ? '700 190px Georgia,serif' : '900 160px "Arial Black",system-ui,sans-serif'); x.fillText(n, w / 2, 196); } }) }); });
+      for (let k = -9; k <= 9; k++) { const s = mid + (k + 0) * 2.55; if (s < 1 || s > AL[AL.length - 1] - 1) continue; const [x, z, a, b] = at(s, 9.6), g = new T.PlaneGeometry(1.5, 2.44).rotateY(Math.atan2(-a, -b)).translate(x, 8.6, z); put(g, tx[((k % 6) + 6) % 6]); }
+      strip2(9.6, 9.8, 9.6, 9.86, flatM(C1));
+    }
+    if (OPT == 3) {
+      const m = new T.MeshBasicMaterial({ color: OLD ? new T.Color(0.66, 0.57, 0.47) : new T.Color(0.55, 0.62, 0.78), map: canvasTex(2048, 512, (x, w, h) => { x.fillStyle = OLD ? '#1c130c' : '#101c28'; x.fillRect(0, 0, w, h); const cs = OLD ? ['#7a5c40', '#93795a', '#5a5348', '#2f5a3f', '#a8936c', '#7a2f22', '#4f5a4c'] : ['#8d3540', '#2a5bd7', '#3d5f96', '#566f8c', '#d8d0bd', '#40586b', '#ffb02e', '#5d4a74'], sk = ['#b98a68', '#8a5f45', '#cda07c', '#6a4735']; for (let r = 0; r < 5; r++) for (let i = 0; i < 52; i++) { if (rnd() > 0.9) continue; const X = (i + 0.5 + (r % 2) * 0.5 + (rnd() - 0.5) * 0.3) * w / 52, Y = 96 + r * 92, k = 0.55 + r * 0.11, sh = (c) => '#' + new T.Color(c).multiplyScalar(k).getHexString(); for (const o of [0]) { x.fillStyle = sh(cs[(rnd() * cs.length) | 0]); x.beginPath(); x.ellipse(X, Y + 44, 19, 36, 0, 0, 7); x.fill(); x.fillStyle = sh(sk[(rnd() * 4) | 0]); x.beginPath(); x.arc(X, Y, 11.5, 0, 7); x.fill(); x.fillStyle = sh(OLD ? '#3a2a1c' : cs[(rnd() * cs.length) | 0]); x.beginPath(); x.arc(X, Y - 2, 12.5, 3.3, 6.1); x.fill(); if (OLD) x.fillRect(X - 18, Y - 7, 36, 4); } } }) });
+      m.map.wrapS = T.RepeatWrapping; strip2(10.6, 7.95, 14.6, 11.1, m, 20);
+      strip2(10.35, 7.15, 10.35, 8.0, flatM(OLD ? '#3b2817' : '#16293b')); strip2(10.3, 8.0, 10.3, 8.1, flatM(OLD ? '#a5803f' : '#5f7f9f')); strip2(10.3, 7.15, 10.3, 7.24, flatM(OLD ? '#6d4e2a' : '#2f4a66'));
+      if (OLD) { const g = new Part(); for (let s = 0.5; s < AL[AL.length - 1]; s += 0.9) { const [x, z, a, b] = at(s, 10.28); g.add(new T.BoxGeometry(0.62, 0.5, 0.04), '#523820', [x, 7.62, z], [0, Math.atan2(a, b), 0]); } const o = g.build(false), q = o.geometry ? o : o.children[0]; put(q.geometry, new T.MeshBasicMaterial({ vertexColors: true })); }
+    }
+    if (OPT == 4) {
+      truss(-13.5, 12.4, C2); truss(-4, 13.6, C3);
+      const W = 6.2, H = 2.35, t = canvasTex(1240, 470, (x, w, h) => { const F = OLD ? 'Georgia,serif' : 'system-ui,Arial,sans-serif'; x.fillStyle = OLD ? '#23402e' : '#0e1a26'; x.fillRect(0, 0, w, h); x.lineWidth = 16; x.strokeStyle = OLD ? '#c9a55c' : '#3f5d7c'; x.strokeRect(12, 12, w - 24, h - 24); x.textAlign = 'center'; x.textBaseline = 'middle'; for (const [X, l, n, c] of [[230, 'GOALS', '3', OLD ? '#f0dfb4' : '#ffb02e'], [w - 230, 'SHOTS', '8', OLD ? '#f0dfb4' : '#8fd0ff']]) { x.fillStyle = OLD ? '#f0dfb4' : '#dbe8f4'; x.font = `700 60px ${F}`; x.fillText(l, X, 92); x.fillStyle = OLD ? '#16251b' : '#060d14'; x.beginPath(); x.roundRect(X - 105, 146, 210, 262, OLD ? 6 : 18); x.fill(); x.fillStyle = c; x.font = `${OLD ? 700 : 900} 230px ${F}`; x.fillText(n, X, 288); }
+        const cx = w / 2, cy = h / 2; if (OLD) { x.fillStyle = '#f0e3c0'; x.beginPath(); x.arc(cx, cy, 168, 0, 7); x.fill(); x.lineWidth = 14; x.strokeStyle = '#c9a55c'; x.stroke(); x.strokeStyle = '#2a1c10'; for (let i = 0; i < 12; i++) { const a = i * 0.5236; x.lineWidth = i % 3 ? 7 : 14; x.beginPath(); x.moveTo(cx + Math.cos(a) * 146, cy + Math.sin(a) * 146); x.lineTo(cx + Math.cos(a) * 122, cy + Math.sin(a) * 122); x.stroke(); } x.lineCap = 'round'; x.lineWidth = 15; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx - 58, cy - 56); x.stroke(); x.lineWidth = 10; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + 64, cy - 100); x.stroke(); x.fillStyle = '#2a1c10'; x.beginPath(); x.arc(cx, cy, 14, 0, 7); x.fill(); } else { x.fillStyle = '#2a5bd7'; x.beginPath(); x.arc(cx, cy, 160, 0, 7); x.fill(); x.lineWidth = 12; x.strokeStyle = '#ffb02e'; x.stroke(); const r = 100; x.fillStyle = '#fff4e0'; x.beginPath(); x.moveTo(cx - r, cy - r * 1.05); x.quadraticCurveTo(cx - r * 0.6, cy - r * 0.72, cx, cy - r * 0.76); x.quadraticCurveTo(cx + r * 0.6, cy - r * 0.72, cx + r, cy - r * 1.05); x.quadraticCurveTo(cx + r * 1.2, cy + r * 0.2, cx + r * 0.6, cy + r * 0.85); x.quadraticCurveTo(cx, cy + r * 1.25, cx - r * 0.6, cy + r * 0.85); x.quadraticCurveTo(cx - r * 1.2, cy + r * 0.2, cx - r, cy - r * 1.05); x.fill(); for (const s of [-1, 1]) { x.fillStyle = '#ffb02e'; x.beginPath(); x.arc(cx + s * 42, cy - 12, 39, 0, 7); x.fill(); x.fillStyle = '#14202b'; x.beginPath(); x.arc(cx + s * 40, cy - 12, 20, 0, 7); x.fill(); } x.fillStyle = '#14202b'; x.beginPath(); x.moveTo(cx - 13, cy + 22); x.lineTo(cx + 13, cy + 22); x.lineTo(cx, cy + 52); x.fill(); } });
+      const Z = -7.6, Y = 7.75; put(new T.PlaneGeometry(W, H).translate(0, Y, Z), new T.MeshBasicMaterial({ map: t, color: OLD ? new T.Color(0.8, 0.74, 0.64) : new T.Color(0.86, 0.88, 0.94) }));
+      const g = new Part(); g.add(new T.BoxGeometry(W + 0.16, H + 0.16, 0.7), OLD ? '#4a3018' : '#1c3044', [0, Y, Z - 0.37]); for (const q of [-1, 1]) g.add(new T.BoxGeometry(0.07, 5, 0.07), OLD ? '#5a4326' : '#3a5169', [q * 2.4, Y + H / 2 + 2.5, Z - 0.35]); const o = g.build(false), q = o.geometry ? o : o.children[0]; put(q.geometry, new T.MeshBasicMaterial({ vertexColors: true }));
+    }
+    return iceTex;
+  })(%d, %s);
+'''
+import sys
+want=[int(c) for c in (sys.argv[1] if len(sys.argv)>1 else '1234')]
+with sync_playwright() as p:
+  b=p.chromium.launch(args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+  for d,old in(('hockey','false'),('classic','true')):
+    s=open(f'/home/claude/{d}/index.html').read();i=s.index("  const led = (() => {");j=s.index("  })();\n",i)+8
+    for o in want:
+      f=f'/home/claude/{d}/dbgring.html';open(f,'w').write((s[:i].replace('strip(6.8, 16, 10.8, 9,','strip(11, 16, 14.6, 9,') if o==3 else s[:i])+OPT.replace('(%d, %s)',f'({o}, {old})')+s[j:])
+      pg=b.new_page(viewport={'width':390,'height':760},device_scale_factor=2);pg.on('pageerror',lambda e:print('ERR',e))
+      pg.route('**/three.min.js',lambda r:r.fulfill(path='/home/claude/hockey/node_modules/three/build/three.min.js',content_type='text/javascript'))
+      pg.goto('file://'+f+'#still',wait_until='domcontentloaded');pg.add_style_tag(content='.bar,#ui,#call{display:none!important}')
+      pg.evaluate("()=>{let s=7;Math.random=()=>(s=s*16807%2147483647)/2147483647;window.R0=G.R.render.bind(G.R);G.S.user=true;G.S.hand=1;G.reset();G.S.hold=true}")
+      for n,g in enumerate((20,10)):
+        pg.evaluate("g=>new Promise(r=>requestAnimationFrame(()=>{G.R.render=()=>{};while(G.S.pz-G.gl.z>g)G.frame(1/60);G.R.render=R0;G.frame(1e-6);r()}))",g);pg.screenshot(path=f'/tmp/m2/ring_{d}_{o}_{n}.png',timeout=90000,clip=dict(x=0,y=0,width=390,height=330))
+      pg.close()
+    import os;os.remove(f)
+  b.close()
+T=['1  Bare rafters','2  Hanging banners','3  Upper deck','4  Scoreboard']
+for o in(1,2,3,4):
+  subprocess.run(['convert',f'/tmp/m2/ring_hockey_{o}_0.png',f'/tmp/m2/ring_classic_{o}_0.png','+append','-crop','1560x520+0+0','+repage','(','-size','1560x92','-background','#14202b','-fill','#fff4e0','-font','DejaVu-Sans-Bold','-pointsize','46','-gravity','west','caption:  '+T[o-1],')','+swap','-append',f'/tmp/m2/row{o}.png'])
+subprocess.run(['convert',*[f'/tmp/m2/row{o}.png' for o in(1,2,3,4)],'-append','-quality','88','/tmp/m2/arena-top-options.jpg'])

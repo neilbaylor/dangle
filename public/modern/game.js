@@ -1,0 +1,9554 @@
+DANGLE.modern.game = async (host, { GLOVES, LEGS, GOALIE, BODY }, state) => {
+// both looks can be alive at once: each has its own part of the page (host.root), and only listens and draws while host.on
+const root = host.root,
+  breathe = host.breathe,
+  addEventListener = (t, f) => window.addEventListener(t, (e) => host.on && f(e)),
+  rec = DANGLE.prof?.rec,
+  requestAnimationFrame = (f) => {
+    const g = (t) => (host.on ? (rec ? rec(host, f, t) : f(t)) : (host.next = () => window.requestAnimationFrame(g)));
+    window.requestAnimationFrame(g);
+  };
+{
+  const $ = (i) => root.querySelector('#' + i),
+    T = THREE,
+    V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
+  // Vectors that live for one posing of the gear only: handed out from a row made once (poseGear starts it over), so posing leaves nothing behind to be swept up
+  const TV = Array.from({ length: 128 }, () => new T.Vector3());
+  let tvi = 0;
+  const tv = (x = 0, y = 0, z = 0) => TV[tvi++ & 127].set(x, y, z),
+    tc = (v) => TV[tvi++ & 127].copy(v);
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v)),
+    mix = (a, b, t) => a + (b - a) * t,
+    smooth = (a, b, v) => {
+      v = clamp((v - a) / (b - a), 0, 1);
+      return v * v * (3 - 2 * v);
+    };
+  const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  // ---------- palette ----------
+  const GNECK = '#1d2731'; // his neck: a dark neck guard today, bare skin in the old days
+  const GPANT = '#22335e', // the goalie's pants: cloth, hem, thigh guard, stripe
+    GPHEM = '#18244a',
+    GPAD = '#2b3f74',
+    GPIPE = '#fff4e0';
+  const INK = '#14202b',
+    RED = '#d92f35',
+    DKRED = '#a51f2b',
+    CREAM = '#fff4e0',
+    TAN = '#d9a56b',
+    BLUE = '#2a5bd7',
+    DKBLUE = '#1c3f9e',
+    GOLD = '#ffb02e',
+    STEEL = '#c3d0da',
+    BLACK = '#26313c',
+    SKIN = '#e8b48c';
+
+  // ---------- renderer ----------
+  const R = new T.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
+  await breathe();
+  R.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  await breathe();
+  R.autoClear = false;
+  await breathe();
+  R.shadowMap.enabled = true;
+  await breathe();
+  R.shadowMap.type = T.PCFSoftShadowMap;
+  await breathe();
+  R.shadowMap.autoUpdate = false;
+  await breathe();
+  const scene = new T.Scene(),
+    cam = new T.PerspectiveCamera(78, 1, 0.04, 90);
+  await breathe();
+  scene.background = null;
+  await breathe();
+  const world = new T.Group();
+  await breathe();
+  scene.add(world); // everything that reflects in the ice
+  // You, the puck and the goalie live on a turntable around the net. Swinging out wide turns the table: to each other you are always head on,
+  // while the rink, the net and the ice stay where they are. `low` is the same for what lies on the ice and has no reflection.
+  const sim = new T.Group(),
+    low = new T.Group(),
+    arc = { a: 0, c: 1, s: 0 };
+  await breathe();
+  world.add(sim);
+  await breathe();
+  scene.add(low);
+  function turn(a) {
+    arc.a = a;
+    arc.c = Math.cos(a);
+    arc.s = Math.sin(a);
+    sim.rotation.y = low.rotation.y = a;
+  }
+  await breathe();
+  const outX = (x, z) => x * arc.c + z * arc.s, // from the table to the rink
+    outZ = (x, z) => z * arc.c - x * arc.s,
+    onTable = (x, y, z) => V(x * arc.c - z * arc.s, y, x * arc.s + z * arc.c); // and back
+  scene.add(new T.HemisphereLight('#dbe6ff', '#8fa9d6', 1.28));
+  await breathe();
+  const sun = new T.DirectionalLight('#fff3dc', 2.25);
+  await breathe();
+  sun.castShadow = true;
+  await breathe();
+  sun.shadow.mapSize.set(1024, 2048);
+  await breathe();
+  Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 5, bottom: -5, near: 1, far: 16 });
+  await breathe();
+  sun.shadow.radius = 3;
+  await breathe();
+  scene.add(sun, sun.target);
+  await breathe();
+  let sunM = null;
+
+  // ---------- show lighting, shared by every shader: time and goal pulse
+  // plus where the lights are as the camera sees them, worked out once a frame, and how far up the ice you are: the goal end is the bright end
+  const LU = { uT: { value: 0 }, uGoal: { value: 0 }, uNear: { value: 0 }, uUp: { value: V(0, 1, 0) }, uL0: { value: V() }, uL1: { value: V() }, uL2: { value: V() } },
+    aimLights = () => {
+      cam.updateMatrixWorld();
+      const m = cam.matrixWorldInverse;
+      LU.uUp.value.set(0, 1, 0).transformDirection(m);
+      LU.uL0.value.set(-0.25, 1, 0.2).transformDirection(m);
+      LU.uL1.value.set(-0.55, 0.75, 0.35).transformDirection(m);
+      LU.uL2.value.set(-0.55, 0.62, 0.56).transformDirection(m);
+    };
+  // ---------- toon + ink kit ----------
+  const ramp = new T.DataTexture(
+    new Uint8Array(
+      Array.from({ length: 64 }, (_, i) => {
+        const x = i / 63,
+          f = (a, b) => smooth(a, b, x);
+        return 98 + f(0.44, 0.53) * 66 + f(0.6, 0.7) * 52 + f(0.8, 1) * 39;
+      }),
+    ),
+    64,
+    1,
+    T.RedFormat,
+  );
+  await breathe();
+  ramp.minFilter = ramp.magFilter = T.LinearFilter;
+  await breathe();
+  ramp.needsUpdate = true;
+  await breathe();
+  const lit = (gloss, him = 0) => {
+      const m = new T.MeshToonMaterial({ vertexColors: true, gradientMap: ramp });
+      m.onBeforeCompile = (q) => {
+        q.uniforms.uG = { value: gloss };
+        q.uniforms.uK = { value: him };
+        for (const k of ['uGoal', 'uNear', 'uL0', him ? 'uL2' : 'uL1']) q.uniforms[k] = LU[k];
+        q.fragmentShader =
+          'uniform float uG,uGoal,uK,uNear;uniform vec3 uL0,uL1,uL2;\n' +
+          q.fragmentShader.replace(
+            '#include <opaque_fragment>',
+            `{vec3 V=normalize(vViewPosition),U=uL0;float e=1.-clamp(dot(normal,V),0.,1.),up=clamp(dot(normal,U)*.5+.5,0.,1.);
+ vec3 rc=mix(vec3(.25,.8,1.),vec3(1.,.5,.62),smoothstep(-.7,.7,normal.x));outgoingLight+=(rc*(1.+uGoal*.6)+uGoal*vec3(.7,0.,0.))*pow(e,2.6)*(.35+up*.65)*.42*(1.-uK*.6);                                   // cool arena light on the edges
+ float h=max(dot(normal,normalize(U+V)),0.);outgoingLight+=uG*(smoothstep(.9,.99,h)*.12+pow(h,90.)*.26); // sheen
+ outgoingLight*=mix(vec3(.76,.83,1.),vec3(1.),up);
+ if(uK<=0.){float k=smoothstep(-.25,.85,dot(normal,uL1));outgoingLight*=mix(vec3(.66,.74,.96),vec3(1.13,1.08,1.),k);outgoingLight+=diffuseColor.rgb*vec3(.16,.25,.38)*(1.-up)*(1.-k);outgoingLight*=mix(vec3(.82,.88,1.02),vec3(1.07,1.03,.97),uNear);outgoingLight+=diffuseColor.rgb*vec3(.12,.12,.11)*uNear*e*(1.-up*.5);} // your gear: warm key from high on the left, cool light back off the ice
+ if(uK>0.){                                                                          // the goalie: a warm key from high in front, cool shade away from it, and a clean edge against the crowd
+  float k=dot(normal,uL2),a=smoothstep(.02,.2,k),b=smoothstep(.5,.72,k);
+  outgoingLight*=mix(vec3(.5,.6,.92),mix(vec3(.93,.94,.99),vec3(1.16,1.09,.97),b),a);
+  float r=smoothstep(.52,.7,e)*smoothstep(.42,.8,up);outgoingLight=mix(outgoingLight,outgoingLight*.35+vec3(.62,.86,1.)*(.78+uGoal*.2),r*.85);}}                                 // ice-blue bounce underneath
+#include <opaque_fragment>`,
+          );
+      };
+      m.customProgramCacheKey = () => 'lit';
+      return m;
+    },
+    toon = lit(0.25),
+    shiny = lit(0.6);
+  await breathe();
+  const ink = new T.ShaderMaterial({
+    side: T.BackSide,
+    uniforms: { k: { value: 0.0034 } },
+    vertexShader: `uniform float k;void main(){vec3 transformed=position,objectNormal=normal;vec4 m=modelViewMatrix*vec4(transformed,1.);m.xyz+=normalize(normalMatrix*objectNormal)*clamp(-m.z*k,.0016,.022);gl_Position=projectionMatrix*m;}`,
+    fragmentShader: `void main(){gl_FragColor=vec4(.078,.125,.169,1.);}`,
+  });
+  // Your own legs always sit behind your own arms, even where a high knee would poke through a sleeve
+  const under = (m, key) => {
+      const was = m.onBeforeCompile;
+      m.onBeforeCompile = (q) => {
+        was.call(m, q);
+        const i = q.vertexShader.lastIndexOf('}');
+        q.vertexShader =
+          q.vertexShader.slice(0, i) +
+          `{float d=gl_Position.w,e=d+.5*max(0.,(modelMatrix*vec4(transformed,1.)).y-.2);gl_Position.z=(projectionMatrix[3][2]-projectionMatrix[2][2]*e)*d/e;}` +
+          q.vertexShader.slice(i);
+      };
+      m.customProgramCacheKey = () => key;
+      return m;
+    },
+    legToon = under(lit(0.25), 'leg'),
+    legShiny = under(lit(0.6), 'leg'),
+    legInk = under(ink.clone(), 'legink');
+  // fine work drawn straight on a mesh, in the mesh's own metres: c is the paint, o the place, n the way it faces. LN, ED and DS are a line, an edge and a dashed
+  // seam averaged over the pixel, so they go soft with distance instead of sparkling
+  const lin = (c) => 'vec3(' + new T.Color(c).toArray().map((v) => v.toFixed(3)) + ')',
+    detail = (m, key, code) => {
+      const was = m.onBeforeCompile;
+      m.onBeforeCompile = (q) => {
+        was.call(m, q);
+        q.vertexShader = 'attribute float aW;varying float vW;varying vec3 vO,vQ;\n' + q.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=position;vQ=normal;vW=aW;');
+        q.fragmentShader =
+          `varying float vW;varying vec3 vO,vQ;
+#define LN(d,w) (clamp(((w)-abs(d))/px+.5,0.,1.)*min(1.,2.*(w)/px))
+#define ED(d) clamp((d)/px+.5,0.,1.)
+#define DS(d,w,l) (LN(d,w)*mix(ED(abs(fract((l)*150.)-.5)/150.-.0009),.6,smoothstep(.002,.005,px)))
+` +
+          q.fragmentShader.replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+{vec3 o=vO,n=vQ,c=diffuseColor.rgb;float px=max(length(dFdx(o)),length(dFdy(o)))+1e-5;${code.replace(/#[0-9a-f]{6}/g, lin)}
+diffuseColor.rgb=c;}`,
+          );
+      };
+      m.customProgramCacheKey = () => key;
+      return m;
+    };
+  function soften(g) {
+    // average normals at shared positions, so outlines never crack
+    g.computeVertexNormals();
+    const p = g.attributes.position,
+      n = g.attributes.normal,
+      m = new Map(),
+      K = [];
+    for (let i = 0; i < p.count; i++) {
+      const k = (K[i] = [p.getX(i), p.getY(i), p.getZ(i)].map((v) => Math.round(v * 2e4)).join());
+      const a = m.get(k) || [0, 0, 0];
+      a[0] += n.getX(i);
+      a[1] += n.getY(i);
+      a[2] += n.getZ(i);
+      m.set(k, a);
+    }
+    for (let i = 0; i < p.count; i++) {
+      const a = m.get(K[i]),
+        l = Math.hypot(...a) || 1;
+      n.setXYZ(i, a[0] / l, a[1] / l, a[2] / l);
+    }
+    return g;
+  }
+  function warp(g, f) {
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const v = f(p.getX(i), p.getY(i), p.getZ(i));
+      p.setXYZ(i, ...v);
+    }
+    return soften(g);
+  }
+  function box(w, h, d, r = 0.02, f) {
+    r = Math.min(r, w / 2, h / 2, d / 2) * 0.999;
+    const g = new T.BoxGeometry(1, 1, 1, 6, 6, 6),
+      S = [w, h, d],
+      s = [1, 0.62, 0, 0, 0, 0.62, 1];
+    const fn = (x, y, z) => {
+      const q = [],
+        e = [];
+      [x, y, z].forEach((u, i) => {
+        const n = Math.round((u + 0.5) * 6),
+          inn = S[i] / 2 - r,
+          sg = n < 3 ? -1 : n > 3 ? 1 : 0;
+        q[i] = sg * inn;
+        e[i] = sg * r * s[n];
+      });
+      const l = Math.hypot(...e) || 1;
+      const o = q.map((v, i) => v + (e[i] / l) * r);
+      return f ? f(...o) : o;
+    };
+    return warp(g, fn);
+  }
+  await breathe();
+  const ball = (r, a = 16, b = 12) => new T.SphereGeometry(r, a, b),
+    cyl = (a, b, h, n = 14) => soften(new T.CylinderGeometry(a, b, h, n, 1));
+  await breathe();
+  const tube = (pts, r, n = 20) => new T.TubeGeometry(new T.CatmullRomCurve3(pts.map((p) => V(...p))), n, r, 5);
+  await breathe();
+  const tints = {},
+    tint = (c) => tints[c] || (tints[c] = new T.Color(c));
+  // rings: [y, half width, half depth, centre z]; smooth body shapes (chest, mask) from a few measurements
+  function rings(R0, y0, y1, n, grow = 0, M = 40, fold = 0) {
+    const at = (y) => {
+      let i = 0;
+      while (i < R0.length - 2 && y > R0[i + 1][0]) i++;
+      const a = R0[i],
+        b = R0[i + 1],
+        p = R0[i - 1] || a,
+        q = R0[i + 2] || b,
+        t = clamp((y - a[0]) / (b[0] - a[0]), 0, 1);
+      return [1, 2, 3].map((k) => {
+        const m0 = (b[k] - p[k]) / 2,
+          m1 = (q[k] - a[k]) / 2,
+          t2 = t * t,
+          t3 = t2 * t;
+        return (2 * t3 - 3 * t2 + 1) * a[k] + (t3 - 2 * t2 + t) * m0 + (3 * t2 - 2 * t3) * b[k] + (t3 - t2) * m1;
+      });
+    };
+    const P = [],
+      I = [];
+    for (let i = 0; i <= n; i++) {
+      const y = mix(y0, y1, i / n),
+        [w, d, c] = at(y);
+      for (let j = 0; j < M; j++) {
+        const q = (j / M) * 6.28319,
+          C = Math.cos(q),
+          D = Math.sin(q),
+          f = 1 + fold * Math.sin(q * 7 + y * 9) * clamp((0.42 - y) * 3, 0, 1);
+        P.push(Math.sign(C) * Math.pow(Math.abs(C), 0.86) * (w + grow) * f, y, Math.sign(D) * Math.pow(Math.abs(D), 0.86) * (d + grow) * f + c);
+      }
+      if (i)
+        for (let j = 0; j < M; j++) {
+          const k = (j + 1) % M,
+            o = i * M;
+          I.push(o - M + j, o + j, o - M + k, o - M + k, o + j, o + k);
+        }
+    }
+    for (const [o, f] of [
+      [0, 1],
+      [n * M, 0],
+    ])
+      for (let j = 1; j < M - 1; j++) f ? I.push(o, o + j, o + j + 1) : I.push(o, o + j + 1, o + j);
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
+    g.setIndex(I);
+    return soften(g);
+  }
+  // cut a shape along the line f=0, so a colour change is a clean edge
+  function slice(g, f) {
+    const p = g.attributes.position.array,
+      n = g.attributes.normal.array,
+      I = g.index.array,
+      O = [
+        [[], [], [], new Map()],
+        [[], [], [], new Map()],
+      ],
+      F = [];
+    for (let i = 0; i < p.length; i += 3) F.push(f(p[i], p[i + 1], p[i + 2]));
+    const put = (o, a, b) => {
+      const k = a == b ? a : Math.min(a, b) + '_' + Math.max(a, b);
+      let i = o[3].get(k);
+      if (i === undefined) {
+        i = o[0].length / 3;
+        o[3].set(k, i);
+        const t = a == b ? 0 : F[a] / (F[a] - F[b]);
+        for (let j = 0; j < 3; j++) {
+          o[0].push(mix(p[a * 3 + j], p[b * 3 + j], t));
+          o[1].push(mix(n[a * 3 + j], n[b * 3 + j], t));
+        }
+      }
+      return i;
+    };
+    for (let i = 0; i < I.length; i += 3)
+      for (const s of [0, 1]) {
+        const o = O[s],
+          q = [];
+        for (let j = 0; j < 3; j++) {
+          const a = I[i + j],
+            b = I[i + ((j + 1) % 3)],
+            A = F[a] >= 0 ? 1 : 0,
+            B = F[b] >= 0 ? 1 : 0;
+          if (A == s) q.push(put(o, a, a));
+          if (A != B) q.push(put(o, a, b));
+        }
+        for (let j = 2; j < q.length; j++) o[2].push(q[0], q[j - 1], q[j]);
+      }
+    return O.map((o) => {
+      const h = new T.BufferGeometry();
+      h.setAttribute('position', new T.Float32BufferAttribute(o[0], 3));
+      h.setAttribute('normal', new T.Float32BufferAttribute(o[1], 3));
+      h.setIndex(o[2]);
+      return h;
+    });
+  }
+  class Part {
+    constructor() {
+      this.l = [];
+    }
+    paint(g, L, c) {
+      for (const [f, k] of L) {
+        const [a, b] = slice(g, f);
+        this.add(b, k);
+        g = a;
+      }
+      return this.add(g, c);
+    }
+    add(g, c, p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1]) {
+      const m = new T.Matrix4().compose(V(...p), new T.Quaternion().setFromEuler(new T.Euler(...r)), V(...s));
+      g = g.clone().applyMatrix4(m);
+      this.l.push([g, typeof c == 'function' ? c : new T.Color(c)]);
+      return this;
+    }
+    bend(f) {
+      for (const e of this.l) warp(e[0], f);
+      return this;
+    }
+    build(line = true, mat = toon) {
+      let P = [],
+        N = [],
+        C = [],
+        I = [],
+        o = 0;
+      for (const [g, c] of this.l) {
+        const p = g.attributes.position,
+          n = g.attributes.normal;
+        for (let i = 0; i < p.count; i++) {
+          P.push(p.getX(i), p.getY(i), p.getZ(i));
+          N.push(n.getX(i), n.getY(i), n.getZ(i));
+          const k = c.isColor ? c : tint(c(p.getX(i), p.getY(i), p.getZ(i)));
+          C.push(k.r, k.g, k.b);
+        }
+        for (const i of g.index.array) I.push(i + o);
+        o += p.count;
+      }
+      const g = new T.BufferGeometry();
+      g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
+      g.setAttribute('normal', new T.Float32BufferAttribute(N, 3));
+      g.setAttribute('color', new T.Float32BufferAttribute(C, 3));
+      g.setIndex(I);
+      const G = new T.Group(),
+        m = new T.Mesh(g, mat);
+      m.castShadow = true;
+      m.frustumCulled = false;
+      G.add(m);
+      if (line) {
+        const k = new T.Mesh(g, ink);
+        k.layers.set(1);
+        k.frustumCulled = false;
+        G.add(k);
+      }
+      return G;
+    }
+  }
+  await breathe();
+  const Y = V(0, 1, 0);
+  function stretch(o, a, b) {
+    const d = tc(b).sub(a),
+      l = d.length();
+    o.position.copy(a);
+    o.quaternion.setFromUnitVectors(Y, d.divideScalar(l || 1));
+    o.scale.y = l;
+  }
+  await breathe();
+  const limb = (a, b, c, bands = []) => {
+    const p = new Part().add(cyl(b, a, 1, 28), c, [0, 0.5, 0]);
+    for (const [y, h, k, w = 1.03] of bands) p.add(cyl(mix(a, b, y) * w, mix(a, b, y) * w, h, 28), k, [0, y, 0]);
+    return p.build();
+  };
+  // test links: words after the # of the address (the pictures are painted in ordinary memory, which saved seconds of loading on slow Android tablets in Neil's other game; #gpu2d paints them the old way, to compare; #sharp2: up to 2 points of picture per point of screen, not 1.8)
+  const link = (w) => new RegExp('\\b' + w + '\\b').test(location.hash);
+  await breathe();
+  const canvasTex = (w, h, f) => {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    f(c.getContext('2d', link('gpu2d') ? undefined : { willReadFrequently: true }), w, h);
+    const t = new T.CanvasTexture(c);
+    // once the graphics side has its copy the painting itself is let go: together these were as much memory again as the picture on screen. Each is handed over once, when everything is painted
+    t.onUpdate = () => ((t.onUpdate = null), (c.width = c.height = 0));
+    t.colorSpace = T.SRGBColorSpace;
+    t.anisotropy = Math.min(8, R.capabilities.getMaxAnisotropy());
+    return t;
+  };
+
+  await breathe();
+  // ---------- ice: 26 m wide, z -4..22 ----------
+  let sd = 7;
+  await breathe();
+  const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  await breathe();
+  const ICEMSG = 1; // the message painted in the ice (the old barn has none)
+  const iceTex = canvasTex(2048, 2048, (x, W) => {
+    const s = W / 26,
+      X = (m) => (m + 13) * s,
+      Z = (m) => (m + 4) * s;
+    x.fillStyle = '#dcecf6'; // a touch down from white, so snow and skate cuts have something to show against
+    x.fillRect(0, 0, W, W);
+    for (let i = 0; i < 60; i++) {
+      const a = rnd() * W,
+        b = rnd() * W,
+        r = 80 + rnd() * 260,
+        g = x.createRadialGradient(a, b, 0, a, b, r);
+      g.addColorStop(0, i % 2 ? '#ffffff66' : '#c5e0f055');
+      g.addColorStop(1, '#ffffff00');
+      x.fillStyle = g;
+      x.fillRect(a - r, b - r, 2 * r, 2 * r);
+    }
+    // the resurfacer's passes: wide lanes, each a hair lighter or darker than the next, with a soft wet lip
+    for (let i = 0; i < 13; i++) {
+      const a = X(-13 + i * 2.05),
+        w = 2.05 * s,
+        g = x.createLinearGradient(a, 0, a + w, 0),
+        c = i % 2 ? '255,255,255,' : '120,164,196,';
+      g.addColorStop(0, `rgba(${c}.02)`);
+      g.addColorStop(0.88, `rgba(${c}${i % 2 ? 0.3 : 0.1})`);
+      g.addColorStop(1, `rgba(${c}0)`);
+      x.fillStyle = g;
+      x.fillRect(a, 0, w, W);
+    }
+    x.fillStyle = '#7cc4ee';
+    x.beginPath();
+    x.moveTo(X(-1.22), Z(0));
+    x.lineTo(X(-1.22), Z(1.37));
+    x.quadraticCurveTo(X(0), Z(2.35), X(1.22), Z(1.37));
+    x.lineTo(X(1.22), Z(0));
+    x.fill();
+    x.strokeStyle = '#cf2f3a';
+    x.lineWidth = 0.06 * s;
+    x.stroke();
+    x.fillRect(X(-0.92), Z(-1.05), 1.84 * s, 1.05 * s);
+    x.fillStyle = '#cf2f3a';
+    for (const k of [-1, 1]) {
+      x.fillRect(X(k * 1.22) - (k > 0 ? 0.16 * s : 0), Z(1.2), 0.16 * s, 0.05 * s); // the little ticks inside the crease
+      x.beginPath();
+      x.moveTo(X(k * 3.35), Z(0));
+      x.lineTo(X(k * 4.25), Z(-3.35));
+      x.stroke(); // where the goalie may play the puck
+    }
+    // soft shadow the net throws on the ice behind the line
+    x.fillStyle = 'rgba(24,62,104,.075)';
+    for (let i = 0; i < 9; i++) {
+      const k = 0.16 - i * 0.05;
+      x.beginPath();
+      x.moveTo(X(-0.98 - k), Z(0.02 + k * 0.4));
+      x.lineTo(X(0.98 + k), Z(0.02 + k * 0.4));
+      x.quadraticCurveTo(X(1.12 + k), Z(-1.12 - k), X(0), Z(-1.14 - k));
+      x.quadraticCurveTo(X(-1.12 - k), Z(-1.12 - k), X(-0.98 - k), Z(0.02 + k * 0.4));
+      x.fill();
+    }
+    x.fillStyle = '#cf2f3a';
+    x.fillRect(0, Z(-0.03), W, 0.07 * s);
+    for (const c of [-6.7, 6.7]) {
+      x.beginPath();
+      x.arc(X(c), Z(6.1), 4.5 * s, 0, 7);
+      x.stroke();
+      x.beginPath();
+      x.arc(X(c), Z(6.1), 0.32 * s, 0, 7);
+      x.fill();
+      x.fillStyle = '#eaf5fb';
+      for (const k of [0, Math.PI]) {
+        x.beginPath();
+        x.arc(X(c), Z(6.1), 0.25 * s, k + 0.7, k + 2.44);
+        x.fill();
+      }
+      x.fillStyle = '#cf2f3a';
+      for (const a of [-1, 1]) for (const b of [-1, 1]) x.fillRect(X(c + a * 4.42) - (a < 0 ? 0.62 * s : 0), Z(6.1 + b * 0.85) - 0.03 * s, 0.62 * s, 0.06 * s); // hash marks reach out toward the slot
+      for (const a of [-1, 1])
+        for (const b of [-1, 1]) {
+          x.fillRect(X(c + a * 0.55) - (a < 0 ? 1.1 * s : 0), Z(6.1 + b * 0.35), 1.1 * s, 0.06 * s);
+          x.fillRect(X(c + a * 0.55), Z(6.1 + b * 0.35) - (b < 0 ? 0.8 * s : 0), 0.06 * s, 0.8 * s);
+        }
+    }
+    x.fillStyle = '#2a5bd7';
+    x.fillRect(0, Z(17.6), W, 0.3 * s);
+    if (ICEMSG) {
+      // "LET'S GO OWLS" painted in the ice just inside the blue line, read as you come in: gold with a navy edge, slanted like the board ads, the letters set well apart
+      // (Neil chose this from four; wider than the phone shows close up, which he is fine with). Stretched in depth, because it is seen from low and far.
+      const t = 'LET\u2019S GO OWLS',
+        gap = 46, // between letters, on a 200 px letter
+        ky = (1.4 * s) / 150;
+      x.save();
+      x.font = 'italic 900 200px system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
+      x.textAlign = 'left';
+      x.textBaseline = 'middle';
+      x.lineJoin = 'round';
+      const w = [...t].map((c) => x.measureText(c).width + gap),
+        all = w.reduce((a, b) => a + b, 0) - gap,
+        kx = (9.4 * s) / all;
+      x.translate(X(0), Z(16.3));
+      x.scale(kx, ky);
+      x.globalAlpha = 0.95;
+      for (const pass of [0, 1]) {
+        let at = -all / 2;
+        [...t].forEach((c, i) => {
+          if (pass) ((x.fillStyle = '#ffb02e'), x.fillText(c, at, 0));
+          else ((x.lineWidth = 30), (x.strokeStyle = '#14306e'), x.strokeText(c, at, 0));
+          at += w[i];
+        });
+      }
+      x.restore();
+    }
+    x.fillStyle = '#cf2f3a';
+    for (const c of [-6.7, 6.7]) {
+      x.beginPath();
+      x.arc(X(c), Z(19.4), 0.3 * s, 0, 7);
+      x.fill();
+    }
+    // wear, in metres, laid down the way skaters make it. It stays soft here: the crisp cuts near you come from the scuff picture
+    x.lineCap = 'round';
+    const arc = (a, b, dir, len, turn, w, c) => {
+      x.strokeStyle = c;
+      x.lineWidth = w * s;
+      x.beginPath();
+      for (let i = 0; i <= 12; i++) {
+        x.lineTo(X(a), Z(b));
+        dir += turn / 12;
+        a += (Math.sin(dir) * len) / 12;
+        b += (Math.cos(dir) * len) / 12;
+      }
+      x.stroke();
+    };
+    // long glides, most of them up and down the rink
+    for (let i = 0; i < 210; i++)
+      arc(-13 + rnd() * 26, -3 + rnd() * 25, (rnd() < 0.7 ? 0 : 1.57) + (rnd() - 0.5) * 1.1 + (rnd() < 0.5 ? 3.14 : 0), 1.2 + rnd() * 4, (rnd() - 0.5) * 1.9, 0.01 + rnd() * 0.013, i % 9 ? '#ffffffa0' : '#8db4cc30');
+    // strides: push marks left and right of a track that weaves to the net
+    for (const [a, b, w, p] of [
+      [0.5, 21, 0.55, 0.4],
+      [-1.5, 20, 0.8, 2.2],
+      [2.7, 19, 0.9, 4],
+      [-4.5, 21, 0.7, 1],
+      [5.6, 20, 0.8, 5],
+    ])
+      for (let z = b, k = 1; z > 3.4; z -= 0.95, k = -k)
+        arc(a + Math.sin(z * 0.42 + p) * w + k * 0.13, z, 3.14 - k * 0.12, 1.05, k * 0.62, 0.026, '#ffffffa8');
+    // hard stops: a fan of fine shavings across the way in, thick round the crease and the dots
+    const stop = (a, b, dir, w, l, o) => {
+      const c = Math.cos(dir),
+        q = Math.sin(dir);
+      for (let i = 0; i < 46; i++) {
+        const u = (rnd() + rnd() - 1) * w,
+          v = rnd() * l * 0.45;
+        arc(a + c * u + q * v, b - q * u + c * v, dir + u * 0.35, l * (0.35 + rnd() * 0.5) * (1 - Math.abs(u / w) * 0.6), 0.1, 0.014 + rnd() * 0.024, `rgba(255,255,255,${Math.min(1, o * (0.6 + rnd() * 1.1)).toFixed(2)})`);
+      }
+    };
+    for (const [a, b, d, w, l, o] of [
+      [-0.75, 2.75, 3, 0.4, 0.8, 0.4],
+      [0.85, 3.05, 3.4, 0.42, 0.9, 0.4],
+      [0.1, 3.9, 3.14, 0.5, 0.75, 0.2],
+      [-1.9, 1.6, 2.4, 0.4, 0.8, 0.45],
+      [2, 1.3, 3.9, 0.4, 0.8, 0.45],
+      [-1.6, 5.3, 2.8, 0.45, 0.9, 0.34],
+      [1.5, 7.2, 3.6, 0.45, 0.9, 0.3],
+      [-2.2, 9.7, 3.3, 0.5, 1, 0.28],
+      [2.4, 12.2, 2.9, 0.5, 1, 0.26],
+      [-0.7, 14.1, 3.3, 0.45, 0.9, 0.22],
+      [-6.3, 6.6, 2.6, 0.5, 0.9, 0.5],
+      [6.4, 5.6, 3.7, 0.5, 0.9, 0.5],
+      [-3.5, -2, 1.5, 0.5, 1, 0.45],
+      [3.6, -1.9, 4.7, 0.5, 1, 0.45],
+    ])
+      stop(a, b, d, w, l, o);
+    // snow swept up against the net, round the crease and along the boards
+    const drift = (a, b, r, o) => {
+      const g = x.createRadialGradient(X(a), Z(b), 0, X(a), Z(b), r * s);
+      g.addColorStop(0, `rgba(255,255,255,${o})`);
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = g;
+      x.fillRect(X(a - r), Z(b - r), 2 * r * s, 2 * r * s);
+    };
+    for (let i = 0; i < 90; i++) {
+      const t = rnd() * 6.28;
+      drift(Math.cos(t) * (1.35 + rnd() * 0.3), Math.max(0.1, 0.9 + Math.sin(t) * 1.2), 0.08 + rnd() * 0.2, 0.34);
+    }
+    for (let i = 0; i < 260; i++) {
+      const u = -5.6 + rnd() * 11.2;
+      drift(u, -3.32 + rnd() * rnd() * 0.5, 0.08 + rnd() * 0.24, 0.5);
+      drift(-12.95 + rnd() * rnd() * 0.5, 4 + rnd() * 18, 0.1 + rnd() * 0.24, 0.5);
+      drift(12.95 - rnd() * rnd() * 0.5, 4 + rnd() * 18, 0.1 + rnd() * 0.24, 0.5);
+      const t = rnd() * 1.571,
+        q = 7.45 - rnd() * rnd() * 0.5,
+        k = rnd() < 0.5 ? -1 : 1;
+      drift(k * (5.5 + Math.cos(t) * q), 4.15 - Math.sin(t) * q, 0.1 + rnd() * 0.24, 0.5);
+    }
+  });
+  await breathe();
+  const scuff = canvasTex(1024, 1024, (x, W) => {
+    x.fillStyle = '#808080';
+    x.fillRect(0, 0, W, W);
+    x.lineCap = 'round';
+    let q = 11;
+    const n = () => (q = (q * 16807) % 2147483647) / 2147483647;
+    // skate cuts, 317 dots to the metre: long bows pressed hardest in the middle. Each groove has a bright lip and a thin cool shadow beside it
+    const cut = (a, b, dir, len, turn, w, al) => {
+      const N = 18,
+        P = [];
+      for (let i = 0; i <= N; i++) {
+        P.push([a, b]);
+        dir += turn / N;
+        a += (Math.cos(dir) * len) / N;
+        b += (Math.sin(dir) * len) / N;
+      }
+      for (const ox of [-W, 0, W])
+        for (const oy of [-W, 0, W])
+          for (const [d, c, k] of [
+            [w * 0.85, 'rgba(58,92,120,', 0.55],
+            [0, 'rgba(255,255,255,', 1],
+          ])
+            for (let i = 0; i < N; i++) {
+              const p = P[i],
+                q = P[i + 1],
+                e = Math.sin(((i + 0.5) / N) * Math.PI);
+              x.strokeStyle = c + (al * k * (0.25 + 0.75 * e)).toFixed(3) + ')';
+              x.lineWidth = w * (0.4 + 0.6 * e);
+              x.beginPath();
+              x.moveTo(p[0] + ox + d, p[1] + oy + d);
+              x.lineTo(q[0] + ox + d, q[1] + oy + d);
+              x.stroke();
+            }
+    };
+    x.lineCap = 'butt';
+    for (let i = 0; i < 34; i++) {
+      const a = n() * W,
+        b = n() * W,
+        d = (n() < 0.72 ? 1.571 : 0) + (n() - 0.5) * 1.3,
+        l = 260 + n() * 620,
+        k = (n() - 0.5) * 1.8,
+        w = 1.3 + n() * 1.9,
+        al = 0.16 + n() * 0.36;
+      cut(a, b, d, l, k, w, al);
+      if (i % 3 == 0) cut(a + 7 + n() * 5, b + 5, d, l * 0.92, k, w * 0.7, al * 0.7); // both edges of one blade
+    }
+    // a few scraped patches, where somebody dug in
+    for (let i = 0; i < 5; i++) {
+      const a = n() * W,
+        b = n() * W,
+        d = n() * 6.283;
+      for (let j = 0; j < 26; j++) {
+        const u = (n() + n() - 1) * 70;
+        cut(a - Math.sin(d) * u, b + Math.cos(d) * u, d, 40 + n() * 80, 0.15, 1.1, 0.09 + n() * 0.12);
+      }
+    }
+    x.lineCap = 'round';
+    for (let i = 0; i < 520; i++) {
+      const a = n() * W,
+        b = n() * W,
+        s = 0.6 + n() * 1.8;
+      x.fillStyle = n() < 0.7 ? 'rgba(255,255,255,.34)' : 'rgba(70,104,132,.22)';
+      x.fillRect(a, b, s, s);
+    }
+  });
+  await breathe();
+  scuff.wrapS = scuff.wrapT = T.RepeatWrapping;
+  await breathe();
+  scuff.colorSpace = T.NoColorSpace;
+  await breathe();
+  const ice = new T.Mesh(new T.PlaneGeometry(26, 26).rotateX(-Math.PI / 2).translate(0, 0, 9), new T.MeshBasicMaterial({ map: iceTex })); // the mirror image is drawn small into its own picture, then softened and mixed into the ice
+  const MIR = new T.WebGLRenderTarget(4, 4, { colorSpace: T.SRGBColorSpace, samples: 0 });
+  await breathe();
+  MIR.isXRRenderTarget = true;
+  // the reflection is read from its smaller, smoothed copies: a soft sheen that doesn't crawl or shimmer when thin things (his cage, the stick, the posts) move
+  MIR.texture.internalFormat = 'RGBA8'; // same output mode as the screen, so materials aren't re-checked twice a frame
+  const vec3s = () => ({ value: [V(9, 9, 9), V(9, 9, 9), V(9, 9, 9)] }),
+    iceU = { uA: vec3s(), uB: vec3s(), uR: { value: 1 }, tM: { value: MIR.texture }, uS: { value: new T.Vector2(1, 1) }, tD: { value: scuff } };
+  await breathe();
+  ice.material.onBeforeCompile = (q) => {
+    Object.assign(q.uniforms, iceU);
+    q.uniforms.uGoal = LU.uGoal;
+    q.uniforms.uUp = LU.uUp;
+    q.vertexShader =
+      'varying vec3 vE;varying vec2 vW;\n' +
+      q.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvE=mvPosition.xyz;vW=(modelMatrix*vec4(transformed,1.)).xz;');
+    q.fragmentShader =
+      'varying vec3 vE;varying vec2 vW;uniform float uR,uGoal;uniform vec3 uUp;uniform sampler2D tM,tD;uniform vec2 uS;uniform vec3 uA[3],uB[3];\n' +
+      q.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        'float gz=1.-clamp(abs(dot(normalize(vE),uUp)),0.,1.);float keep=mix(1.,mix(.88,.52,smoothstep(.45,.97,gz)),uR);diffuseColor.a=1.;float far_=length((vW-vec2(0.,1.2))*vec2(1.,.55));vec3 li=mix(vec3(1.09,1.07,1.02),vec3(.49,.635,.92),smoothstep(.8,10.5,far_));li=mix(li,vec3(.36,.49,.8),smoothstep(3.,13.,abs(vW.x)+max(vW.y-22.,0.)*.4));li*=mix(vec3(.6,.68,.8),vec3(1.),smoothstep(-3.35,-2.75,vW.y)*(1.-smoothstep(12.2,13.,abs(vW.x))));li=mix(li,li*vec3(1.4,.62,.62)+vec3(.08,0.,0.),uGoal*.5);float fd=1.-smoothstep(3.5,10.,-vE.z);if(fd>0.)li*=1.+(texture2D(tD,vW*.31).r-.5)*.62*fd;outgoingLight*=li;if(uR>.5){vec2 sc=gl_FragCoord.xy*uS;float by=uS.y*3.2;float rf=1.-smoothstep(2.6,8.,-vE.z);if(rf>0.){vec2 bx=vec2(uS.x*2.4,0.);vec3 mr=texture2D(tM,sc).rgb*.3+(texture2D(tM,sc+vec2(0.,by)).rgb+texture2D(tM,sc-vec2(0.,by)).rgb)*.2+(texture2D(tM,sc+bx).rgb+texture2D(tM,sc-bx).rgb)*.15;mr=pow(mr,vec3(2.2));outgoingLight=mix(mr,outgoingLight,mix(1.,keep-.12*uR*(1.-smoothstep(-2.,5.,vW.y)),rf));}}vec3 dw=vec3(vW.x,0.,vW.y)-cameraPosition;float gd=max(-dw.z,.6),gu=cameraPosition.x+dw.x/gd*(cameraPosition.z+9.),gs=.5+.5*cos(gu*1.396);gs=(gs*(.56+.18*cos(gu*.61+1.))+.28)*(1.-smoothstep(7.,13.5,abs(gu)))*smoothstep(.5,3.,-dw.z)*smoothstep(.22,.8,gz)*(1.-.35*smoothstep(.82,.94,gz));outgoingLight+=vec3(1.,.97,.9)*gs*.31*(1.-uGoal*.5);if(vW.y<3.6&&abs(vW.x)<3.){float cs=0.;for(int i=0;i<3;i++){vec3 a=uA[i],b=uB[i]-a;vec2 p=vW-a.xy;float t=clamp(dot(p,b.xy)/max(dot(b.xy,b.xy),1e-4),0.,1.),h=a.z+b.z*t,r=(i<2?.25:.11)+.4*h;p-=b.xy*t;cs=max(cs,exp(-dot(p,p)/(r*r))/(1.+6.*h));}vec2 bp=vW-(uB[0].xy+uB[1].xy)*.5-vec2(.1,.05);outgoingLight*=mix(vec3(1.),vec3(.5,.62,.82),exp(-dot(bp,bp*vec2(1.5,2.6)))*.7);outgoingLight*=mix(vec3(1.),vec3(.2,.34,.56),min(1.,cs*1.3)*.9);}\n#include <opaque_fragment>',
+      );
+    q.fragmentShader = q.fragmentShader.replace('if(uR>.5)', 'if(uR>0.)'); // so the reflection can fade
+  };
+  await breathe();
+  ice.renderOrder = 4;
+  await breathe();
+  scene.add(ice);
+  await breathe();
+  {
+    // The ice from here to the far end is not painted: it borrows the plain ice between the blue line and this edge, turned round. It used to borrow a whole
+    // 11 m (blue line and all, hidden under the red line), which also brought the message painted inside the blue line out again behind the red line, back to front.
+    // Now it only ever shows that plain strip: once out to the red line, and once more back from it.
+    const g = new T.PlaneGeometry(26, 11, 1, 2).rotateX(-Math.PI / 2).translate(0, 0, 27.5),
+      u = g.attributes.uv,
+      q = g.attributes.position;
+    for (let i = 0; i < u.count; i++) {
+      if (Math.abs(q.getZ(i) - 27.5) < 0.01) q.setZ(i, 26.3); // a row of points under the red line
+      const z = q.getZ(i),
+        t = z <= 26.3 ? 22 - ((z - 22) * 4.05) / 4.3 : 17.95 + ((z - 26.3) * 4.05) / 6.7; // where on the painted ice (m from the goal line end of the picture's own scale)
+      u.setY(i, 1 - (t + 4) / 26);
+    }
+    const m = new T.Mesh(g, ice.material);
+    m.renderOrder = 4;
+    const l = new T.Mesh(
+      new T.PlaneGeometry(26, 0.52).rotateX(-Math.PI / 2).translate(0, 0.001, 26.3),
+      new T.MeshBasicMaterial({ color: '#b3303f', transparent: true }),
+    );
+    l.renderOrder = -4.5;
+    ice.add(m, l);
+  }
+  await breathe();
+  let owlArt;
+  await breathe();
+  {
+    const t = canvasTex(768, 768, (x, W) => {
+      const c = W / 2,
+        C = (X, Y, r, f) => {
+          x.fillStyle = f;
+          x.beginPath();
+          x.arc(X, Y, r, 0, 7);
+          x.fill();
+        };
+      C(c, c, 370, '#2a5bd7');
+      C(c, c, 340, '#eaf5fb');
+      C(c, c, 322, '#ffb02e');
+      C(c, c, 300, '#1c3f9e');
+      x.fillStyle = '#f4f8fb';
+      x.beginPath();
+      x.moveTo(c - 190, c - 215);
+      x.quadraticCurveTo(c - 120, c - 150, c, c - 158);
+      x.quadraticCurveTo(c + 120, c - 150, c + 190, c - 215);
+      x.quadraticCurveTo(c + 235, c + 30, c + 120, c + 165);
+      x.quadraticCurveTo(c, c + 250, c - 120, c + 165);
+      x.quadraticCurveTo(c - 235, c + 30, c - 190, c - 215);
+      x.fill();
+      for (const s of [-1, 1]) {
+        C(c + s * 84, c - 30, 82, '#ffb02e');
+        C(c + s * 80, c - 30, 42, '#14202b');
+        x.strokeStyle = '#14202b';
+        x.lineWidth = 22;
+        x.lineCap = 'round';
+        x.beginPath();
+        x.moveTo(c + s * 28, c - 88);
+        x.lineTo(c + s * 165, c - 138);
+        x.stroke();
+      }
+      x.fillStyle = '#14202b';
+      x.beginPath();
+      x.moveTo(c - 24, c + 16);
+      x.lineTo(c + 24, c + 16);
+      x.lineTo(c, c + 78);
+      x.fill();
+      x.strokeStyle = '#2a5bd7';
+      x.lineWidth = 13;
+      for (const [X, Y] of [
+        [-62, 112],
+        [0, 112],
+        [62, 112],
+        [-32, 154],
+        [32, 154],
+      ]) {
+        x.beginPath();
+        x.moveTo(c + X - 22, c + Y - 10);
+        x.lineTo(c + X, c + Y + 10);
+        x.lineTo(c + X + 22, c + Y - 10);
+        x.stroke();
+      }
+      x.globalCompositeOperation = 'destination-out';
+      for (let i = 0; i < 90; i++) {
+        x.strokeStyle = 'rgba(0,0,0,.3)';
+        x.lineWidth = 0.8 + rnd() * 1.6;
+        const a = rnd() * W,
+          b = rnd() * W,
+          q = 1.571 + (rnd() - 0.5) * 1.8,
+          l = 80 + rnd() * 260,
+          k = (rnd() - 0.5) * 1.4;
+        x.beginPath();
+        x.moveTo(a, b);
+        x.quadraticCurveTo(a + Math.cos(q) * l * 0.5, b + Math.sin(q) * l * 0.5, a + Math.cos(q + k) * l, b + Math.sin(q + k) * l);
+        x.stroke();
+      }
+    });
+    owlArt = t.image;
+    const m = new T.Mesh(
+      new T.PlaneGeometry(6.2, 6.2).rotateX(-Math.PI / 2).translate(0, 0.0012, 26.3),
+      new T.MeshBasicMaterial({ map: t, transparent: true, opacity: 0.62, depthWrite: false }),
+    );
+    m.renderOrder = -4.6;
+    scene.add(m);
+  }
+  await breathe();
+  const shade = new T.Mesh(
+    new T.PlaneGeometry(6, 10).rotateX(-Math.PI / 2).translate(0, 0.002, 0),
+    new T.ShadowMaterial({ color: '#1d4a6b', opacity: 0.5 }),
+  );
+  await breathe();
+  shade.receiveShadow = true;
+  await breathe();
+  shade.material.onBeforeCompile = (q) => {
+    // feathered border: a shadow fades in as the box reaches it instead of being cut off by the edge
+    q.vertexShader = 'varying vec2 vF;\n' + q.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvF=vec2(position.x/3.,position.z/5.);');
+    q.fragmentShader = 'varying vec2 vF;\n' + q.fragmentShader.replace('#include <tonemapping_fragment>', 'gl_FragColor.a*=(1.-smoothstep(.72,.98,abs(vF.y)))*(1.-smoothstep(.85,1.,abs(vF.x)));\n#include <tonemapping_fragment>');
+  };
+  await breathe();
+  shade.renderOrder = -4;
+  await breathe();
+  scene.add(shade);
+
+  // ---------- rink walls + crowd ----------
+  const path = [];
+  await breathe();
+  {
+    const hw = 13,
+      zb = -3.35,
+      r = 7.5;
+    for (let z = 36; z > zb + r; z -= 1.5) path.push([-hw, z, -1, 0]);
+    for (let i = 0; i <= 12; i++) {
+      const a = ((i / 12) * Math.PI) / 2;
+      path.push([-hw + r - Math.cos(a) * r, zb + r - Math.sin(a) * r, -Math.cos(a), -Math.sin(a)]);
+    }
+    for (let x = -4.5; x < 5; x += 1.5) path.push([x, zb, 0, -1]);
+    for (let i = 12; i >= 0; i--) {
+      const a = ((i / 12) * Math.PI) / 2;
+      path.push([hw - r + Math.cos(a) * r, zb + r - Math.sin(a) * r, Math.cos(a), -Math.sin(a)]);
+    }
+    for (let z = zb + r + 1.5; z <= 36; z += 1.5) path.push([hw, z, 1, 0]);
+  }
+  await breathe();
+  const pathUV = (m, sx, sy, out) => {
+    const U = [],
+      D = [0];
+    path.forEach(([x, z], i) => {
+      if (i) D.push(D[i - 1] + Math.hypot(x - path[i - 1][0], z - path[i - 1][1]));
+    });
+    D.forEach((d) => {
+      if (out) d = Math.abs(d - D[D.length - 1] / 2); // measured outward from the middle of the end wall, behind the net
+      U.push(d / sx, 0, d / sx, sy);
+    });
+    m.geometry.setAttribute('uv', new T.Float32BufferAttribute(U, 2));
+    return m;
+  };
+  function strip(y0, y1, o0, o1, mat) {
+    const P = [],
+      I = [],
+      K = [];
+    mat.vertexColors = true;
+    path.forEach(([x, z, a, b], i) => {
+      P.push(x + a * o0, y0, z + b * o0, x + a * o1, y1, z + b * o1);
+      const k = (0.5 + 0.46 * Math.exp(-(x * x + (z + 3) * (z + 3)) / 70)) * (o0 > 1 && y0 < 6.6 ? mix(1.7, 0.55, smooth(0.8, 5.5, y0)) : 1);
+      K.push(k * 0.9, k * 0.98, k * 1.18, k * 0.9, k * 0.98, k * 1.18);
+      if (i) I.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2, i * 2 - 1, i * 2 + 1);
+    });
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
+    g.setAttribute('color', new T.Float32BufferAttribute(K, 3));
+    g.setIndex(I);
+    const m = new T.Mesh(g, mat);
+    m.frustumCulled = false;
+    world.add(m);
+    return m;
+  }
+  // two strips with the same paint become one mesh, drawn in one go
+  const fuse = (a, b) => {
+    const g = a.geometry,
+      h = b.geometry,
+      n = g.attributes.position.count;
+    for (const k of ['position', 'color', 'uv']) g.setAttribute(k, new T.Float32BufferAttribute([...g.attributes[k].array, ...h.attributes[k].array], g.attributes[k].itemSize));
+    g.setIndex([...g.index.array, ...[...h.index.array].map((i) => i + n)]);
+    world.remove(b);
+    return a;
+  };
+  await breathe();
+  let ledLo;
+  await breathe();
+  const stands = new T.Group();
+  await breathe();
+  world.add(stands);
+  await breathe();
+  const flat = (c, o) => new T.MeshBasicMaterial({ color: c, side: T.DoubleSide, ...o });
+  // Lit boards (present-day rink): a band of light round the top of the boards and along the top edge of the glass, ice blue, that turns red with the goal lamp
+  // and back (a slow fade, never a blink). No posts in the glass. The old barn (LIT 0) keeps plain boards, posts and clear glass, and has no goal lamp at all.
+  // Light runs round the band: soft waves that set out from behind the net and travel away down both sides, slow and steady (a goal sends them round faster).
+  // One small picture of a wave, slid along: nothing is worked out per pixel.
+  const LIT = 1,
+    ledT = canvasTex(256, 4, (x) => {
+      const g = x.createLinearGradient(0, 0, 256, 0);
+      for (let i = 0; i <= 16; i++) {
+        const v = Math.round(255 * (0.34 + 0.66 * (0.5 - 0.5 * Math.cos((i / 16) * 6.2832)) ** 1.6));
+        g.addColorStop(i / 16, `rgb(${v},${v},${v})`);
+      }
+      x.fillStyle = g;
+      x.fillRect(0, 0, 256, 4);
+    }),
+    ledM = flat('#fff0c4', { map: ledT }),
+    // the light spills: a soft glow on the glass above the band and below the lit top edge, carrying the same waves (the band alone was a thin line, easy to miss)
+    ledH = canvasTex(256, 32, (x) => {
+      for (let i = 0; i < 64; i++) {
+        const w = 0.2 + 0.8 * (0.5 - 0.5 * Math.cos((i / 64) * 6.2832)) ** 1.6;
+        for (let j = 0; j < 32; j++) {
+          const v = Math.round(255 * w * (j / 31) ** 2.2);
+          x.fillStyle = `rgb(${v},${v},${v})`;
+          x.fillRect(i * 4, j, 4, 1);
+        }
+      }
+    }),
+    ledG = flat('#fff0c4', { map: ledH, transparent: true, depthWrite: false, blending: T.AdditiveBlending });
+  await breathe();
+  ledT.wrapS = ledH.wrapS = T.RepeatWrapping;
+  await breathe();
+  const ledWarm = new T.Color('#fff0c4'),
+    ledRed = new T.Color('#ff6450'),
+    ledBlue = new T.Color('#6ab4ff'),
+    ledTo = ledWarm.clone(),
+    ledRest = ledWarm.clone();
+  await breathe();
+  let ledX = 0,
+    ledIn = 0,
+    ledSv = 0,
+    ledNew = true,
+    ledPh = '';
+  await breathe();
+  strip(0, LIT ? 0.21 : 0.2, 0, 0, flat(LIT ? '#15233b' : GOLD));
+  await breathe();
+  strip(LIT ? 0.21 : 0.2, LIT ? 1.02 : 1.05, 0, 0, flat('#fbfdff'));
+  await breathe();
+  if (LIT) {
+    ledLo = pathUV(strip(1.02, 1.13, -0.03, -0.03, ledM), 6, 1, 1);
+    strip(1.13, 1.13, -0.03, 0.25, flat('#101b2c'));
+  } else {
+    strip(1.05, 1.13, -0.02, -0.02, flat(RED));
+    strip(1.13, 1.13, -0.02, 0.25, flat(DKRED));
+  }
+  await breathe();
+  const glass = (() => {
+    if (!LIT) return strip(1.13, 2.9, 0.06, 0.06, flat('#bfe6ff', { transparent: true, opacity: 0.13, depthWrite: false }));
+    // the glass: a faint tint, long soft streaks of roof light across it, and the scuffs pucks and sticks leave along the bottom
+    const t = canvasTex(512, 256, (x, W) => {
+      x.clearRect(0, 0, 512, 256);
+      x.fillStyle = 'rgba(190,228,255,.09)';
+      x.fillRect(0, 0, 512, 256);
+      for (const [c, w, a] of [[70, 46, 0.13], [118, 14, 0.09], [300, 70, 0.1], [372, 10, 0.08], [455, 30, 0.07]]) {
+        const g = x.createLinearGradient(c - w, 0, c + w, 0);
+        g.addColorStop(0, 'rgba(255,255,255,0)');
+        g.addColorStop(0.5, `rgba(255,255,255,${a})`);
+        g.addColorStop(1, 'rgba(255,255,255,0)');
+        x.fillStyle = g;
+        x.save();
+        x.transform(1, 0, -0.55, 1, 70, 0);
+        x.fillRect(c - w, 0, 2 * w, 256);
+        x.restore();
+      }
+      const g = x.createLinearGradient(0, 256, 0, 150);
+      g.addColorStop(0, 'rgba(235,244,250,.2)');
+      g.addColorStop(1, 'rgba(235,244,250,0)');
+      x.fillStyle = g;
+      x.fillRect(0, 150, 512, 106);
+      for (let i = 0; i < 26; i++) {
+        const X = (i * 197.3) % 512, Y = 250 - ((i * 61.7) % 70), r = 5 + ((i * 13) % 9);
+        const q = x.createRadialGradient(X, Y, 0, X, Y, r);
+        q.addColorStop(0, i % 4 ? 'rgba(245,250,255,.16)' : 'rgba(20,30,40,.22)');
+        q.addColorStop(1, 'rgba(245,250,255,0)');
+        x.fillStyle = q;
+        x.fillRect(X - r, Y - r, 2 * r, 2 * r);
+      }
+    });
+    t.wrapS = T.RepeatWrapping;
+    return pathUV(strip(1.13, 2.9, 0.06, 0.06, flat('#ffffff', { map: t, transparent: true, depthWrite: false })), 7.3, 1);
+  })();
+  await breathe();
+  glass.renderOrder = 4;
+  await breathe();
+  if (LIT) {
+    fuse(ledLo, pathUV(strip(2.9, 2.97, 0.05, 0.05, ledM), 6, 1, 1)); // the band on the boards and the one on top of the glass: one mesh
+    fuse(pathUV(strip(1.13, 1.62, 0.045, 0.045, ledG), 6, 1, 1), pathUV(strip(2.9, 2.5, 0.045, 0.045, ledG), 6, 1, 1)).renderOrder = 5; // and their two glows
+  }
+  else strip(2.9, 2.95, 0.05, 0.05, flat(STEEL));
+  await breathe();
+  {
+    const g = new Part();
+    path.forEach(([x, z, a, b], i) => {
+      if (i % 2 == 0 && !LIT) g.add(new T.BoxGeometry(0.05, 1.8, 0.05), STEEL, [x + a * 0.06, 2.02, z + b * 0.06]);
+    });
+    path.forEach(([x, z, a, b], i) => {
+      if (i % 2) g.add(new T.BoxGeometry(0.02, 0.84, 0.02), '#9fb2c6', [x - a * 0.012, 0.62, z - b * 0.012]);
+    });
+    const o = g.build(false);
+    o.children[0].castShadow = false;
+    world.add(o);
+  }
+  await breathe();
+  for (let r = 0; r < 10; r++)
+    stands.add(
+      strip(0.8 + r * 0.55, 1.35 + r * 0.55, 1.2 + r * 0.95, 1.2 + r * 0.95, flat(r % 2 ? '#1d3040' : '#1a2a39')),
+      strip(1.35 + r * 0.55, 1.35 + r * 0.55, 1.2 + r * 0.95, 2.15 + r * 0.95, flat('#152330')),
+    );
+  await breathe();
+  {
+    const m = strip(6.8, 16, 10.8, 9, flat(INK)), // hazy air just over the top row, dark up in the roof
+      c = m.geometry.attributes.color;
+    for (let i = 0; i < c.count; i++) c.setXYZ(i, ...[c.getX(i), c.getY(i), c.getZ(i)].map((v) => v * (i % 2 ? 0.7 : 3)));
+    stands.add(m);
+  }
+  await breathe();
+  {
+    const m = new T.Mesh(new T.SphereGeometry(60, 16, 6, 0, 7, 0, Math.PI / 2), flat(INK));
+    m.renderOrder = -9;
+    stands.add(m);
+  }
+  // ---------- scoreboard over the goal end: one picture, one mesh. The digits only change which part of the picture they show ----------
+  const board = (() => {
+    const W = 2048,
+      H = 1024,
+      Q = [],
+      quad = (p, uv, c, k = 1) => Q.push([p, uv, new T.Color(c).multiplyScalar(k)]), // corners run bottom left, bottom right, top right, top left
+      BL = [1580, 440, 1, 1], // a white patch, for plain painted parts
+      face = (x0, x1, y0, y1, z, uv, c, k) => quad([[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], uv, c, k),
+      block = (x0, x1, y0, y1, z0, z1, c, k = 1) => {
+        face(x0, x1, y0, y1, z1, BL, c, k);
+        quad([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], BL, c, k * 0.42);
+        quad([[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], BL, c, k * 0.7);
+        quad([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], BL, c, k * 0.62);
+        quad([[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], BL, c, k * 0.62);
+        quad([[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], BL, c, k * 0.5);
+      },
+      disc = (cx, cy, r, z, c, k = 1, uv) => {
+        // uv: middle and radius of the round picture to show
+        const n = 56;
+        for (let i = 0; i < n; i++) {
+          const a = (6.28319 * i) / n,
+            b = (6.28319 * (i + 1)) / n,
+            at = (t, m) => [cx + Math.cos(t) * r * m, cy + Math.sin(t) * r * m, z],
+            ut = (t, m) => (uv ? [uv[0] + Math.cos(t) * uv[2] * m, uv[1] - Math.sin(t) * uv[2] * m] : [BL[0], BL[1]]);
+          quad([at(0, 0), at(a, 1), at(b, 1), at(0, 0)], [ut(0, 0), ut(a, 1), ut(b, 1), ut(0, 0)], c, k);
+        }
+      };
+    // ----- the look of it: a big owl crest with the score either side
+    const steel = '#4a6c8e',
+      spots = { goals: [-2.953, -0.36, 0.95, 1.31], shots: [2.953, -0.36, 0.95, 1.31], pips: [-1.36, 0.68, -2.34, 0.52], clock: null, at: [0, 8.3, -10.6], size: 0.92, mid: null, midP: null, midUV: [420, 0, 696, 600], goalUV: [1538, 2, 508, 396], saveUV: [1502, 792, 544, 230], missUV: [1702, 406, 344, 200],
+        // the moving part: one small mesh, one small picture that slides sideways (no drawing or uploading while it runs). Its top rows are the ticker round the
+        // crown; its bottom rows are a soft band of light that crosses the screen now and then
+        live(m) {
+          const tw = 1024,
+            words = [['GO OWLS GO', '#ffb02e'], ['\u2022', '#8fd0ff'], ['MAKE SOME NOISE', '#e8f5ff'], ['\u2022', '#8fd0ff'], ['DANGLE', '#ffb02e'], ['\u2022', '#8fd0ff']],
+            tx = canvasTex(tw, 128, (x) => {
+              x.fillStyle = '#000';
+              x.fillRect(0, 0, tw, 128); // black adds nothing: the housing shows through, and only the letters and the band of light glow
+              x.textBaseline = 'middle';
+              x.font = '900 40px system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
+              const gap = (tw - words.reduce((n, [w]) => n + x.measureText(w).width, 0)) / words.length; // the words fill the picture exactly, so it comes round without a seam
+              let X = gap / 2;
+              for (const [w, c] of words) {
+                x.fillStyle = c;
+                x.fillText(w, X, 30);
+                X += x.measureText(w).width + gap;
+              }
+              const g = x.createLinearGradient(400, 0, 624, 0);
+              g.addColorStop(0, 'rgba(255,255,255,0)');
+              g.addColorStop(0.5, 'rgba(255,255,255,.3)');
+              g.addColorStop(1, 'rgba(255,255,255,0)');
+              x.fillStyle = g;
+              x.fillRect(400, 76, 224, 52);
+            }),
+            g = new T.BufferGeometry(),
+            P = [],
+            U = [],
+            q = (x0, x1, y0, y1, z, u0, u1, v0, v1, lean = 0) => {
+              P.push(x0, y0, z, x1, y0, z, x1, y1, z, x0, y1, z);
+              U.push(u0, v0, u1, v0, u1 + lean, v1, u0 + lean, v1);
+            };
+          tx.wrapS = T.RepeatWrapping;
+          q(-3.3, 3.3, 1.97, 2.47, -0.49, 0, 0.72, 1 - 58 / 128, 1 - 2 / 128); // the ticker, on the crown
+          q(-1.84, 1.84, -1.585, 1.585, -0.05, 0, 0.5, 14 / 128, 34 / 128, 0.09); // the band of light over the middle of the screen, leaning
+          g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
+          g.setAttribute('uv', new T.Float32BufferAttribute(U, 2));
+          g.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+          const o = new T.Mesh(g, new T.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false, blending: T.AdditiveBlending }));
+          o.renderOrder = 3;
+          m.add(o);
+          // The owl's eyes are alive: fresh pupils laid over the painted ones, which look about, settle on you, and blink. Three flat discs a side; only their
+          // places and sizes change.
+          const u = 0.651 * (3.68 / 696), // one unit of the owl's own drawing, in metres on the screen
+            eg = new T.Group(),
+            disc = (r, c) => new T.Mesh(new T.CircleGeometry(r * u, 28), new T.MeshBasicMaterial({ color: c }));
+          spots.eyes = { g: eg, p: [], u };
+          {
+            // both eyes' discs are one mesh and both pupils are one mesh (two draw calls, where each of the four was its own)
+            const two = (r, c, x) => {
+              const g = new T.CircleGeometry(r * u, 28),
+                a = g.attributes.position.array,
+                n = a.length / 3,
+                P = new Float32Array(a.length * 2),
+                I = [];
+              for (let i = 0; i < n; i++)
+                for (let k = 0; k < 2; k++) {
+                  P[(k * n + i) * 3] = a[i * 3] + (k ? x : -x) * u;
+                  P[(k * n + i) * 3 + 1] = a[i * 3 + 1];
+                }
+              for (let k = 0; k < 2; k++) for (const i of g.index.array) I.push(i + k * n);
+              const h = new T.BufferGeometry();
+              h.setAttribute('position', new T.BufferAttribute(P, 3));
+              h.setIndex(I);
+              return new T.Mesh(h, new T.MeshBasicMaterial({ color: c }));
+            };
+            const o = two(60, '#ffb02e', 84),
+              q = two(42, '#14202b', 80);
+            o.position.y = 30 * u;
+            q.position.z = 0.002;
+            eg.add(o, q);
+            spots.eyes.p.push(q);
+            q.userData.x = 0;
+          }
+          eg.position.z = -0.057;
+          m.add(eg);
+          eg.updateMatrix();
+          eg.children.forEach((c) => c.updateMatrix());
+          return (t) => (tx.offset.x = (t * 0.085) % 1);
+        },
+      },
+      art = (x) => {
+        // the screen: one wide picture. Score panels left and right, the crest in the middle on a lit field
+        const bg = x.createLinearGradient(0, 0, 0, 600);
+        bg.addColorStop(0, '#12314f');
+        bg.addColorStop(1, '#0a1a2c');
+        x.fillStyle = bg;
+        x.fillRect(0, 0, 1536, 600);
+        const halo = x.createRadialGradient(768, 300, 60, 768, 300, 420);
+        halo.addColorStop(0, 'rgba(120,190,255,.55)');
+        halo.addColorStop(1, 'rgba(120,190,255,0)');
+        x.fillStyle = halo;
+        x.fillRect(348, 0, 840, 600);
+        x.textAlign = 'center';
+        x.textBaseline = 'middle';
+        for (const [cx, l, c] of [
+          [210, 'GOALS', '#ffb02e'],
+          [1326, 'SHOTS', '#8fd0ff'],
+        ]) {
+          x.fillStyle = '#050a10';
+          x.fillRect(cx - 210, 0, 420, 600);
+          x.fillStyle = c;
+          x.fillRect(cx - 210, 0, 420, 124);
+          x.fillRect(cx - 210, 580, 420, 20);
+          x.fillStyle = '#0a131c';
+          x.font = '800 88px system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
+          x.fillText(l, cx, 68);
+        }
+        x.fillStyle = '#ffb02e';
+        x.beginPath();
+        x.arc(768, 300, 268, 0, 7);
+        x.fill();
+        x.fillStyle = '#0a131c';
+        x.beginPath();
+        x.arc(768, 300, 252, 0, 7);
+        x.fill();
+        x.save();
+        x.beginPath();
+        x.arc(768, 300, 246, 0, 7);
+        x.clip();
+        for (let i = 0; i < 4; i++) x.drawImage(owlArt, 518, 50, 500, 500); // laid on a few times, which fills in the skate marks
+        x.restore();
+        // the picture the middle of the screen shows after a goal
+        {
+          x.save();
+          x.beginPath();
+          x.rect(1536, 0, 512, 400); // (its rays must not spill onto the score panel beside it in the picture)
+          x.clip();
+          const g = x.createRadialGradient(1792, 200, 20, 1792, 200, 300);
+          g.addColorStop(0, '#fff1c4');
+          g.addColorStop(0.55, '#ffb02e');
+          g.addColorStop(1, '#e07b12');
+          x.fillStyle = g;
+          x.fillRect(1536, 0, 512, 400);
+          x.save();
+          x.translate(1792, 200);
+          x.fillStyle = 'rgba(255,255,255,.22)';
+          for (let i = 0; i < 12; i++) {
+            x.rotate(0.5236);
+            x.beginPath();
+            x.moveTo(0, 0);
+            x.lineTo(-46, -420);
+            x.lineTo(46, -420);
+            x.fill();
+          }
+          x.restore();
+          x.font = 'italic 900 168px system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
+          x.lineJoin = 'round';
+          x.lineWidth = 26;
+          x.strokeStyle = '#fff';
+          x.strokeText('GOAL!', 1792, 210);
+          x.fillStyle = '#0a131c';
+          x.fillText('GOAL!', 1792, 210);
+          x.restore();
+        }
+        // and after a save, and after a miss (each painted squashed to the room left in the picture, and stretched back on the screen)
+        for (const [X, Y, w, h, word, c0, c1, ink] of [
+          [1500, 790, 548, 234, 'SAVE!', '#8fd0ff', '#2a5bd7', '#0a131c'],
+          [1700, 404, 348, 204, 'NO GOAL', '#33485e', '#14202b', '#e8f5ff'],
+        ]) {
+          x.save();
+          x.beginPath();
+          x.rect(X, Y, w, h);
+          x.clip();
+          const g = x.createRadialGradient(X + w / 2, Y + h / 2, 10, X + w / 2, Y + h / 2, w * 0.6);
+          g.addColorStop(0, c0);
+          g.addColorStop(1, c1);
+          x.fillStyle = g;
+          x.fillRect(X, Y, w, h);
+          x.translate(X + w / 2, Y + h / 2);
+          x.scale((w / 3.68) / (h / 3.17) / 1, 1); // undo the stretch the screen will give it
+          x.font = 'italic 900 100px system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
+          const k = Math.min((h * 0.62) / 100, (w / ((w / 3.68) / (h / 3.17)) * 0.86) / x.measureText(word).width);
+          x.scale(k, k);
+          x.lineJoin = 'round';
+          x.lineWidth = 16;
+          x.strokeStyle = ink == '#0a131c' ? '#fff' : '#0a131c';
+          x.strokeText(word, 0, 6);
+          x.fillStyle = ink;
+          x.fillText(word, 0, 6);
+          x.restore();
+        }
+        x.fillStyle = '#fff';
+        x.fillRect(1550, 410, 60, 60);
+        // lit segments, with the dark ones just showing behind
+        const seg = ['abcdef', 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgedc', 'abc', 'abcdefg', 'abcdfg'],
+          bar = { a: [0, 0, 1, 0], b: [1, 0, 1, 1], c: [1, 1, 1, 2], d: [0, 2, 1, 2], e: [0, 1, 0, 2], f: [0, 0, 0, 1], g: [0, 1, 1, 1] };
+        [
+          ['#ffb02e', '#ffe2a0'],
+          ['#8fd0ff', '#e2f4ff'],
+        ].forEach(([c, hi], r) => {
+          const y0 = 612 + r * 204;
+          x.fillStyle = '#050a10';
+          x.fillRect(0, y0, 1480, 200);
+          for (let n = 0; n < 10; n++)
+            for (const k of 'abcdefg') {
+              const on = seg[n].includes(k),
+                [ax, ay, bx, by] = bar[k],
+                X = n * 148 + 34,
+                Y = y0 + 24,
+                sx = 80,
+                sy = 74,
+                dx = (bx - ax) * sx,
+                dy = (by - ay) * sy,
+                l = Math.hypot(dx, dy),
+                ux = dx / l,
+                uy = dy / l,
+                lean = (v) => -(v - 1) * 7;
+              x.lineCap = 'round';
+              for (const [w, s] of on
+                ? [
+                    [23, c],
+                    [9, hi],
+                  ]
+                : [[20, 'rgba(120,150,180,.09)']]) {
+                x.lineWidth = w;
+                x.strokeStyle = s;
+                x.beginPath();
+                x.moveTo(X + ax * sx + ux * 14 + lean(ay), Y + ay * sy + uy * 14);
+                x.lineTo(X + bx * sx - ux * 14 + lean(by), Y + by * sy - uy * 14);
+                x.stroke();
+              }
+            }
+        });
+        // the last five: to come, saved, scored
+        [
+          ['#1b2c3c', 34],
+          ['#5f7892', 58],
+          ['#ffb02e', 66],
+        ].forEach(([c, r], i) => {
+          const X = 1500 + i * 180;
+          x.fillStyle = '#0a131c';
+          x.fillRect(X, 612, 170, 170);
+          x.beginPath();
+          x.arc(X + 85, 697, r, 0, 7);
+          if (i == 1) {
+            x.lineWidth = 20;
+            x.strokeStyle = c;
+            x.stroke();
+          } else {
+            x.fillStyle = c;
+            x.fill();
+          }
+          if (i == 2) {
+            x.fillStyle = '#ffe9b8';
+            x.beginPath();
+            x.arc(X + 85, 697, 32, 0, 7);
+            x.fill();
+          }
+        });
+      },
+      body = () => {
+        // a jumbotron: a deep housing with the screen on its face, lit trim above and below, a ribbon board under it for the last five shots, and a truss to the roof
+        block(-4.3, 4.3, -1.78, 1.78, -2.4, -0.1, '#132131');
+        face(-4.06, -1.84, -1.585, 1.585, -0.06, [0, 0, 420, 600], '#fff');
+        face(1.84, 4.06, -1.585, 1.585, -0.06, [1116, 0, 420, 600], '#fff');
+        spots.mid = Q.length;
+        spots.midP = [[-1.84, -1.585, -0.06], [1.84, -1.585, -0.06], [1.84, 1.585, -0.06], [-1.84, 1.585, -0.06]];
+        face(-1.84, 1.84, -1.585, 1.585, -0.06, spots.midUV, '#fff');
+        // the housing's two ends are screens too, showing the crest
+        for (const k of [-1, 1]) quad([[k * 4.41, -1.5, k < 0 ? -2.3 : -0.2], [k * 4.41, -1.5, k < 0 ? -0.2 : -2.3], [k * 4.41, 1.5, k < 0 ? -0.2 : -2.3], [k * 4.41, 1.5, k < 0 ? -2.3 : -0.2]], [468, 0, 600, 600], '#fff', 0.8);
+        block(-4.38, 4.38, 1.78, 1.94, -2.46, -0.04, '#ffb02e');
+        block(-4.38, 4.38, -1.94, -1.78, -2.46, -0.04, '#ffb02e');
+        for (const s of [-1, 1]) block(s * 4.34 - 0.06, s * 4.34 + 0.06, -1.78, 1.78, -2.44, -0.05, '#8fd0ff', 0.9);
+        block(-3.1, 3.1, -2.74, -1.94, -1.9, -0.3, '#0a131c');
+        block(-3.16, 3.16, -2.82, -2.74, -1.94, -0.26, '#8fd0ff', 0.9);
+        block(-3.3, 3.3, 1.94, 2.5, -2.0, -0.5, '#1c2e41');
+        block(-3.6, 3.6, 2.5, 2.6, -2.2, -0.3, '#2b435b');
+        for (const x of [-2.9, -1, 1, 2.9]) block(x - 0.05, x + 0.05, 2.6, 10, -1.3, -1.2, '#2b435b');
+      };
+    // ----- end of the look
+    const t = canvasTex(W, H, art);
+    body();
+    const fixed = Q.length;
+    for (let i = 0; i < 11; i++) face(0, 0, 0, 0, 0.03, BL, '#fff'); // four digits, five lights, two clock hands
+    const P = new Float32Array(Q.length * 12),
+      U = new Float32Array(Q.length * 8),
+      C = [],
+      I = [],
+      put = (i, p, uv) => {
+        for (let k = 0; k < 4; k++) {
+          P.set(p[k], i * 12 + k * 3);
+          const [u, v] = Array.isArray(uv[0]) ? uv[k] : [uv[0] + (k == 1 || k == 2 ? uv[2] : 0), uv[1] + (k < 2 ? uv[3] : 0)];
+          U[i * 8 + k * 2] = u / W;
+          U[i * 8 + k * 2 + 1] = 1 - v / H;
+        }
+      };
+    Q.forEach(([p, uv, c], i) => {
+      put(i, p, uv);
+      for (let k = 0; k < 4; k++) C.push(c.r, c.g, c.b);
+      I.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+    });
+    const g = new T.BufferGeometry(),
+      pa = new T.BufferAttribute(P, 3),
+      ua = new T.BufferAttribute(U, 2);
+    g.setAttribute('position', pa);
+    g.setAttribute('uv', ua);
+    g.setAttribute('color', new T.Float32BufferAttribute(C, 3));
+    g.setIndex(I);
+    const m = new T.Mesh(g, new T.MeshBasicMaterial({ map: t, vertexColors: true, side: T.DoubleSide, forceSinglePass: true }));
+    m.position.set(...(spots.at || [0, 7.95, -10.2]));
+    m.scale.setScalar(spots.size || 0.79);
+    g.boundingSphere = new T.Sphere(V(0, 1, 0), 9);
+    stands.add(m);
+    const live = spots.live ? spots.live(m) : null; // a look may bring a moving part of its own (the present-day screen's ticker and sweep of light)
+    let was = -1,
+      seen = 0,
+      mins = 0,
+      sl = 0;
+    const box = (cx, cy, w, h, z = 0.03) => [[cx - w / 2, cy - h / 2, z], [cx + w / 2, cy - h / 2, z], [cx + w / 2, cy + h / 2, z], [cx - w / 2, cy + h / 2, z]];
+    return {
+      t,
+      m,
+      // High up the picture a wide view pulls circles into ovals. Leaning with the camera's own tilt keeps the board square to the screen, so round stays round.
+      lean() {
+        m.rotation.x = -Math.asin(clamp(cam.matrixWorld.elements[9], -1, 1));
+        m.updateMatrix();
+        m.matrixWorldNeedsUpdate = true;
+        if (live) live(S.t);
+        if (spots.eyes) {
+          const e = spots.eyes,
+            ts = S.t,
+            bl = (ts * 0.29) % 1, // a blink every three and a half seconds, and now and then two together
+            b2 = (ts * 0.29 + 0.045) % 1,
+            sh = 1 - 0.92 * Math.max(bl < 0.04 ? Math.sin((bl / 0.04) * 3.1416) : 0, b2 < 0.04 && (ts * 0.29) % 3 > 2 ? Math.sin((b2 / 0.04) * 3.1416) : 0),
+            lx = 20 * clamp(1.7 * Math.sin(ts * 0.8), -1, 1) * e.u, // looks to one side, holds, looks to the other
+            ly = (30 + 9 * Math.sin(ts * 0.47 + 1)) * e.u;
+          e.g.visible = sl == 0;
+          // and the whole bird moves: he rocks from side to side and bobs, the way an owl shifts on a branch. The picture's four corners turn over the same
+          // painting (eight numbers a frame, nothing drawn) and the eyes ride with it.
+          if (sl == 0) {
+            const th = 0.075 * Math.sin(ts * 0.75) + 0.02 * Math.sin(ts * 1.9),
+              dy = 0.035 * Math.sin(ts * 1.5),
+              dx = 0.03 * Math.sin(ts * 0.75 + 0.6),
+              z = 0.92,
+              c_ = Math.cos(th),
+              s_ = Math.sin(th),
+              k = 696 / 3.68,
+              i = spots.mid * 8;
+            for (let n = 0; n < 4; n++) {
+              const px = (n == 1 || n == 2 ? 1.84 : -1.84) * z,
+                py = (n > 1 ? 1.585 : -1.585) * z;
+              U[i + n * 2] = (768 + (c_ * px - s_ * py + dx) * k) / W;
+              U[i + n * 2 + 1] = 1 - (300 - (s_ * px + c_ * py + dy) * k) / H;
+            }
+            ua.needsUpdate = true;
+            e.g.rotation.z = -th;
+            e.g.scale.setScalar(1 / z);
+            e.g.position.set((-c_ * dx - s_ * dy) / z, (s_ * dx - c_ * dy) / z, -0.057);
+            e.g.updateMatrix();
+          }
+          for (const q of e.p) {
+            q.position.x = q.userData.x + lx;
+            q.position.y = ly;
+            q.scale.y = sh;
+            q.updateMatrix();
+          }
+        }
+      },
+      // the middle of a screen can change its picture: 1 after a goal, 2 a save, 3 a miss, 0 otherwise (only the look decides whether it has them)
+      slide(k) {
+        if (spots.mid == null || k == sl) return;
+        sl = k;
+        put(spots.mid, spots.midP, k == 1 ? spots.goalUV : k == 2 && spots.saveUV ? spots.saveUV : k == 3 && spots.missUV ? spots.missUV : spots.midUV);
+        ua.needsUpdate = true;
+      },
+      show(goals, shots, last) {
+        if (spots.clock && !(seen++ % 200)) mins = new Date().getMinutes();
+        let key = (goals * 1000 + shots) * 60 + mins;
+        for (const q of last) key = key * 3 + (q ? 2 : 1);
+        if (key == was) return;
+        was = key;
+        let i = fixed;
+        for (const [n, r, [cx, cy, w, h]] of [
+          [goals % 100, 0, spots.goals],
+          [shots % 100, 1, spots.shots],
+        ]) {
+          const d = n > 9 ? [(n / 10) | 0, n % 10] : [n];
+          for (let k = 0; k < 2; k++) put(i++, k < d.length ? box(cx + (k - (d.length - 1) / 2) * w, cy, w, h) : box(cx, cy, 0, 0), k < d.length ? [d[k] * 148 + 1, 613 + r * 204, 146, 196] : BL);
+        }
+        const [x0, dx, y, s] = spots.pips;
+        for (let k = 0; k < 5; k++) put(i++, box(x0 + k * dx, y, s, s, 0.03), [1500 + (k < last.length ? (last[k] ? 2 : 1) : 0) * 180 + 2, 614, 166, 166]);
+        if (spots.clock) {
+          // the clock keeps real time
+          const [cx, cy, R] = spots.clock,
+            now = new Date(),
+            M = now.getMinutes() / 60;
+          for (const [a, l, w] of [
+            [((now.getHours() % 12) + M) / 12, 0.52, 0.075],
+            [M, 0.8, 0.05],
+          ]) {
+            const s = Math.sin(a * 6.28319),
+              c = Math.cos(a * 6.28319),
+              at = (u, v) => [cx + s * u + c * v, cy + c * u - s * v, 0.05];
+            put(i++, [at(-0.12 * R, -w * R), at(-0.12 * R, w * R), at(l * R, w * R * 0.5), at(l * R, -w * R * 0.5)], [BL[0] + 80, BL[1], 1, 1]);
+          }
+        }
+        pa.needsUpdate = ua.needsUpdate = true;
+      },
+    };
+  })();
+  // aisles up through the stands: these stretches of the wall's path have steps, not seats (two beside the net's end, one in each corner, two along each side)
+  const AISLES = [11, 17, 28, 36, 41, 49, 59, 65];
+  await breathe();
+  const fans = [];
+  await breathe();
+  {
+    const cols = ['#8d3540', '#b9434a', '#3d5f96', '#566f8c', '#c9b48c', '#7f8b97', '#40586b', '#a86d3c', '#5d4a74'],
+      skins = ['#b98a68', '#8a5f45', '#cda07c', '#6a4735'];
+    for (let r = 0; r < 9; r++)
+      for (let i = 1; i < path.length; i++) {
+        const a = path[i - 1],
+          b = path[i],
+          o = 1.65 + r * 0.95,
+          ax = a[0] + a[2] * o,
+          az = a[1] + a[3] * o,
+          bx = b[0] + b[2] * o,
+          bz = b[1] + b[3] * o,
+          n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / 0.72));
+        if (a[1] > 24 || AISLES.includes(i)) continue;
+        for (let j = 0; j < n; j++)
+          if (rnd() < 0.9 + 0.09 * Math.sin(i * 1.9 + r * 2.7 + j)) {
+            const t = (j + 0.08 + rnd() * 0.62) / n;
+            fans.push([
+              mix(ax, bx, t),
+              1.3 + r * 0.55 + (rnd() - 0.5) * 0.09,
+              mix(az, bz, t),
+              cols[(rnd() * cols.length) | 0],
+              skins[(rnd() * 4) | 0],
+              rnd() * 6.3,
+              1 - r * 0.045,
+              0.86 + rnd() * 0.24, // tall, short, broad, slight
+              0.92 + rnd() * 0.2,
+              r,
+              0,
+              Math.atan2(-(a[2] + b[2]), -(a[3] + b[3])), // which way the seat faces: in toward the ice, square to its own row (every fan used to face up the rink, so the side stands sat sideways on)
+            ]);
+          }
+      }
+  }
+  // The stands are built for people: a seat behind every place (present-day: rows of plastic seat backs, the empty ones with the seat tipped up; old barn: long
+  // wooden bench backs), steps up the aisles, a wall behind the top row with a dim doorway at the head of each aisle. Plain painted shapes, all of them joined
+  // into the building's one mesh (see merge): no draw call of their own, no picture.
+  {
+    const P = [],
+      C = [],
+      I = [],
+      TINT = LIT ? [0.9, 0.98, 1.18] : [1.04, 0.98, 0.86],
+      seatK = (x, z, y) => (0.5 + 0.46 * Math.exp(-(x * x + (z + 3) * (z + 3)) / 70)) * mix(1.7, 0.55, smooth(0.8, 5.5, y)), // the light where it stands, as on the steps themselves
+      k = new T.Color(),
+      // a four-cornered patch: two points low (or near), two high (or far), each [x, y, z], and a colour for each pair
+      quad = (p0, p1, p2, p3, c0, c1) => {
+        const o = P.length / 3;
+        [p0, p1, p2, p3].forEach((p, n) => {
+          P.push(p[0], p[1], p[2]);
+          const q = seatK(p[0], p[2], p[1]);
+          k.set(n < 2 ? c0 : c1);
+          C.push(k.r * q * TINT[0], k.g * q * TINT[1], k.b * q * TINT[2]);
+        });
+        I.push(o, o + 1, o + 2, o + 2, o + 1, o + 3);
+      },
+      at = (a, b, t, o, y) => [mix(a[0] + a[2] * o, b[0] + b[2] * o, t), y, mix(a[1] + a[3] * o, b[1] + b[3] * o, t)];
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1],
+        b = path[i];
+      if (a[1] > 27) continue;
+      const way = AISLES.includes(i);
+      for (let r = 0; r < 10; r++) {
+        const y = 1.35 + r * 0.55,
+          o = r * 0.95;
+        if (way) {
+          // two steps to a row, in paler concrete than the rows
+          const c1 = LIT ? '#2a3b4c' : '#5d4a34',
+            c2 = LIT ? '#364c60' : '#73593b';
+          quad(at(a, b, 0, 1.196 + o, y - 0.55), at(a, b, 1, 1.196 + o, y - 0.55), at(a, b, 0, 1.196 + o, y), at(a, b, 1, 1.196 + o, y), c1, c1);
+          quad(at(a, b, 0, 1.196 + o, y + 0.004), at(a, b, 1, 1.196 + o, y + 0.004), at(a, b, 0, 1.675 + o, y + 0.004), at(a, b, 1, 1.675 + o, y + 0.004), c2, c2);
+          quad(at(a, b, 0, 1.675 + o, y), at(a, b, 1, 1.675 + o, y), at(a, b, 0, 1.675 + o, y + 0.275), at(a, b, 1, 1.675 + o, y + 0.275), c1, c1);
+          quad(at(a, b, 0, 1.675 + o, y + 0.275), at(a, b, 1, 1.675 + o, y + 0.275), at(a, b, 0, 2.146 + o, y + 0.275), at(a, b, 1, 2.146 + o, y + 0.275), c2, c2);
+          continue;
+        }
+        if (r > 8) continue;
+        const len = Math.hypot(b[0] + b[2] * (1.65 + o) - a[0] - a[2] * (1.65 + o), b[1] + b[3] * (1.65 + o) - a[1] - a[3] * (1.65 + o));
+        if (!LIT) {
+          // a bench back the length of the stretch: a board, lighter along its top
+          quad(at(a, b, 0.02, 1.97 + o, y + 0.2), at(a, b, 0.98, 1.97 + o, y + 0.2), at(a, b, 0.02, 2.02 + o, y + 0.5), at(a, b, 0.98, 2.02 + o, y + 0.5), '#3d2a18', '#6e5030');
+          continue;
+        }
+        const n = Math.max(1, Math.round(len / 0.72)); // one seat to each place, as the fans were seated
+        for (let j = 0; j < n; j++) {
+          const t0 = (j + 0.01) / n,
+            t1 = (j + 0.77) / n,
+            m = at(a, b, (j + 0.39) / n, 1.65 + o, 0),
+            taken = fans.some((q) => q[9] == r && Math.abs(q[0] - m[0]) + Math.abs(q[2] - m[2]) < 0.34);
+          quad(at(a, b, t0, 1.96 + o, y + 0.05), at(a, b, t1, 1.96 + o, y + 0.05), at(a, b, t0, 2.03 + o, y + 0.5), at(a, b, t1, 2.03 + o, y + 0.5), '#0e1829', '#182a45');
+          if (!taken) quad(at(a, b, t0, 1.9 + o, y + 0.07), at(a, b, t1, 1.9 + o, y + 0.07), at(a, b, t0, 1.93 + o, y + 0.4), at(a, b, t1, 1.93 + o, y + 0.4), '#14233b', '#213758'); // nobody in it: the seat stands tipped up against the back
+        }
+      }
+      // the wall behind the top row, and a doorway where an aisle reaches it (the concourse beyond is dimly lit)
+      const w0 = LIT ? '#3a4e66' : '#5e4630',
+        w1 = LIT ? '#2c3d50' : '#4a3724';
+      quad(at(a, b, 0, 10.3, 6.3), at(a, b, 1, 10.3, 6.3), at(a, b, 0, 10.3, 8.6), at(a, b, 1, 10.3, 8.6), w0, w1);
+      if (way) {
+        // an opening, not a painted panel: a dark frame round it, the lit floor of the passage low down and its unlit ceiling above, and the back wall of the passage a shade off
+        const d = (u0, u1, y0, y1, o, c0, c1) => quad(at(a, b, u0, o, y0), at(a, b, u1, o, y0), at(a, b, u0, o, y1), at(a, b, u1, o, y1), c0, c1);
+        d(0.08, 0.92, 6.3, 8.4, 10.28, LIT ? '#141d28' : '#231a10', LIT ? '#141d28' : '#231a10');
+        d(0.15, 0.85, 6.3, 8.2, 10.26, LIT ? '#8f8674' : '#8a6a3c', LIT ? '#232a33' : '#2e2315');
+        d(0.3, 0.7, 6.3, 7.75, 10.24, LIT ? '#b8ac92' : '#a9834a', LIT ? '#5d594f' : '#5a4426');
+      }
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
+    g.setAttribute('color', new T.Float32BufferAttribute(C, 3));
+    g.setIndex(I);
+    const m = new T.Mesh(g, flat('#ffffff', { vertexColors: true }));
+    m.frustumCulled = false;
+    stands.add(m);
+  }
+  await breathe();
+  const dim = (g, a, b) => {
+      const p = g.attributes.position,
+        c = [];
+      g.computeBoundingBox();
+      const y0 = g.boundingBox.min.y,
+        h = g.boundingBox.max.y - y0;
+      for (let i = 0; i < p.count; i++) {
+        const v = mix(a, b, smooth(0, 1, (p.getY(i) - y0) / h));
+        c.push(v, v, v);
+      }
+      g.setAttribute('color', new T.Float32BufferAttribute(c, 3));
+      return g;
+    },
+    // toques stand up to a bobble, caps get a peak, and some hair is long
+    HAIR = `float g_=fract(fract(sin(dot(instanceMatrix[3].xz,vec2(12.99,78.2)))*437.5)*7.31);if(g_>.62&&g_<.8&&position.y>.1)transformed.y+=(position.y-.1)*1.2;if(g_>.8&&position.z>.04&&position.y>.03&&position.y<.09)transformed.z+=.075;if(g_<.24&&position.z<.03&&position.y<.06)transformed*=vec3(1.24,1.+.75*step(position.y,-.02),1.1);`,
+    // what everyone has on: home and away sweaters, puffer jackets, plaid, hoodies, open coats; scarves and popcorn for some. vH picks, vP is where on the body
+    // every stripe is averaged over the pixel it lands in (B: a band, W: repeating bars), so nothing crawls as you skate in
+    WEAR = `float bri=vB.x,side_=mix(1.,.74,smoothstep(-.05,.15,vP.x-vP.z*.35))*(1.-.3*smoothstep(.3,1.,abs(vP.x)/(uBody>.5?.23:.12))),px=max(fwidth(vP.x),fwidth(vP.y))+1e-4;
+#define B(d,w) (clamp(((w)-abs(d))/px+.5,0.,1.)*min(1.,2.*(w)/px))
+#define W(v,f) mix(clamp((.25-abs(fract((v)*f)-.5))/(px*f)+.5,0.,1.),.5,smoothstep(.35,.8,px*f))
+#define UP(d) clamp((d)/px+.5,0.,1.)
+if(uBody<.5){float g=fract(vH*7.31),hl=.045+.02*cos(vP.x*26.),tp=max(UP(vP.y-hl),step(vP.z,-.02)*step(-.12,vP.y));
+ vec3 hc=g<.24?(g<.09?vec3(.05,.035,.03):g<.17?vec3(.22,.11,.045):vec3(.42,.27,.1)):g<.5?vec3(.055,.038,.03):g<.62?vec3(.26,.25,.25):fract(g*19.)<.55?HOME:AWAY;
+ if(g>.62&&g<.8){hc=mix(hc,TRIM,max(B(vP.y-hl-.012,.018),B(vP.y-.105,.01)));hc=mix(hc,PALE,UP(vP.y-.135));}
+ if(g>.8&&vP.z>0.)hc*=1.-.5*B(vP.y-hl-.012,.016);
+ vec3 fc=outgoingLight;if(vP.z>.05){fc*=(1.-.24*B(vP.y-.016,.02)*(1.-smoothstep(.04,.09,abs(vP.x))))*mix(.74,1.,smoothstep(-.12,-.035,vP.y));
+  if(fract(g*37.)<.2)fc*=mix(vec3(1.),vec3(.42,.34,.3),UP(-.066-vP.y));}
+ outgoingLight=mix(fc,hc*bri*(.8+2.2*max(vP.y,0.)),tp)*side_;}
+else{float h=vH<.5?vH*.72:.36+(vH-.5)*1.28,y=vP.y,ax=abs(vP.x),arm=step(.205,ax)*step(-.2,y),fr=step(0.,vP.z)*(1.-arm),q=fract(h*53.);vec3 c=diffuseColor.rgb/max(vS,.01);
+ if(vS<1.3){
+  if(h<.36){bool aw=h>.31,wh=h>.23&&!aw;vec3 b=aw?AWAY:wh?PALE:HOME,t1=wh?HOME:PALE,t2=aw?DARK:TRIM;
+   float d=arm>.5?y-.03:y+.165,k=length(vec2(vP.x*.72,y-.085));c=mix(mix(b,t1,B(d,.055)),t2,B(d,.02));if(arm<.5&&q>.5)c=mix(c,t1,UP(y-.24)*(1.-UP(y-.32)));
+   if(fr>.5&&q>.25)c=mix(c,mix(t1,t2,.3),.8*UP(.052-k));c*=bri;}
+  else if(h<.5)c*=1.12-.5*B(fract(y*11.+.3)/11.-.045,.009)-.55*(1.-arm)*B(vP.x,.009);
+  else if(h<.6)c=mix(q<.5?AWAY:HOME,DARK,(W(vP.x,9.)+W(y,9.))*.42)*bri*1.1;
+  else if(h<.74){c*=1.-.3*(1.-arm)*UP(y-.245)-.4*(1.-arm)*B(y+.115,.013)*step(ax,.13);c=mix(c,PALE*bri,fr*B(ax-.032,.006)*step(abs(y-.17),.09));}
+  else if(h<.87){float o=.045+max(0.,y+.05)*.12;c*=1.-.4*fr*B(ax-o,.02);c=mix(c,(q<.4?PALE:q<.7?TRIM:HOME)*bri,fr*UP(o-ax));}
+  else c*=1.-.55*B(vP.x,.009)*step(y,.3);
+  if(q>.76){vec3 a=q<.9?HOME:AWAY;if(arm<.5)c=mix(c,mix(a,PALE,W(vP.x,13.))*bri,UP(y-.2));c=mix(c,mix(a,PALE,W(y,13.))*bri,fr*B(vP.x+.055,.034)*step(abs(y-.04),.16));}
+  if(arm<.5)c=mix((q<.45?vec3(.05,.075,.15):q<.7?vec3(.03,.03,.04):q<.85?vec3(.17,.14,.1):vec3(.09,.09,.1))*bri*2.,c,UP(y+.215-max(0.,vP.z-.26)*4.));
+  outgoingLight=c*vS*side_;}
+ else outgoingLight=(fract(h*29.)<.3?c*1.2:vec3(.36,.2,.12))*side_;
+ if(q>.3&&q<.4&&vP.z>.1&&ax<.062&&y<.03&&y>-.13)outgoingLight=mix(mix(PALE,AWAY,W(vP.x,24.)),vec3(.9,.72,.3),UP(y+.01))*bri*1.1;}
+`
+      .replace(/HOME/g, lin('#2a5bd7'))
+      .replace(/AWAY/g, lin('#d92f35'))
+      .replace(/PALE/g, lin('#dccfb6'))
+      .replace(/TRIM/g, lin('#ffb02e'))
+      .replace(/DARK/g, lin('#14202b')), // (further down: the fans keep .8 of their colour in the house lights, it was .62; the rows by the glass are lit 2.2, it was 1.92; half wear team sweaters, it was a third)
+    crowdU = { uT: { value: 0 }, uA: { value: 0.03 }, uF: { value: 1.6 } },
+    // body and head are one mesh, drawn in one go: a head's points are marked (aU.y is 100 on them) and take the head's own placement (aHM) and skin colour (aHC);
+    // vK tells the painter which of the two it is on (uBody: 1 on a body, 0 on a head)
+    fm = () => {
+      const m = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide });
+      m.customProgramCacheKey = () => 'fan';
+      m.onBeforeCompile = (s) => {
+        Object.assign(s.uniforms, crowdU, { uL: LU.uT, uGoal: LU.uGoal });
+        s.fragmentShader =
+          'varying float vH,vS,vK;varying vec3 vP,vT;varying vec2 vB;uniform float uGoal,uA;\n#define uBody vK\n' +
+          s.fragmentShader.replace(
+            '#include <opaque_fragment>',
+            WEAR + 'outgoingLight=mix(vec3(dot(outgoingLight,vec3(.3,.55,.15))),outgoingLight,.66+uGoal*(1.-.66));outgoingLight*=vT*(uBody>.5?.72-.3*vB.y+(.95+.6*vB.y)*smoothstep(.06,.3,vP.y):.9+.3*vB.y+3.*max(vP.y,0.))+uGoal*vec3(2.1,.2,.2);outgoingLight=mix(outgoingLight,vec3(.03,.052,.092),.5*vB.y);\n#include <opaque_fragment>',
+          );
+        s.vertexShader =
+          'varying float vH,vS,vK;varying vec3 vP,vT;varying vec2 vB;uniform float uT,uA,uF,uL;\nattribute vec3 aU,aHC;attribute mat4 aHM;\n' +
+          s.vertexShader
+            .replace('#include <color_vertex>', '#include <color_vertex>\nif(aU.y>50.)vColor.xyz=color.xyz*aHC;')
+            .replace('#include <project_vertex>', 'vec4 mvPosition=(hd_>.5?aHM:instanceMatrix)*vec4(transformed,1.);mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;')
+            .replace(
+            '#include <begin_vertex>',
+            '#include <begin_vertex>\nfloat hd_=step(50.,aU.y);vK=1.-hd_;' +
+              ('if(hd_<.5){' +
+                'float r_=fract(sin(dot(instanceMatrix[3].xz,vec2(39.3,11.7)))*917.3),ch_=smoothstep(r_*.9,r_*.9+.12,uA*3.2),up=max(max(ch_*mix(.5,1.,step(.35,fract(r_*61.))),step(.965,r_)*step(fract(r_*271.)*2.-1.,position.x*9.)),step(1.06,length(instanceMatrix[2].xyz)));transformed=mix(position,aU,up);transformed.x+=up*max(0.,aU.y-.3)*sin(uT*5.+r_*40.)*.16;' +
+                  // up on their feet: everything but the knees and the seat rises, and the knees go back under them
+                  'float kn_=step(.3,position.z)*step(position.y,-.18),st_=ch_*step(.4,fract(r_*17.));transformed.y+=st_*.3*(1.-max(kn_,step(position.y,-.4)))/instanceMatrix[1][1];transformed=mix(transformed,vec3(position.x*.92,-.45,(position.z-.36)*3.5),st_*kn_);' +
+                '}else{' +
+                HAIR + 'float r_=fract(sin(dot(instanceMatrix[3].xz,vec2(39.3,11.7)))*917.3);transformed.y+=smoothstep(r_*.9,r_*.9+.12,uA*3.2)*step(.4,fract(r_*17.))*.3/length(aHM[1].xyz);}') +
+              'transformed.y+=abs(sin(uT*uF+instanceMatrix[3].x*3.1+instanceMatrix[3].z*5.7))*uA;vec3 vI=hd_>.5?aHM[3].xyz:instanceMatrix[3].xyz;vP=position;vH=fract(sin(dot(vI.xz,vec2(12.99,78.2)))*437.5);vS=color.r;' +
+              // the light where this fan sits is the same all over him: worked out here at the corners, not again for every pixel
+              'float w1=smoothstep(.35,1.,sin(vI.x*.34+uL*.3)),w2=smoothstep(.35,1.,sin(vI.x*.27-uL*.24+2.+vI.z*.12));vT=(vec3(.35,.4,.56)+vec3(.03,.24,.38)*w1+vec3(.3,.08,.22)*w2)*mix(2.2,.58,smoothstep(1.1,5.4,vI.y))*mix(.6,1.1,exp(-dot(vI.xz+vec2(0.,3.),vI.xz+vec2(0.,3.))*.006));vB=vec2(.52*(1.-max(0.,vI.y-1.65)*.075),smoothstep(1.5,6.5,vI.y));',
+          );
+      };
+      return m;
+    };
+  await breathe();
+  const crowd = new T.Group();
+  await breathe();
+  world.add(crowd);
+  await breathe();
+  const fmx = new T.Matrix4(),
+    fme = new T.Euler(),
+    fmv = new T.Vector3();
+  // people of real proportions, seated: a lap in trousers, a waist, a chest, shoulders that end square with a rounded cap where the arm starts, a collar
+  // (the neck belongs to the head, so it has the face's colour). Rings from the knees up: half width, height, half depth. Same triangles as the pegs they were.
+  // front rows are rounder because you end up beside them; the rest stay light
+  const person = (n) => {
+      const lo = n < 8,
+        r = lo
+          ? [
+              [0.19, -0.42, 0.118],
+              [0.2, 0.23, 0.124],
+              [0.086, 0.325, 0.074],
+              [0.07, 0.385, 0.062],
+            ]
+          : [
+              [0.185, -0.25, 0.03],
+              [0.19, -0.28, 0.126],
+              [0.196, 0.02, 0.13],
+              [0.2, 0.2, 0.124],
+              [0.18, 0.285, 0.104],
+              [0.086, 0.325, 0.076],
+              [0.074, 0.365, 0.068],
+            ],
+        P = [],
+        U = [],
+        C = [],
+        I = [];
+      r.forEach(([w, y, d], k) => {
+        const lap = !lo && !k, // the lowest ring is his knees: out in front, lying flat on the step
+          hip = !lo && k == 1; // the next is his hips: low at the back, where he sits, and up at the front where the lap begins
+        for (let j = 0; j < n; j++) {
+          const t = (j / n) * 6.2832,
+            x = w * Math.cos(t),
+            z = lap ? 0.36 + d * Math.sin(t) : d * Math.sin(t),
+            Y = lap ? y + 0.05 * Math.sin(t) : hip ? y + 0.08 * Math.sin(t) : y,
+            v = lap ? 0.66 : mix(0.42, 1, smooth(-0.25, 0.2, y)) * (1 - 0.3 * smooth(0.11, 0.2, Math.abs(x)) * (y < 0.25 ? 1 : 0)) * (y > 0.3 ? 0.84 : 1);
+          P.push(x, Y, z);
+          U.push(x, Y, z);
+          C.push(v, v, v);
+          if (k) {
+            const a = (k - 1) * n + j,
+              b = (k - 1) * n + ((j + 1) % n);
+            I.push(a, b, a + n, b, b + n, a + n);
+          }
+        }
+      });
+      const M = lo ? 3 : 7,
+        rad = lo ? [0.066, 0.06, 0.04] : [0.044, 0.072, 0.061, 0.046, 0.02],
+        n_ = rad.length,
+        thin = (K) => (lo ? [K[0], K[2], K[4]] : K), // far away, three points per arm is plenty
+        a = new T.Vector3(),
+        b = new T.Vector3(),
+        c = new T.Vector3();
+      for (const s of [-1, 1]) {
+        // the top of the shoulder, the upper arm, the elbow, the wrist, the hand: resting in the lap, and thrown up
+        const D = thin([
+            [0.2, 0.283, 0],
+            [0.236, 0.222, 0],
+            [0.256, -0.05, 0.05],
+            [0.14, -0.12, 0.22],
+            [0.06, -0.12, 0.27],
+          ]),
+          E = thin([
+            [0.2, 0.283, 0],
+            [0.245, 0.335, 0.01],
+            [0.335, 0.53, 0.05],
+            [0.275, 0.8, 0.07],
+            [0.262, 0.93, 0.07],
+          ]),
+          o = P.length / 3,
+          put = (K, Q) =>
+            K.forEach((k, i) => {
+              const e = K[Math.min(i + 1, n_ - 1)],
+                f = K[Math.max(i - 1, 0)];
+              a.set((e[0] - f[0]) * s, e[1] - f[1], e[2] - f[2]).normalize();
+              b.set(0, 0, 1).cross(a).normalize();
+              c.copy(a).cross(b);
+              for (let j = 0; j < M; j++) {
+                const t = (j / M) * 6.2832,
+                  u = Math.cos(t) * rad[i],
+                  w = Math.sin(t) * rad[i];
+                Q.push(k[0] * s + b.x * u + c.x * w, k[1] + b.y * u + c.y * w, k[2] + b.z * u + c.z * w);
+              }
+            });
+        put(D, P);
+        put(E, U);
+        for (let i = 0; i < n_; i++)
+          for (let j = 0; j < M; j++) {
+            const v = (lo ? [1, 0.84, 1.04] : [1.06, 1, 0.82, 1.2, 1.5])[i] * (i > 2 ? 1 : 0.85 + 0.15 * Math.sin((j / M) * 6.28 + 1));
+            C.push(v, v, v);
+            if (i < n_ - 1) {
+              const x = o + i * M + j,
+                y = o + i * M + ((j + 1) % M);
+              I.push(x, y, x + M, y, y + M, x + M);
+            }
+          }
+      }
+      const g = new T.BufferGeometry();
+      g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
+      g.setAttribute('aU', new T.Float32BufferAttribute(U, 3));
+      g.setAttribute('color', new T.Float32BufferAttribute(C, 3));
+      g.setIndex(I);
+      return g;
+    },
+    noggin = (a, b) => {
+      const g = new T.SphereGeometry(0.135, a, b).scale(0.9, 1.08, 0.98),
+        p = g.attributes.position,
+        c = [];
+      for (let i = 0; i < p.count; i++) {
+        // a head the width of a head, a jaw narrower than the skull, and the last ring and the bottom point drawn down into a neck that goes into the collar
+        const y = p.getY(i),
+          q = Math.hypot(p.getX(i), p.getZ(i)) || 1;
+        if (y < -0.145) p.setY(i, -0.3);
+        else if (y < -0.12) p.setXYZ(i, (p.getX(i) / q) * 0.05, -0.152, (p.getZ(i) / q) * 0.052);
+        else if (y < -0.09) p.setXYZ(i, p.getX(i) * (b > 4 ? 0.86 : 0.76), y, p.getZ(i) * (b > 4 ? 0.9 : 0.82) + 0.006);
+        const hair = (y > 0.045 || p.getZ(i) < -0.03) && y > -0.12,
+          v = hair ? 0.2 : mix(0.72, 1.1, smooth(-0.13, 0.04, y));
+        c.push(v, hair ? v * 0.85 : v, hair ? v * 0.8 : v);
+      }
+      g.setAttribute('color', new T.Float32BufferAttribute(c, 3));
+      return g;
+    };
+  // hand-painted signs and foam fingers: one mesh, one picture, bobbing with whoever holds them
+  {
+    const CARDS = [
+        ['SIEVE!', '#fff4e0', '#1c3f9e', '#ffb02e'],
+        ['BAR DOWN', '#ffb02e', '#14202b', '#fff4e0'],
+        ['TOP CHEDDAR', '#fff4e0', '#d92f35', '#2a5bd7'],
+        ['SILKY MITTS', '#2a5bd7', '#fff4e0', '#ffb02e'],
+        ['SEND IT', '#d92f35', '#fff4e0', '#ffb02e'],
+        ['PUCK YEAH', '#fff4e0', '#14202b', '#d92f35'],
+      ],
+      t = canvasTex(1024, 512, (x) => {
+        x.clearRect(0, 0, 1024, 512);
+        CARDS.forEach(([w, b, f, a], i) => {
+          x.save();
+          x.translate((i % 4) * 256 + 128, (i >> 2) * 256 + 128);
+          x.fillStyle = b;
+          x.fillRect(-128, -128, 256, 256);
+          x.strokeStyle = a;
+          x.lineWidth = 12;
+          x.strokeRect(-114, -112, 228, 224);
+          x.fillStyle = f;
+          x.textAlign = 'center';
+          x.textBaseline = 'middle';
+          const L = w.split(' ');
+          L.forEach((q, k) => {
+            x.save();
+            x.translate(0, L.length > 1 ? (k ? 50 : -46) : 6);
+            x.rotate((i % 2 ? 1 : -1) * 0.05);
+            x.font = '900 100px "Marker Felt","Chalkboard SE","Comic Sans MS",system-ui,sans-serif';
+            x.scale(Math.min(1.5, 200 / x.measureText(q).width), L.length > 1 ? 1 : 1.5);
+            x.fillText(q, 0, 0);
+            x.restore();
+          });
+          x.restore();
+        });
+        // foam fingers, one in each colour
+        for (const [X, c, d] of [
+          [512, '#2a5bd7', '#fff4e0'],
+          [768, '#d92f35', '#fff4e0'],
+        ]) {
+          x.save();
+          x.translate(X, 256);
+          x.lineJoin = x.lineCap = 'round';
+          const hand = (w, k) => {
+            x.strokeStyle = x.fillStyle = k;
+            x.lineWidth = 62 + w;
+            x.beginPath();
+            x.moveTo(104, 150);
+            x.lineTo(104, 48);
+            x.stroke();
+            x.lineWidth = 50 + w;
+            x.beginPath();
+            x.moveTo(190, 170);
+            x.lineTo(206, 124);
+            x.stroke();
+            x.lineWidth = w;
+            x.beginPath();
+            x.roundRect(68, 120, 126, 126, 26);
+            x.fill();
+            if (w) x.stroke();
+          };
+          hand(20, '#14202b');
+          hand(0, c);
+          x.strokeStyle = '#14202b55';
+          x.lineWidth = 7;
+          for (const y of [152, 180, 208]) {
+            x.beginPath();
+            x.moveTo(142, y);
+            x.lineTo(188, y);
+            x.stroke();
+          }
+          x.fillStyle = d;
+          x.font = '900 84px system-ui,sans-serif';
+          x.textAlign = 'center';
+          x.fillText('1', 104, 214);
+          x.restore();
+        }
+      }),
+      P = [],
+      U = [],
+      O = [],
+      I = [];
+    let k = 0;
+    // near the middle of the end stand, where you look
+    fans.forEach((f, i) => {
+      if (f[2] > -3 || Math.abs(f[0]) > 11 || f[9] > 5 || (i * 7) % 12) return;
+      const c = [0, 6, 2, 7, 3, 6, 1, 5, 6, 4][k++ % 10],
+        low = f[9] == 0 && c < 6, // the front row presses the sign up to the glass
+        big = c < 6,
+        w = big ? 0.46 : 0.34,
+        h = big ? 0.34 : 0.36,
+        y = low ? f[1] + 0.3 : f[1] - 0.07 + 1.36 * f[7] + h,
+        z = f[2] + (low ? 0.42 : 0.16),
+        X = f[0] + (big ? 0 : 0.27),
+        e = Math.sin(i * 3.7) * 0.13,
+        o = P.length / 3,
+        u = (c % 4) / 4,
+        v = 1 - (c >> 2) / 2;
+      if (!low) f[10] = 1;
+      for (const [a, b] of [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ]) {
+        P.push(X + a * w * Math.cos(e) - b * h * Math.sin(e), y + b * h * Math.cos(e) + a * w * Math.sin(e), z);
+        U.push(u + 0.125 + a * 0.123, v - 0.25 + b * 0.246);
+        O.push(f[0] * 3.1 + f[2] * 5.7, 1 - f[9] * 0.05);
+      }
+      I.push(o, o + 1, o + 2, o, o + 2, o + 3);
+    });
+    const g = new T.BufferGeometry(),
+      m = new T.MeshBasicMaterial({ map: t, alphaTest: 0.5, side: T.DoubleSide });
+    g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
+    g.setAttribute('uv', new T.Float32BufferAttribute(U, 2));
+    g.setAttribute('aO', new T.Float32BufferAttribute(O, 2));
+    g.setIndex(I);
+    m.onBeforeCompile = (q) => {
+      Object.assign(q.uniforms, crowdU, { uGoal: LU.uGoal });
+      q.vertexShader =
+        'attribute vec2 aO;varying float vD;uniform float uT,uA,uF;\n' +
+        q.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y+=abs(sin(uT*uF+aO.x))*uA;vD=aO.y;');
+      q.fragmentShader =
+        'varying float vD;uniform float uGoal;\n' + q.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight*=vec3(.32,.36,.48)*vD*(1.+uGoal*.7);\n#include <opaque_fragment>');
+    };
+    const o = new T.Mesh(g, m);
+    o.frustumCulled = false;
+    crowd.add(o);
+  }
+  await breathe();
+  for (const [keep, a, b, c, d] of [
+    [(f) => f[6] > 0.9, 10, 0, 10, 8],
+    [(f) => f[6] <= 0.9, 6, 0, 7, 4],
+  ]) {
+    // seated in blocks, and only the blocks in view get drawn
+    const blocks = new Map(),
+      BG = person(a),
+      HG = noggin(c, d),
+      FM = fm(),
+      k = new T.Color();
+    {
+      // the head's points go on the end of the body's
+      const n = BG.attributes.position.count,
+        hn = HG.attributes.position.count,
+        mark = [];
+      for (let i = 0; i < hn; i++) mark.push(0, 100, 0);
+      for (const [q, w] of [['position', HG.attributes.position.array], ['color', HG.attributes.color.array], ['aU', mark]])
+        BG.setAttribute(q, new T.Float32BufferAttribute([...BG.attributes[q].array, ...w], 3));
+      BG.setIndex([...BG.index.array, ...[...HG.index.array].map((i) => i + n)]);
+    }
+    for (const f of fans)
+      if (keep(f)) {
+        const e = f[2] < -2.2 ? 'e' : (f[0] < 0 ? 'l' : 'r') + Math.floor((f[2] + 2.2) / 10); // (the end stand is one block, not three: a rush has all of it in view)
+        blocks.has(e) ? blocks.get(e).push(f) : blocks.set(e, [f]);
+      }
+    for (const L of blocks.values()) {
+      // each block has a shape object of its own over the same points: sharing one, the phone was told afresh where every block's points are, each frame
+      const own = (g) => {
+          const h = new T.BufferGeometry();
+          Object.assign(h.attributes, g.attributes);
+          h.index = g.index;
+          return h;
+        },
+        B = new T.InstancedMesh(own(BG), FM, L.length),
+        hm = new T.InstancedBufferAttribute(new Float32Array(L.length * 16), 16),
+        hc = new T.InstancedBufferAttribute(new Float32Array(L.length * 3), 3),
+        box = new T.Box3(),
+        ball = new T.Sphere();
+      L.forEach((f, i) => {
+        fmx.makeRotationY(f[11]).scale(fmv.set(f[8] * 1.08, f[7], f[10] ? 1.1 : 1)).setPosition(f[0], f[1] - 0.07 + 0.42 * f[7], f[2]);
+        B.setMatrixAt(i, fmx);
+        // no two heads sit alike: each is turned and tipped a little, and a touch bigger or smaller
+        const hq = (f[5] * 7.13) % 1,
+          hs = 0.78 + 0.07 * ((f[5] * 3.37) % 1);
+        fmx
+          .makeRotationFromEuler(fme.set(0.1 * ((f[5] * 5.71) % 1) - 0.02, f[11] + (hq - 0.5) * 0.8, (((f[5] * 9.3) % 1) - 0.5) * 0.2, 'YXZ'))
+          .scale(fmv.set(hs, hs * 1.05, hs * 1.05))
+          .setPosition(f[0], f[1] - 0.07 + 0.885 * f[7], f[2]);
+        fmx.toArray(hm.array, i * 16);
+        B.setColorAt(i, k.set(f[3]).multiplyScalar(f[6] * 0.5));
+        k.set(f[4]).multiplyScalar(f[6] * 0.55).toArray(hc.array, i * 3);
+        box.expandByPoint(V(f[0], f[1] + 0.5, f[2]));
+      });
+      box.expandByScalar(1.15).getBoundingSphere(ball); // room for arms up and jumping
+      B.geometry.setAttribute('aHM', hm);
+      B.geometry.setAttribute('aHC', hc);
+      B.boundingSphere = ball;
+      crowd.add(B);
+    }
+  }
+  await breathe();
+  let bob = 0;
+  function cheer(t, amp) {
+    const d = clamp(t - crowdU.uT.value, 0, 0.1),
+      u = crowdU.uA;
+    crowdU.uT.value = t;
+    u.value += (amp - u.value) * (1 - Math.exp(-d * 7)); // they get up, they don't pop up
+    bob += d * mix(1.6, 7, smooth(0.1, 0.26, u.value));
+    crowdU.uF.value = bob / Math.max(t, 1e-3); // the shader multiplies by the time again
+  }
+
+  // phone lights
+  {
+    const P = [],
+      H = [];
+    fans.forEach((f, i) => {
+      if (i % 4 == 1) {
+        P.push(f[0] + 0.12, f[1] + 1.3, f[2] + 0.1); // held up over the heads, so nobody bobbing in front blinks them out
+        H.push(f[5], 1 + (i % 7) * 0.22);
+      }
+    });
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
+    g.setAttribute('h', new T.Float32BufferAttribute(H, 2));
+    const m = new T.Points(
+      g,
+      new T.ShaderMaterial({
+        uniforms: LU,
+        transparent: true,
+        depthWrite: false,
+        blending: T.AdditiveBlending,
+        vertexShader: `attribute vec2 h;uniform float uT,uGoal;varying float a;void main(){vec4 p=modelViewMatrix*vec4(position+vec3(sin(uT*1.3+h.x)*.06,0.,0.),1.);a=.34+.22*sin(uT*h.y*.6+h.x*3.)+uGoal*(.45+.3*sin(uT*2.+h.x*3.));gl_PointSize=clamp(300./-p.z,8.,30.);gl_Position=projectionMatrix*p;}`,
+        fragmentShader: `varying float a;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(.85,.93,1.,1.)*a*((1.-smoothstep(0.,.5,d))*.6+(1.-smoothstep(.06,.2,d))*1.3);}`,
+      }),
+    );
+    m.frustumCulled = false;
+    stands.add(m);
+  }
+  // ads all the way round (every sponsor invented): one mesh, one picture
+  {
+    const A = [
+      ['Five Hole Tire', '#14202b', '#ffb02e', 'tire'],
+      ['Backhand Bakery', '#2a5bd7', '#fff', 'loaf'],
+      ['Saucer Pass Pizza', '#fff4e0', '#a51f2b', 'slice'],
+      ['Odd Man Movers', '#0f6b63', '#fff', 'box'],
+      ['Slapshot Coffee', '#4a2c1c', '#ffe2b0', 'cup'],
+      ['Fresh Sheet Laundry', '#bfe6ff', '#1c3f9e', 'drop'],
+      ['Bar Down Plumbing', '#ffb02e', '#14202b', 'drop'],
+      ['Breakaway Travel', '#7a2f8f', '#fff', 'sun'],
+      ['Hat Trick Hats', '#a51f2b', '#fff4e0', 'hat'],
+      ['Stick Tap Electric', '#14202b', '#8fd0ff', 'bolt'],
+      ['Glove Side Grocery', '#2f7d3a', '#fff', 'sun'],
+      ['Celly Ice Cream', '#ff9db8', '#6b1a3a', 'cone'],
+      ['Biscuit & Basket', '#1c3f9e', '#ffb02e', 'loaf'],
+      ['Toe Drag Towing', '#e8612c', '#fff', 'tire'],
+      ['Overtime Diner', '#f4f8fb', '#d92f35', 'cup'],
+      ['Top Shelf Pantry', '#d92f35', '#fff', 'box'],
+    ];
+    const CW = 1024,
+      RH = 128,
+      t = canvasTex(CW * 2, RH * 8, () => {}),
+      x = t.image.getContext('2d');
+    const icon = (k, c, b) => {
+      x.fillStyle = x.strokeStyle = c;
+      x.lineWidth = 9;
+      x.lineCap = x.lineJoin = 'round';
+      x.beginPath();
+      if (k == 'tire') {
+        x.arc(0, 0, 34, 0, 7);
+        x.fill();
+        x.fillStyle = b;
+        x.beginPath();
+        x.arc(0, 0, 17, 0, 7);
+        x.fill();
+        x.fillStyle = c;
+        x.beginPath();
+        x.arc(0, 0, 7, 0, 7);
+        x.fill();
+      } else if (k == 'loaf') {
+        x.ellipse(0, 4, 42, 25, 0, 0, 7);
+        x.fill();
+        x.strokeStyle = b;
+        x.lineWidth = 6;
+        for (const d of [-17, 0, 17]) {
+          x.beginPath();
+          x.moveTo(d - 5, -9);
+          x.lineTo(d + 5, 12);
+          x.stroke();
+        }
+      } else if (k == 'slice') {
+        x.moveTo(-34, -28);
+        x.quadraticCurveTo(0, -44, 34, -28);
+        x.lineTo(0, 40);
+        x.fill();
+        x.fillStyle = b;
+        for (const [a, d] of [
+          [-9, -14],
+          [12, -8],
+          [0, 10],
+        ]) {
+          x.beginPath();
+          x.arc(a, d, 6, 0, 7);
+          x.fill();
+        }
+      } else if (k == 'box') {
+        x.fillRect(-32, -24, 64, 52);
+        x.fillStyle = b;
+        x.fillRect(-7, -24, 14, 20);
+      } else if (k == 'cup') {
+        x.fillRect(-26, -18, 44, 46);
+        x.beginPath();
+        x.arc(20, 4, 13, -1.5, 1.5);
+        x.stroke();
+        x.lineWidth = 6;
+        for (const d of [-14, 4]) {
+          x.beginPath();
+          x.moveTo(d, -26);
+          x.quadraticCurveTo(d + 8, -34, d, -42);
+          x.stroke();
+        }
+      } else if (k == 'drop') {
+        x.moveTo(0, -40);
+        x.quadraticCurveTo(30, -2, 26, 14);
+        x.arc(0, 14, 26, 0, 3.1416);
+        x.quadraticCurveTo(-30, -2, 0, -40);
+        x.fill();
+      } else if (k == 'sun') {
+        x.arc(0, 0, 19, 0, 7);
+        x.fill();
+        for (let i = 0; i < 8; i++) {
+          const a = i * 0.785;
+          x.beginPath();
+          x.moveTo(Math.cos(a) * 28, Math.sin(a) * 28);
+          x.lineTo(Math.cos(a) * 38, Math.sin(a) * 38);
+          x.stroke();
+        }
+      } else if (k == 'hat') {
+        x.fillRect(-22, -34, 44, 46);
+        x.fillRect(-40, 10, 80, 12);
+        x.fillStyle = b;
+        x.fillRect(-22, -4, 44, 9);
+      } else if (k == 'bolt') {
+        x.moveTo(12, -42);
+        x.lineTo(-24, 8);
+        x.lineTo(-3, 8);
+        x.lineTo(-12, 42);
+        x.lineTo(25, -10);
+        x.lineTo(4, -10);
+        x.fill();
+      } else if (k == 'cone') {
+        x.moveTo(-21, 2);
+        x.lineTo(21, 2);
+        x.lineTo(0, 44);
+        x.fill();
+        x.beginPath();
+        x.arc(0, -13, 23, 0, 7);
+        x.fill();
+      }
+    };
+    const paint = () => {
+      A.forEach(([n, b, f, k], i) => {
+        const X = (i % 2) * CW,
+          Y = (i >> 1) * RH;
+        x.save();
+        x.beginPath();
+        x.rect(X, Y, CW, RH);
+        x.clip();
+        x.fillStyle = b;
+        x.fillRect(X, Y, CW, RH);
+        x.globalAlpha = 0.13;
+        x.fillStyle = f;
+        x.beginPath();
+        x.moveTo(X + CW - 250, Y);
+        x.lineTo(X + CW, Y);
+        x.lineTo(X + CW, Y + RH);
+        x.lineTo(X + CW - 320, Y + RH);
+        x.fill();
+        x.globalAlpha = 1;
+        x.font = '700 72px system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
+        x.textBaseline = 'middle';
+        const w = Math.min(x.measureText(n).width, CW - 210),
+          L = X + (CW - w - 112) / 2;
+        x.save();
+        x.translate(L + 44, Y + RH / 2);
+        icon(k, f, b);
+        x.restore();
+        x.fillStyle = f;
+        x.fillText(n, L + 112, Y + RH / 2 + 5, CW - 210);
+        // where pucks and sticks have hit
+        x.lineCap = 'round';
+        for (let k = 0; k < 9; k++) {
+          const q = (k * 0.618 + i * 0.37) % 1,
+            d = (k * 0.377 + i * 0.21) % 1;
+          x.strokeStyle = `rgba(20,28,36,${0.1 + d * 0.16})`;
+          x.lineWidth = 3 + d * 6;
+          x.beginPath();
+          x.moveTo(X + 20 + q * (CW - 60), Y + RH * (0.3 + 0.66 * d));
+          x.lineTo(X + 34 + q * (CW - 60) + d * 34, Y + RH * (0.3 + 0.66 * d) - 6 + q * 12);
+          x.stroke();
+        }
+        x.restore();
+      });
+      t.needsUpdate = true;
+    };
+    paint();
+    // walk the boards from the middle of the end wall outward
+    const D = [0];
+    path.forEach((p, i) => {
+      if (i) D.push(D[i - 1] + Math.hypot(p[0] - path[i - 1][0], p[1] - path[i - 1][1]));
+    });
+    let mid = 0;
+    path.forEach((p, i) => {
+      if (p[1] == -3.35 && p[0] < 0) mid = D[i] - p[0];
+    });
+    const at = (d) => {
+      let i = 1;
+      while (i < D.length - 1 && D[i] < d) i++;
+      const k = clamp((d - D[i - 1]) / (D[i] - D[i - 1] || 1), 0, 1),
+        a = path[i - 1],
+        b = path[i];
+      return a.map((v, j) => mix(v, b[j], k));
+    };
+    const P = [],
+      U = [],
+      K = [],
+      I = [],
+      step = 3.05,
+      wide = 2.85;
+    for (let n = Math.ceil((0.8 - mid) / step); ; n++) {
+      const c = mid + n * step;
+      if (c + wide / 2 > D[D.length - 1] - 0.3) break;
+      const a = ((n % 16) + 16) % 16,
+        u0 = (a % 2) / 2,
+        v1 = 1 - (a >> 1) / 8;
+      for (let j = 0; j <= 6; j++) {
+        const p = at(c + (j / 6 - 0.5) * wide),
+          o = -0.022,
+          k = 0.5 + 0.5 * Math.exp(-(p[0] * p[0] + (p[1] + 3) ** 2) / 90),
+          e = P.length / 3;
+        for (const [y, v] of [
+          [0.27, v1 - 0.125 + 0.002],
+          [0.985, v1 - 0.002],
+        ]) {
+          P.push(p[0] + p[2] * o, y, p[1] + p[3] * o);
+          U.push(u0 + 0.001 + (j / 6) * 0.498, v);
+          K.push(k, k, k * 1.05);
+        }
+        if (j) I.push(e - 2, e, e - 1, e, e + 1, e - 1);
+      }
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
+    g.setAttribute('uv', new T.Float32BufferAttribute(U, 2));
+    g.setAttribute('color', new T.Float32BufferAttribute(K, 3));
+    g.setIndex(I);
+    const m = new T.Mesh(g, new T.MeshBasicMaterial({ map: t, vertexColors: true, side: T.DoubleSide }));
+    m.frustumCulled = false;
+    world.add(m);
+  }
+  // roof lights: real fittings hung from the roof (they were bare white rectangles floating in the dark). One mesh for the lot.
+  // Present-day: bars of round LED floods on drop rods. Old barn (ROOF 1): enamel dish shades on cords, a warm bulb under each
+  const ROOF = 0;
+  await breathe();
+  {
+    const p = new Part(),
+      rod = (x, y, z, r, c) => p.add(new T.CylinderGeometry(r, r, 17 - y, 5), c, [x, (17 + y) / 2, z]);
+    if (ROOF)
+      for (const z of [-7.2, -2.5])
+        for (let x = -10; x <= 10.1; x += 4) {
+          const y = z < -5 ? 8.9 : 9.5;
+          rod(x, y, z, 0.018, '#1a120b');
+          p.add(new T.ConeGeometry(0.62, 0.34, 28, 1, true), '#23382c', [x, y, z]); // the dish, dark green enamel
+          p.add(new T.CylinderGeometry(0.1, 0.16, 0.2, 8), '#1a120b', [x, y + 0.24, z]); // its cap
+          // the lit inside of the dish, seen from below: in three steps from the dark rim to the bright middle (one hard edge of bright on dark showed as a staircase)
+          p.add(new T.CircleGeometry(0.6, 28), '#6b5a34', [x, y - 0.158, z], [Math.PI / 2, 0, 0]);
+          p.add(new T.CircleGeometry(0.53, 28), '#b8964f', [x, y - 0.16, z], [Math.PI / 2, 0, 0]);
+          p.add(new T.CircleGeometry(0.44, 28), '#f1c873', [x, y - 0.162, z], [Math.PI / 2, 0, 0]);
+          p.add(new T.SphereGeometry(0.15, 14, 8), '#fff3cf', [x, y - 0.2, z]); // the bulb
+        }
+    else
+      for (const [z, y, xs] of [
+        [-7.6, 11.1, [-11, -6.6, -2.2, 2.2, 6.6, 11]],
+        [-1.5, 11.6, [-8.8, -4.4, 0, 4.4, 8.8]],
+      ]) {
+        // each row hangs from one beam on three rods (a pair of rods to every bar made a thicket of thin lines against the roof)
+        const w = xs[xs.length - 1] + 1.4;
+        p.add(new T.BoxGeometry(2 * w, 0.12, 0.12), '#22303d', [0, y + 0.52, z]);
+        for (const x of [-w * 0.72, 0, w * 0.72]) rod(x, y + 0.52, z, 0.03, '#22303d');
+        for (const x of xs) {
+          const t = -0.62, // tipped toward the ice: the lamps look down the rink, so from the ice and from the seats you see their round faces, not the edge of a box
+            ct = Math.cos(t),
+            st = Math.sin(t);
+          for (const k of [-0.8, 0.8]) p.add(new T.BoxGeometry(0.05, 0.5, 0.05), '#22303d', [x + k, y + 0.27, z]);
+          p.add(new T.BoxGeometry(2.5, 0.2, 0.72), '#1c2a37', [x, y, z], [t, 0, 0]);
+          // the lit edge of the fitting: a broad soft-coloured lip along its lower side, which shows from in front and from above. Nothing lit here is thinner than a
+          // hand's width, and nothing is pure white on the dark roof: the thin bright strips and small lenses it had twinkled as the opening camera moved
+          p.add(new T.BoxGeometry(2.5, 0.16, 0.1), '#2b3c4c', [x, y - 0.33 * st - 0.03 * ct, z + 0.33 * ct - 0.03 * st], [t, 0, 0]); // (a dark hood now; it was a lit strip, which read as a white rectangle)
+          for (let i = -1.5; i <= 1.5; i++) {
+            const lx = x + i * 0.6,
+              ly = y - 0.105 * ct,
+              lz = z - 0.105 * st;
+            // each lamp in three steps from its dark rim to the bright middle (one hard edge of bright on dark shows as a staircase)
+            p.add(new T.CircleGeometry(0.28, 16), '#566c80', [lx, ly, lz], [Math.PI / 2 + t, 0, 0]); // the lens ring
+            p.add(new T.CircleGeometry(0.24, 16), '#a9bccb', [lx, ly - 0.004 * ct, lz - 0.004 * st], [Math.PI / 2 + t, 0, 0]);
+            p.add(new T.CircleGeometry(0.19, 16), '#e9eff3', [lx, ly - 0.008 * ct, lz - 0.008 * st], [Math.PI / 2 + t, 0, 0]); // the lit lens
+          }
+        }
+      }
+    // The roof itself (it was one flat dark colour). Present-day: a flat deck in panels on steel trusses that span the rink, purlins along it, a ring beam where the
+    // wall meets it and banners hung from that. Old barn: a pitched board ceiling on timber trusses (tie beam, rafters, king post, struts).
+    // The light falls off up into it and away from the ice. Thick, low-contrast shapes only: nothing thin or bright up here. All of it goes into the same one mesh.
+    {
+      const k = new T.Color(),
+        tone = (c, x, z, q = 1) => '#' + k.set(c).multiplyScalar(q * (0.42 + 0.78 * Math.exp(-(x * x) / 240 - ((z - 3) * (z - 3)) / 520))).getHexString(),
+        top = (x) => (ROOF ? 18.2 - Math.abs(x) * 0.2 : 15.4), // how high the ceiling is there
+        ZS = [-11.5, -4.5, 2.5, 9.5, 16.5, 23.5, 30.5];
+      // the deck, in panels between the trusses (each a shade of its own, lighter over the ice)
+      for (let i = 0; i < ZS.length; i++)
+        for (let j = -4; j < 4; j++) {
+          const x = (j + 0.5) * 5.9,
+            z = ZS[i] + 3.5,
+            g = new T.PlaneGeometry(5.9, 7).rotateX(Math.PI / 2);
+          if (ROOF) g.rotateZ(j < 0 ? 0.197 : -0.197);
+          p.add(g, tone(ROOF ? '#3a2819' : '#152231', x, z, 1 + 0.07 * Math.sin(i * 2.3 + j * 1.7)), [x, top(x), z]);
+        }
+      for (const z of ZS) {
+        const c = ROOF ? '#4b3520' : '#263748',
+          w = ROOF ? '#3d2a18' : '#1e2e3e';
+        if (ROOF) {
+          p.add(new T.BoxGeometry(46, 0.42, 0.34), tone(c, 0, z), [0, 13.5, z]); // the tie beam
+          for (const s of [-1, 1]) {
+            p.add(new T.BoxGeometry(23.6, 0.42, 0.34), tone(c, 11 * s, z, 0.9), [11.5 * s, 15.75, z], [0, 0, -0.197 * s]); // a rafter
+            p.add(new T.BoxGeometry(0.3, 2.3, 0.3), tone(w, 11 * s, z), [11 * s, 14.75, z]); // a post
+            p.add(new T.BoxGeometry(6.4, 0.3, 0.3), tone(w, 6 * s, z, 0.9), [5.6 * s, 15.1, z], [0, 0, 0.5 * s]); // a strut from the foot of the king post
+          }
+          p.add(new T.BoxGeometry(0.36, 4.3, 0.34), tone(c, 0, z), [0, 15.75, z]); // the king post
+        } else {
+          p.add(new T.BoxGeometry(46, 0.32, 0.3), tone(c, 0, z), [0, 13.5, z]); // bottom chord
+          p.add(new T.BoxGeometry(46, 0.3, 0.3), tone(w, 0, z, 0.85), [0, 15.15, z]); // top chord
+          for (let j = -6; j < 6; j++) {
+            const x = (j + 0.5) * 3.6;
+            p.add(new T.BoxGeometry(3.95, 0.22, 0.16), tone(w, x, z, 0.92), [x, 14.32, z], [0, 0, (j & 1 ? 1 : -1) * 0.43]); // the web, zigzag
+          }
+        }
+      }
+      for (let j = -3; j <= 3; j++) {
+        const x = j * 5.9;
+        if (j) p.add(new T.BoxGeometry(0.3, 0.3, 50), tone(ROOF ? '#3f2c1a' : '#1f3042', x, 8, 1.1), [x, top(x) - 0.17, 11]); // purlins, the length of the building
+      }
+      // banners from the ring beam, round the end: a field, a band, a pale foot (no lettering: they are too far to read)
+      path.forEach(([x, z, a, b], i) => {
+        if (i < 24 || i > 52 || i % 4 != 2 || Math.abs(x) < 4) return;
+        const X = x + a * 8.75,
+          Z = z + b * 8.75,
+          ry = Math.atan2(-a, -b),
+          q = i % 8 == 2,
+          put = (h, y, c) => p.add(new T.PlaneGeometry(1.5, h), tone(c, X * 0.5, Z, 0.55), [X, y, Z], [0, ry, 0]);
+        put(1.5, 13.25, ROOF ? (q ? '#2f5d48' : '#7c2a22') : q ? '#2a5bd7' : '#14306e');
+        put(0.34, 12.33, ROOF ? '#d9c79c' : '#ffb02e');
+        put(0.7, 11.81, ROOF ? (q ? '#2f5d48' : '#7c2a22') : q ? '#2a5bd7' : '#14306e');
+        // an emblem on the field (a pale roundel with a dark heart) and two bars where the year and the title would be: shapes only, they are too far to read
+        const e = (g, y, c, k) => p.add(g, tone(c, X * 0.5, Z, 0.55), [X - a * 0.03 * k, y, Z - b * 0.03 * k], [0, ry, 0]),
+          pale = ROOF ? '#e6d6ab' : '#f2f5fa';
+        e(new T.CircleGeometry(0.34, 14), 13.28, pale, 1);
+        e(new T.CircleGeometry(0.22, 14), 13.28, ROOF ? (q ? '#7c2a22' : '#2f5d48') : q ? '#14306e' : '#ffb02e', 2);
+        e(new T.PlaneGeometry(0.9, 0.1), 12.8, pale, 1);
+        e(new T.PlaneGeometry(0.56, 0.07), 12.65, pale, 1);
+        e(new T.PlaneGeometry(0.8, 0.1), 11.86, pale, 1);
+      });
+    }
+    // the ring beam where the wall meets the roof
+    stands.add(strip(13.9, 14.7, 9.5, 9.35, flat(ROOF ? '#4a3521' : '#2a3d52')), strip(14.7, 14.7, 9.35, 9.0, flat(ROOF ? '#2a1d12' : '#16222f')));
+    const o = p.build(false, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }));
+    o.children[0].castShadow = false;
+    stands.add(o.children[0]); // straight into the stands, so it is joined with the building's other painted surfaces (see merge)
+  }
+  function lights(t, goal) {
+    LU.uT.value = t;
+    LU.uGoal.value = goal;
+  }
+  // ---------- net ----------
+  const net = new T.Group();
+  await breathe();
+  world.add(net);
+  await breathe();
+  {
+    const p = new Part(),
+      r = 0.034;
+    p.add(cyl(r, r, 1.22), RED, [-0.945, 0.61, 0])
+      .add(cyl(r, r, 1.22), RED, [0.945, 0.61, 0])
+      .add(cyl(r, r, 1.96), RED, [0, 1.22, 0], [0, 0, Math.PI / 2]);
+    p.add(
+      tube(
+        [
+          [-0.945, 0.03, 0],
+          [-1.05, 0.03, -0.5],
+          [-0.7, 0.03, -1.02],
+          [0, 0.03, -1.1],
+          [0.7, 0.03, -1.02],
+          [1.05, 0.03, -0.5],
+          [0.945, 0.03, 0],
+        ],
+        0.026,
+        40,
+      ),
+      CREAM,
+    );
+    p.add(
+      tube(
+        [
+          [-0.945, 1.22, 0],
+          [-0.85, 1.21, -0.3],
+          [-0.5, 1.2, -0.52],
+          [0, 1.2, -0.56],
+          [0.5, 1.2, -0.52],
+          [0.85, 1.21, -0.3],
+          [0.945, 1.22, 0],
+        ],
+        0.02,
+        32,
+      ),
+      RED,
+    );
+    p.add(
+      tube(
+        [
+          [0, 1.2, -0.56],
+          [0, 0.7, -0.62],
+          [0, 0.05, -1.1],
+        ],
+        0.022,
+      ),
+      RED,
+    );
+    const o = p.build();
+    o.children[0].castShadow = true;
+    net.add(o);
+  }
+  // The goalie's water bottle, lying on top of the net in the corner by the crossbar. Put a goal in high on that side and it pops off; it is back for the next shot.
+  const bottle = (() => {
+    const p = new Part(),
+      G1 = '#43b02a',
+      G2 = '#1e7a22',
+      OR = '#ff7a1a',
+      R = 0.047;
+    // built standing up: foot, body, a grip waist, a pale band, shoulder, big cap and pull spout
+    p.add(cyl(R, R * 0.9, 0.012), G2, [0, 0.006, 0])
+      .add(cyl(R, R, 0.085), G1, [0, 0.054, 0])
+      .add(cyl(R * 0.86, R, 0.014), G1, [0, 0.103, 0])
+      .add(cyl(R * 0.86, R * 0.86, 0.05), G2, [0, 0.135, 0])
+      .add(cyl(R, R * 0.86, 0.014), G1, [0, 0.167, 0])
+      .add(cyl(R, R, 0.022), '#f4f8fb', [0, 0.185, 0])
+      .add(cyl(R, R, 0.03), G1, [0, 0.211, 0])
+      .add(cyl(R * 0.7, R, 0.026), G1, [0, 0.239, 0])
+      .add(cyl(R * 0.74, R * 0.74, 0.034), OR, [0, 0.268, 0])
+      .add(cyl(R * 0.3, R * 0.42, 0.016), OR, [0, 0.293, 0])
+      .add(cyl(R * 0.24, R * 0.28, 0.022), '#f4f8fb', [0, 0.311, 0]);
+    for (let i = 0; i < 4; i++) p.add(cyl(R * 0.885, R * 0.885, 0.005), G1, [0, 0.118 + i * 0.011, 0]); // ribs on the grip
+    const o = p.build();
+    o.children[0].castShadow = true;
+    o.home = V(-0.38, 1.222 + R * 1.02, -0.15);
+    o.v = V(0, 0, 0);
+    o.w = V(0, 0, 0);
+    o.q = new T.Quaternion();
+    o.scale.setScalar(1.02);
+    o.live = 0; // 0 lying on the net, 1 in the air, 3 settling on the ice, 2 at rest there
+    o.lie = (y, h) => o.rotation.set(0, y * h, (h * Math.PI) / 2); // on its side, cap toward the post
+    o.position.copy(o.home);
+    o.lie(0.12, 1);
+    net.add(o);
+    return o;
+  })();
+  // it sits on your shooting side: left for a left shot, right for a right shot
+  function seatBottle() {
+    bottle.live = 0;
+    bottle.home.x = -0.38 * S.hand;
+    bottle.position.copy(bottle.home);
+    bottle.lie(0.12, S.hand);
+  }
+  function popBottle(nx) {
+    if (bottle.live) return;
+    const k = (S.t * 7.3) % 1,
+      q = onTable(bottle.home.x, bottle.home.y, bottle.home.z);
+    bottle.live = 1;
+    SND && SND('pop');
+    bottle.v.set(-0.4 * S.hand + (bottle.home.x - nx) * 1.2, 3.5 + k, -1.3 - k * 0.5);
+    bottle.w.set(5 + k * 3, 2 * k, (-8 - 4 * k) * S.hand);
+    spray(q.x, q.y, q.z, 0, 2.4, -0.6, 9, 0.8); // a squirt of water as it goes
+  }
+  function flyBottle(dt) {
+    const b = bottle,
+      p = b.position,
+      R = 0.05;
+    b.v.y -= 9.8 * dt;
+    p.addScaledVector(b.v, dt);
+    p.z = Math.max(p.z, -2.6);
+    if (p.y < R) {
+      p.y = R;
+      if (b.v.y < -0.7) b.v.set(b.v.x * 0.6, b.v.y * -0.35, b.v.z * 0.6);
+      else b.v.y = 0;
+      if (b.live == 1) {
+        // first touch: from here it falls flat the nearest way, no snap at the end
+        const a = V(0, 1, 0).applyQuaternion(b.quaternion);
+        a.y = 0;
+        if (a.lengthSq() < 1e-4) a.set(1, 0, 0);
+        b.q.setFromUnitVectors(V(0, 1, 0), a.normalize());
+        b.live = 3;
+        SND && SND('clat');
+      }
+    }
+    if (b.live == 1) {
+      b.rotation.x += b.w.x * dt;
+      b.rotation.y += b.w.y * dt;
+      b.rotation.z += b.w.z * dt;
+    } else {
+      const k = Math.exp(-dt * 2.6);
+      b.quaternion.slerp(b.q, 1 - Math.exp(-dt * 8));
+      b.v.x *= k;
+      b.v.z *= k;
+      if (b.v.y == 0 && Math.abs(b.v.x) + Math.abs(b.v.z) < 0.04 && b.quaternion.angleTo(b.q) < 0.01) b.live = 2; // at rest
+    }
+  }
+  await breathe();
+  const netTop = (t) => {
+      const a = t * Math.PI;
+      return [-0.93 * Math.cos(a), 1.2, -0.56 * Math.pow(Math.sin(a), 0.6)];
+    },
+    netBot = (t) => {
+      const a = t * Math.PI;
+      return [-1.0 * Math.cos(a), 0.04, -1.1 * Math.pow(Math.sin(a), 0.6)];
+    };
+  await breathe();
+  const NU = 40,
+    NV = 15,
+    netBase = [],
+    netUV = [],
+    netIdx = [],
+    cell = (a, w) => netIdx.push(a, a + 1, a + w, a + 1, a + w + 1, a + w); // one square of the mesh
+  for (let v = 0; v <= NV; v++)
+    for (let u = 0; u <= NU; u++) {
+      const a = netTop(u / NU),
+        b = netBot(u / NU),
+        t = v / NV,
+        s = Math.sin(t * 3.14) * 0.07;
+      netBase.push(mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t) + s * (u > 4 && u < NU - 4 ? 1 : 0));
+      netUV.push(u, v);
+      if (u < NU && v < NV) cell(v * (NU + 1) + u, NU + 1);
+    }
+  {
+    const o = netBase.length / 3;
+    for (let i = 1; i < 8; i++)
+      for (let u = 0; u <= NU; u++) {
+        const a = netTop(u / NU);
+        netBase.push(a[0], 1.21, (a[2] * i) / 8);
+        netUV.push(u, i);
+      }
+    for (let i = 0; i < 7; i++)
+      for (let u = 0; u <= NU; u++) {
+        const k = o + i * (NU + 1) + u;
+        if (u < NU && i < 6) cell(k, NU + 1);
+      }
+  }
+  await breathe();
+  const netG = new T.BufferGeometry();
+  await breathe();
+  netG.setAttribute('position', new T.Float32BufferAttribute(netBase.slice(), 3));
+  await breathe();
+  netG.setAttribute('uv', new T.Float32BufferAttribute(netUV, 2));
+  await breathe();
+  netG.setIndex(netIdx);
+  await breathe();
+  {
+    // knotted cord as a picture that softens with distance: one-pixel lines sparkled as you skated in
+    const t = canvasTex(256, 256, (x, W) => {
+      const q = W / 4;
+      x.fillStyle = '#000';
+      x.fillRect(0, 0, W, W);
+      x.strokeStyle = x.fillStyle = '#fff';
+      x.lineWidth = q * 0.1;
+      for (let i = 0; i <= 4; i++) {
+        x.beginPath();
+        x.moveTo(i * q, 0);
+        x.lineTo(i * q, W);
+        x.moveTo(0, i * q);
+        x.lineTo(W, i * q);
+        x.stroke();
+        for (let j = 0; j <= 4; j++) {
+          x.beginPath();
+          x.arc(i * q, j * q, q * 0.095, 0, 7);
+          x.fill();
+        }
+      }
+    });
+    t.colorSpace = T.NoColorSpace;
+    t.wrapS = t.wrapT = T.RepeatWrapping;
+    t.repeat.set(0.25, 0.25);
+    net.add(new T.Mesh(netG, new T.MeshBasicMaterial({ color: '#ffffff', alphaMap: t, transparent: true, opacity: 0.95, depthWrite: false, side: T.DoubleSide })));
+  }
+  function bulge(x, y, a) {
+    const p = netG.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const d = Math.hypot(netBase[i * 3] - x, netBase[i * 3 + 1] - y);
+      p.setZ(i, netBase[i * 3 + 2] - a * Math.exp(-d * d * 9) * (netBase[i * 3 + 2] < -0.25 ? 1 : 0));
+    }
+    p.needsUpdate = true;
+  }
+  // goal lamp
+  const lampM = new T.MeshBasicMaterial({ color: '#8a1f24' }),
+    lampOn = new T.Color('#ff6450'),
+    lampOff = new T.Color('#8a1f24'); // (ready made: a colour given by name is read letter by letter each time)
+  // The goal lamp (present-day rink only): a proper beacon up on a post just behind the glass, straight behind the net, its top near the top of the glass.
+  // A stepped black foot, a bright collar, a ribbed red lens with a glint on it, a cap. The lens is one painted ball: lit or not is only its colour.
+  const LAMPY = 2.5,
+    LAMPK = 0.6; // its size: 1 was a lens the size of a fan's head and shoulders, which was too big
+  if (LIT) {
+    const q = new Part(),
+      H = '#0f1822',
+      Z = -3.62,
+      Y = LAMPY;
+    q.add(cyl(0.028, 0.028, Y - 1.1), '#1a2633', [0, (Y + 1.1) / 2, Z]); // the post, up from the top of the boards
+    q.add(new T.BoxGeometry(0.3, 0.05, 0.2), '#1a2633', [0, 1.16, Z]);
+    const K = LAMPK;
+    q.add(cyl(0.17 * K, 0.25 * K, 0.1 * K), H, [0, Y + 0.05 * K, Z]); // the foot, flaring up to the collar
+    q.add(cyl(0.265 * K, 0.265 * K, 0.045 * K), '#b9c7d6', [0, Y + 0.122 * K, Z]); // the collar
+    q.add(cyl(0.235 * K, 0.245 * K, 0.04 * K), H, [0, Y + 0.165 * K, Z]);
+    q.add(cyl(0.06 * K, 0.1 * K, 0.05 * K), H, [0, Y + 0.5 * K, Z]); // the cap
+    const o = q.build(false);
+    o.children[0].castShadow = false;
+    world.add(o);
+    lampM.map = canvasTex(64, 64, (x) => {
+      // the lens: ridges round it like a lighthouse glass, darker toward the top and the foot, a soft glint down one side
+      const g = x.createLinearGradient(0, 0, 0, 64);
+      g.addColorStop(0, '#6e6e6e');
+      g.addColorStop(0.42, '#ffffff');
+      g.addColorStop(0.7, '#d6d6d6');
+      g.addColorStop(1, '#5c5c5c');
+      x.fillStyle = g;
+      x.fillRect(0, 0, 64, 64);
+      for (let i = 0; i < 5; i++) {
+        const y = 12 + i * 9,
+          r = x.createLinearGradient(0, y, 0, y + 9);
+        r.addColorStop(0, 'rgba(0,0,0,.26)');
+        r.addColorStop(0.45, 'rgba(0,0,0,0)');
+        x.fillStyle = r;
+        x.fillRect(0, y, 64, 9);
+      }
+      x.save();
+      x.translate(48, 25);
+      x.scale(0.5, 1.5);
+      const k = x.createRadialGradient(0, 0, 0, 0, 0, 10);
+      k.addColorStop(0, 'rgba(255,255,255,.85)');
+      k.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = k;
+      x.fillRect(-10, -10, 20, 20);
+      x.restore();
+    });
+    const l = new T.Mesh(new T.SphereGeometry(0.215, 20, 12), lampM);
+    l.position.set(0, Y + 0.3 * K, Z);
+    l.scale.set(K, 1.22 * K, K);
+    l.rotation.y = -1.9; // the glint toward the ice
+    world.add(l);
+  }
+  await breathe();
+  const glow = new T.Mesh(
+    new T.PlaneGeometry(7, 7),
+    new T.MeshBasicMaterial({
+      map: canvasTex(128, 128, (x) => {
+        const g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+        g.addColorStop(0, '#ff4038');
+        g.addColorStop(1, '#ff403800');
+        x.fillStyle = g;
+        x.fillRect(0, 0, 128, 128);
+      }),
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+    }),
+  );
+  await breathe();
+  glow.position.set(0, LAMPY + 0.3 * LAMPK, -3.3);
+  await breathe();
+  glow.renderOrder = 6;
+  await breathe();
+  if (LIT) world.add(glow);
+
+  // Meshes sculpted outside the page (gloves.js, legs.js, goalie.js)
+  function sculpted(d) {
+    const b = (t, A) => {
+        const q = atob(t),
+          u = new Uint8Array(q.length);
+        for (let i = 0; i < q.length; i++) u[i] = q.charCodeAt(i);
+        return new A(u.buffer);
+      },
+      g = new T.BufferGeometry(),
+      c = b(d.c, Uint8Array),
+      k = new T.Color(),
+      C = new Float32Array(c.length);
+    for (let i = 0; i < c.length; i += 3) {
+      k.setRGB(c[i] / 255, c[i + 1] / 255, c[i + 2] / 255, T.SRGBColorSpace);
+      C.set([k.r, k.g, k.b], i);
+    }
+    g.setAttribute(
+      'position',
+      new T.BufferAttribute(
+        Float32Array.from(b(d.p, Int16Array), (v) => v / d.s),
+        3,
+      ),
+    );
+    g.setAttribute(
+      'normal',
+      new T.BufferAttribute(
+        Float32Array.from(b(d.n, Int8Array), (v) => v / 127),
+        3,
+      ),
+    );
+    g.setAttribute('color', new T.BufferAttribute(C, 3));
+    g.setIndex(new T.BufferAttribute(b(d.i, Uint16Array), 1));
+    return g;
+  }
+  function inked(g, mat = toon, line = ink) {
+    const G = new T.Group(),
+      m = new T.Mesh(g, mat),
+      k = new T.Mesh(g, line);
+    k.layers.set(1);
+    m.castShadow = true;
+    m.frustumCulled = k.frustumCulled = false;
+    G.add(m, k);
+    return G;
+  }
+  // Stiff parts in the same paint are drawn as one mesh, which saves the phone a draw for each of them in every pass: each point knows which part it is on,
+  // and where the parts are goes over as one list. The parts themselves stay in place on a layer nobody looks at, for finding places and for what the puck hits.
+  const UNSEEN = 5,
+    MOST = 9, // parts in one mesh. The list is always this long, so jointed meshes can share their shaders
+    BONE = `mat4 bm=uB[int(aB+.5)];`,
+    TURN = `{mat3 b=mat3(bm);objectNormal=b*(objectNormal/vec3(dot(b[0],b[0]),dot(b[1],b[1]),dot(b[2],b[2])));}`,
+    MOVE = `transformed=(bm*vec4(transformed,1.)).xyz;`,
+    bony = (m, at) => {
+      const head = `attribute float aB;uniform mat4 uB[${MOST}];\n`,
+        c = m.clone();
+      if (m.isShaderMaterial) {
+        Object.assign(c.uniforms, m.uniforms, { uB: at });
+        c.vertexShader = head + m.vertexShader.replace('objectNormal=normal;', 'objectNormal=normal;' + BONE + TURN + MOVE);
+      }
+      const was = m.onBeforeCompile,
+        key = m.customProgramCacheKey();
+      c.onBeforeCompile = (q) => {
+        was.call(m, q);
+        if (m.isShaderMaterial) return;
+        q.uniforms.uB = at;
+        q.vertexShader =
+          head +
+          (m.isMeshDepthMaterial
+            ? q.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + BONE + MOVE)
+            : q.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + BONE + TURN).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + MOVE));
+      };
+      c.customProgramCacheKey = () => key + '/joint';
+      return c;
+    },
+    jm = new T.Matrix4();
+  // L: [mesh, the thing that carries it, whether that turns it into its mirror image]. to: the group they all live under
+  function joint(L, to) {
+    const on = [...new Set(L.map((l) => l[1]))],
+      at = { value: new Float32Array(MOST * 16) },
+      A = { position: [], normal: [], color: [], aW: [], aB: [] },
+      I = [],
+      g = new T.BufferGeometry(),
+      { material } = L[0][0],
+      line = L[0][0].parent.children[1].material;
+    g.keep = []; // points of parts that are plain enough already, see thin()
+    for (const [m, node, back] of L) {
+      const q = m.geometry.clone(),
+        o = A.aB.length,
+        i = q.index.array;
+      jm.identity();
+      for (let p = m; p !== node; p = p.parent) {
+        p.updateMatrix();
+        jm.premultiply(p.matrix);
+      }
+      q.applyMatrix4(jm);
+      const flip = jm.determinant() < 0 != !!back; // a left pad is a right pad seen in a mirror
+      for (let k = 0; k < i.length; k += 3) I.push(o + i[k], o + i[k + (flip ? 2 : 1)], o + i[k + (flip ? 1 : 2)]);
+      for (const k of ['position', 'normal', 'color', 'aW']) for (const v of q.attributes[k]?.array || []) A[k].push(v);
+      for (let k = q.attributes.position.count; k--; g.keep.push(i.length < 7500)) A.aB.push(on.indexOf(node));
+      m.layers.set(UNSEEN);
+      m.material = toon;
+      m.castShadow = false;
+      m.parent.remove(m.parent.children[1]);
+    }
+    for (const k in A) if (A[k].length) g.setAttribute(k, new T.Float32BufferAttribute(A[k], k[0] == 'a' ? 1 : 3));
+    g.setIndex(I);
+    const o = inked(g, bony(material, at), bony(line, at));
+    o.children[1].at = at;
+    o.children[0].customDepthMaterial = bony(new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }), at);
+    o.pose = () => {
+      for (let i = 0; i < on.length; i++) {
+        const n = on[i];
+        if (n.matrixAutoUpdate) n.updateMatrix();
+        jm.copy(n.matrix);
+        for (let p = n.parent; p !== to; p = p.parent) jm.premultiply(p.matrix);
+        jm.toArray(at.value, i * 16);
+      }
+    };
+    to.add(o);
+    return o;
+  }
+  // Two sleeves in one mesh. Each half is still worked out on its own, straight into its share of the numbers.
+  function pair(a, b, to) {
+    const g = new T.BufferGeometry(),
+      n = a.g.attributes.position.count,
+      I = a.g.index.array;
+    for (const k in a.g.attributes) {
+      const p = a.g.attributes[k],
+        q = b.g.attributes[k],
+        all = new Float32Array(p.array.length * 2);
+      all.set(p.array);
+      all.set(q.array, p.array.length);
+      g.setAttribute(k, new T.BufferAttribute(all, p.itemSize).setUsage(p.usage));
+      if (p.usage == T.DynamicDrawUsage)
+        [a, b].forEach((o, i) => o.g.setAttribute(k, new T.BufferAttribute(all.subarray(i * p.array.length, (i + 1) * p.array.length), p.itemSize).setUsage(p.usage)));
+    }
+    g.setIndex([...I, ...[...I].map((i) => i + n)]);
+    const o = inked(g, a.children[0].material, a.children[1].material);
+    for (const s of [a, b]) {
+      s.all = g.attributes;
+      s.children[0].layers.set(UNSEEN);
+      s.children[0].castShadow = false;
+      s.remove(s.children[1]);
+    }
+    to.add(o);
+    return o;
+  }
+  // A tube re-skinned every frame. cuts: [end, colour] along 0..1; rings double at colour edges so they stay crisp.
+  function tube2(cuts, M, per, mat, line) {
+    const ST = [],
+      K = [];
+    let q = 0;
+    for (const [c, k] of cuts) {
+      const n = Math.max(1, Math.round((c - q) * per));
+      for (let i = 0; i <= n; i++) {
+        ST.push(mix(q, c, i / n));
+        K.push(k);
+      }
+      q = c;
+    }
+    const g = new T.BufferGeometry(),
+      I = [],
+      C = [],
+      k = new T.Color(),
+      R = ST.length;
+    for (let i = 0; i < R; i++) {
+      k.set(K[i]);
+      for (let j = 0; j < M; j++) {
+        C.push(k.r, k.g, k.b);
+        if (i < R - 1 && ST[i] !== ST[i + 1]) {
+          const a = i * M + j,
+            b = i * M + ((j + 1) % M);
+          I.push(a, b, a + M, b, b + M, a + M);
+        }
+      }
+    }
+    for (let j = 1; j < M - 1; j++) {
+      I.push(0, j + 1, j);
+      const o = (R - 1) * M;
+      I.push(o, o + j, o + j + 1);
+    }
+    for (const k of ['position', 'normal']) g.setAttribute(k, new T.BufferAttribute(new Float32Array(R * M * 3), 3).setUsage(T.DynamicDrawUsage));
+    g.setAttribute('color', new T.Float32BufferAttribute(C, 3));
+    {
+      const U = [];
+      for (let i = 0; i < R; i++) for (let j = 0; j < M; j++) U.push(ST[i], 1 - Math.abs(2 * ((j / M + 0.25) % 1) - 1));
+      g.setAttribute('uv', new T.Float32BufferAttribute(U, 2));
+    }
+    g.setIndex(I);
+    const o = inked(g, mat, line);
+    const p = g.attributes.position.array;
+    let at = 0;
+    const put = (j, x, y, z) => {
+      const a = (at + j) * 3;
+      p[a] = x;
+      p[a + 1] = y;
+      p[a + 2] = z;
+    };
+    o.shape = (ring) => {
+      for (let i = 0; i < R; i++) {
+        at = i * M;
+        ring(ST[i], i, put, M);
+      }
+      gridN(p, g.attributes.normal.array, R, M, ST, true);
+      g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true;
+    };
+    return o;
+  }
+  // normals straight from the ring grid: a fraction of the work of the general routine
+  function gridN(p, n, R, M, ST, cap) {
+    for (let i = 0; i < R; i++) {
+      let a = i - 1,
+        b = i + 1;
+      if (b < R && ST[i] === ST[b]) b++;
+      if (a >= 0 && ST[i] === ST[a]) a--;
+      a = Math.max(0, a);
+      b = Math.min(R - 1, b);
+      const e = cap ? (i == 0 ? -1 : i == R - 1 ? 1 : 0) : 0,
+        I = i * M * 3,
+        W = (M - 1) * 3;
+      a *= M * 3;
+      b *= M * 3;
+      for (let j = 0; j <= W; j += 3) {
+        const l = I + (j ? j - 3 : W),
+          q = I + (j < W ? j + 3 : 0),
+          A = a + j,
+          B = b + j,
+          ux = p[q] - p[l],
+          uy = p[q + 1] - p[l + 1],
+          uz = p[q + 2] - p[l + 2],
+          vx = p[B] - p[A],
+          vy = p[B + 1] - p[A + 1],
+          vz = p[B + 2] - p[A + 2];
+        let x = uy * vz - uz * vy,
+          y = uz * vx - ux * vz,
+          z = ux * vy - uy * vx,
+          k = Math.sqrt(x * x + y * y + z * z);
+        const v = e || k < 1e-12 ? Math.sqrt(vx * vx + vy * vy + vz * vz) || 1 : 1;
+        if (k < 1e-12) {
+          x = vx * (e || 1);
+          y = vy * (e || 1);
+          z = vz * (e || 1);
+          k = v;
+        }
+        x /= k;
+        y /= k;
+        z /= k;
+        if (e) {
+          x += (e * vx) / v;
+          y += (e * vy) / v;
+          z += (e * vz) / v;
+          k = Math.sqrt(x * x + y * y + z * z) || 1;
+          x /= k;
+          y /= k;
+          z /= k;
+        }
+        n[I + j] = x;
+        n[I + j + 1] = y;
+        n[I + j + 2] = z;
+      }
+    }
+  }
+  await breathe();
+  const sq = (a, e) => Math.sign(a) * Math.pow(Math.abs(a), e);
+
+  // ---------- gear: puck, stick, gloves, skates ----------
+  const rig = new T.Group(),
+    inner = new T.Group();
+  await breathe();
+  sim.add(rig);
+  await breathe();
+  rig.add(inner);
+  await breathe();
+  const gear = new T.Group();
+  await breathe();
+  inner.add(gear); // mirrored for right-handed shots
+  // puck, glove and cuff are drawn with the ordinary shiny paint; aW on the mesh says which fine work goes on it (none: 0)
+  const fine = [],
+    kind = (g, k, w) => g.setAttribute('aW', new T.BufferAttribute(w ? Float32Array.from(atob(w), (ch) => k + (ch.charCodeAt(0) / 255 - 0.5) * 0.2) : new Float32Array(g.attributes.position.count).fill(k), 1)); // (w: the gloves' thumb field, a byte a point, carried on top of the kind)
+  // Puck: black rubber, a scuffed rim, a knurled side and a printed face. The letter, the gap in the ring and the ticks let you see it turn.
+  const puck = (() => {
+    const g = new T.LatheGeometry(
+      [
+        [0, 0.001],
+        [0.041, 0.001],
+        [0.0455, 0.005],
+        [0.0465, 0.016],
+        [0.0455, 0.0265],
+        [0.0425, 0.0312],
+        [0.039, 0.0318],
+        [0, 0.0318],
+      ].map(([a, b]) => new T.Vector2(a, b)),
+      28,
+    );
+    g.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));
+    const code = `float k=length(o.xz),a=atan(o.z,o.x),rub=smoothstep(.1,.8,sin(a*2.+.8)*.6+sin(a*5.)*.4);c=#26313c;
+if(n.y>.5||k<.04){c=mix(#2b3641,#35414d,.5+.5*sin(k*900.)*smoothstep(.004,.001,px));PRINT}
+else{float u=a*.0465,v=o.y,t=(abs(fract((u+v)*133.)-.5)+abs(fract((u-v)*133.)-.5));c=mix(c,mix(#141c24,#465461,smoothstep(.25,.75,t)),LN(v-.0145,.0085)*smoothstep(.0055,.002,px));}
+c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029,o.y));`.replace(
+        'PRINT',
+        // a cream ring, open at one side, round a cream letter D with a red bar either side
+        `float w=ED(k-.0265)*ED(.0305-k)*ED(.62-abs(sin(a*.5+.3))*.64);w=max(w,0.);vec2 d=o.xz+vec2(.0075,0.);float l=length(d);float D_=ED(.0178-l)*ED(d.x)*(1.-ED(.0098-l)*ED(d.x-.0062));c=mix(c,#f3e9d6,max(w,D_)*.92);c=mix(c,#d92f35,ED(.0035-abs(o.x+.0155))*ED(.0125-abs(o.z)));`,
+      );
+    kind(g, 3);
+    fine[3] = code;
+    return inked(g, shiny);
+  })();
+  await breathe();
+  sim.add(puck);
+  // where puck and blade touch the ice: a soft dark edge right under them, one draw call for both
+  const contact = (() => {
+    const t = canvasTex(64, 64, (x) => {
+        const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+        g.addColorStop(0, 'rgba(255,255,255,1)');
+        g.addColorStop(0.5, 'rgba(255,255,255,.8)');
+        g.addColorStop(1, 'rgba(255,255,255,0)');
+        x.fillStyle = g;
+        x.fillRect(0, 0, 64, 64);
+      }),
+      g = new T.BufferGeometry(),
+      p = new T.BufferAttribute(new Float32Array(36), 3).setUsage(T.DynamicDrawUsage),
+      c = new T.BufferAttribute(new Float32Array(48), 4).setUsage(T.DynamicDrawUsage),
+      m = new T.Mesh(g, new T.MeshBasicMaterial({ map: t, vertexColors: true, transparent: true, depthWrite: false, side: T.DoubleSide }));
+    g.setAttribute('position', p);
+    g.setAttribute('color', c);
+    g.setAttribute('uv', new T.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0, 0, 0.5, 1, 0.5, 0, 0.5, 1, 0.5, 0, 1, 1, 1], 2));
+    g.setIndex([0, 1, 2, 1, 3, 2, 4, 5, 6, 5, 7, 6, 6, 7, 8, 7, 9, 8, 8, 9, 10, 9, 11, 10]);
+    m.frustumCulled = false;
+    m.renderOrder = -3.9;
+    m.layers.set(1); // not in the mirror
+    low.add(m);
+    // rows of a strip: centre, half width (dx, dz), strength
+    const row = (i, x, z, dx, dz, a) => {
+      const o = i * 6,
+        q = i * 8;
+      p.array[o] = x - dx;
+      p.array[o + 2] = z - dz;
+      p.array[o + 3] = x + dx;
+      p.array[o + 5] = z + dz;
+      p.array[o + 1] = p.array[o + 4] = 0.0032;
+      for (let k = 0; k < 2; k++) {
+        c.array[q + k * 4] = 0.05;
+        c.array[q + k * 4 + 1] = 0.16;
+        c.array[q + k * 4 + 2] = 0.26;
+        c.array[q + k * 4 + 3] = a;
+      }
+    };
+    return {
+      m,
+      // f, h: which way the blade points and how high the heel and toe are
+      pose(o, fx, fz, h, ty) {
+        const y = puck.position.y,
+          k = clamp(1 - y / 0.25, 0, 1) * 0.62,
+          w = 0.062 + y * 0.05;
+        row(0, S.px, S.pz + w, w, 0, k);
+        row(1, S.px, S.pz - w, w, 0, k);
+        // turned with the body in the stop
+        const L = Math.hypot(fx, fz) || 1,
+          cs = Math.cos(S.by),
+          sn = Math.sin(S.by),
+          H = S.hand,
+          ax = (fx / L) * H,
+          az = fz / L,
+          ux = ax * cs + az * sn,
+          uz = az * cs - ax * sn,
+          dx = o.x * H - S.bx,
+          dz = o.z - S.bz,
+          X = S.bx + dx * cs + dz * sn,
+          Z = S.bz + dz * cs - dx * sn;
+        for (let i = 0; i < 4; i++) {
+          const u = [-0.05, 0.05, 0.297, 0.407][i],
+            v = clamp(u / 0.396, 0, 1),
+            b = CURVE * Math.pow(clamp((v - 0.22) / 0.78, 0, 1), 1.75),
+            y = Math.max(0, h + ty * v),
+            w = 0.026 + y * 0.12;
+          row(2 + i, X + ux * u - uz * b * H, Z + uz * u + ux * b * H, -uz * w, ux * w, clamp(1 - y / 0.1, 0, 1) * 0.6);
+        }
+        p.needsUpdate = c.needsUpdate = true;
+      },
+    };
+  })();
+  await breathe();
+  const CURVE = 0.106; // how far the blade's toe curls round from the line of its heel (m; it was 0.066 until the owner asked for more curve on the modern blade)
+  const TEND = 0.944; // where the tape on the blade stops, of the stick's painted length (the toe is at 1; it was 0.966)
+  const BLEN = 0.396; // the blade from heel to toe (m; 0.36 until the owner asked for it 10% longer: the puck sits the same share of the way along it, and the play is unchanged)
+  const L = 1.57,
+    blade = new T.Object3D();
+  await breathe();
+  gear.add(blade);
+  // 0-.62 shaft (knob to hosel), .62-.68 heel, .68-1 blade
+  let stickH = 1;
+  await breathe();
+  const paintStick = (x, W) => {
+      const P = (t) => t * W;
+      for (const row of [0, 1]) {
+        x.save();
+        x.beginPath();
+        x.rect(0, row * 256, W, 256);
+        x.clip();
+        x.translate(0, row * 256);
+        const band = (a, b, c) => {
+          x.fillStyle = c;
+          x.fillRect(P(a), 0, P(b - a) + 1, 256);
+        };
+        band(0, 0.62, '#1d2731');
+        let g = x.createLinearGradient(P(0.33), 0, P(0.6), 0);
+        g.addColorStop(0, '#1b252f');
+        g.addColorStop(0.62, '#1b252f');
+        g.addColorStop(0.63, '#d92f35');
+        g.addColorStop(1, '#d92f35');
+        x.fillStyle = g;
+        x.fillRect(P(0.325), 0, P(0.262), 256);
+        // slashes where the colours meet
+        for (const [a, w, c] of [
+          [0.3, 0.012, '#fff4e0'],
+          [0.317, 0.007, '#ffb02e'],
+          [0.487, 0.012, '#fff4e0'],
+          [0.504, 0.006, '#ffb02e'],
+          [0.585, 0.01, '#fff4e0'],
+          [0.6, 0.005, '#ffb02e'],
+        ]) {
+          x.fillStyle = c;
+          x.beginPath();
+          x.moveTo(P(a), 0);
+          x.lineTo(P(a + w), 0);
+          x.lineTo(P(a + w) + 46, 128);
+          x.lineTo(P(a + w), 256);
+          x.lineTo(P(a), 256);
+          x.lineTo(P(a) + 46, 128);
+          x.fill();
+        }
+        // light catching the bevelled edges
+        for (const [y, a, q] of [
+          [36, 0.34, 7],
+          [214, 0.16, 5],
+        ]) {
+          const g = x.createLinearGradient(P(0.1), 0, P(0.62), 0);
+          g.addColorStop(0, 'rgba(190,225,255,0)');
+          g.addColorStop(0.35, `rgba(190,225,255,${a})`);
+          g.addColorStop(0.8, `rgba(190,225,255,${a})`);
+          g.addColorStop(1, 'rgba(190,225,255,0)');
+          x.fillStyle = g;
+          x.fillRect(P(0.1), y, P(0.52), q);
+        }
+        // name down both sides (second row is flipped for right-hand sticks)
+        for (const [t, c] of [
+          [0.412, '#fff4e0'],
+          [0.215, '#5b6d7e'],
+        ]) {
+          x.save();
+          x.translate(P(t), 128);
+          x.scale(0.62 * stickH * (row ? 1 : -1), -1);
+          x.fillStyle = c;
+          x.font = 'italic 900 92px system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
+          x.textAlign = 'center';
+          x.textBaseline = 'middle';
+          x.fillText('DANGLE', 0, 4);
+          x.restore();
+        }
+        // grip tape, wrapped on a slant
+        band(0, 0.105, '#f3e9d6');
+        for (const t of [0.0035, 0.0068, 0.0101, 0.0134]) band(t - 0.0003, t + 0.0003, '#cfc4ae'); // the turns of the knob, faint
+        for (let i = 1.4; i < 10; i++) {
+          x.strokeStyle = '#b9ad98';
+          x.lineWidth = 5;
+          x.beginPath();
+          x.moveTo(P(i * 0.0112), 0);
+          x.lineTo(P(i * 0.0112) + 22, 256);
+          x.stroke();
+          x.fillStyle = '#ffffff55';
+          x.fillRect(P(i * 0.0112) + 16, 0, 9, 256);
+        }
+        // hosel and blade: dark carbon, then white tape with overlaps, fuzz and puck marks
+        band(0.62, 1, '#222d38');
+        for (let i = 0; i < 120; i++) {
+          x.fillStyle = i % 2 ? '#2b3845' : '#1b252f';
+          x.fillRect(P(0.625) + ((i * 37) % 440), (i * 53) % 256, 16, 16);
+        }
+        band(0.722, TEND, '#f6eddc');
+        x.fillStyle = 'rgba(190,225,255,.3)';
+        x.fillRect(P(TEND + 0.006), 26, P(0.02), 10);
+        // each wrap overlaps the last: a shaded lip, a bright edge, and the odd bit of dark blade showing at the end of the roll
+        for (let i = 0; i < 8; i++) {
+          const a = P(0.722 + (i * (TEND - 0.722)) / 8),
+            slant = 20 + ((i * 7) % 5) * 3;
+          for (const [o, w, c] of [
+            [-34, 34, 'rgba(120,108,90,.13)'],
+            [-9, 9, 'rgba(96,86,72,.3)'],
+            [0, 7, '#a89c87'],
+            [7, 12, '#fffaf0'],
+          ]) {
+            x.fillStyle = c;
+            x.beginPath();
+            x.moveTo(a + o, 0);
+            x.lineTo(a + o + w, 0);
+            x.lineTo(a + o + w + slant, 256);
+            x.lineTo(a + o + slant, 256);
+            x.fill();
+          }
+        }
+        // rubber off the puck: heaviest in the middle of the blade, smeared along it, and scuffed grey on the edges
+        for (let i = 0; i < 26; i++) {
+          const a = P(0.79 + (TEND - 0.816) * ((i * 0.618) % 1)),
+            b = 20 + 190 * ((i * 0.377) % 1),
+            q = 22 + 34 * ((i * 0.29) % 1),
+            g = x.createRadialGradient(0, 0, 0, 0, 0, q);
+          g.addColorStop(0, 'rgba(48,58,70,.34)');
+          g.addColorStop(1, 'rgba(48,58,70,0)');
+          x.save();
+          x.translate(a, b);
+          x.scale(1.8, 0.7);
+          x.fillStyle = g;
+          x.fillRect(-q, -q, 2 * q, 2 * q);
+          x.restore();
+        }
+        x.strokeStyle = 'rgba(52,62,74,.42)';
+        for (let i = 0; i < 16; i++) {
+          const a = P(0.76 + (TEND - 0.776) * ((i * 0.618) % 1)),
+            b = i % 3 ? 4 + ((i * 13) % 34) : 60 + ((i * 41) % 150);
+          x.lineWidth = 2 + (i % 3);
+          x.beginPath();
+          x.moveTo(a, b);
+          x.lineTo(a + 18 + ((i * 17) % 40), b + ((i * 5) % 11) - 5);
+          x.stroke();
+        }
+        x.restore();
+      }
+    },
+    stickTex = canvasTex(4096, 512, paintStick);
+  await breathe();
+  stickTex.wrapT = T.RepeatWrapping;
+  await breathe();
+  stickTex.repeat.set(1, 0.5);
+  // the knob of tape at the butt end, wound round: how far from the end (of 2.5 m to 1), how fat. One short wad of tape, wider than the shaft, flat at the end and a little barrelled,
+  // reaching to the top hand's little finger (it was three even ridges no wider than the shaft and twice as long: a bolt, not a knob)
+  const KNOB = [
+    [0, 0.022],
+    [0.0007, 0.0305],
+    [0.003, 0.0328],
+    [0.008, 0.0334],
+    [0.013, 0.0326],
+    [0.0152, 0.0298],
+    [0.0166, 0.0262],
+    [0.0188, 0.0245],
+    [0.0212, 0.018],
+  ];
+  // Where the shaft becomes the blade (the hosel): from 10 cm up the shaft to HOS of the way along the blade the stick is one smooth curve, widening as it turns.
+  // The heel is the outside of that curve and comes up off the ice as on a real stick; the blade is tallest beside it and tapers to a round toe.
+  const HOS = 0.15,
+    HOSU = 0.62 + 0.38 * (0.14 + 0.86 * HOS), // (the same place in the stick's painted length: just short of where the tape starts)
+    bladeTop = (u) => (0.1 - 0.018 * u) * (0.5 + 0.5 * Math.sqrt(Math.max(0.0004, 1 - Math.pow(clamp((u - 0.86) / 0.14, 0, 1), 2.4)))), // (the upper corner of the toe is rounder than the lower: the lower edge is as it was)
+    bladeBot = (u, toe) => 0.003 + 0.011 * Math.pow(clamp((u - 0.7) / 0.3, 0, 1), 2) + 0.0235 * (1 - toe),
+    HOSM = (bladeTop(HOS) + bladeBot(HOS, 1)) / 2,
+    HOSH = (bladeTop(HOS) - bladeBot(HOS, 1)) / 2;
+  await breathe();
+  const STN = 20; // sides round the stick (it was 12, and the knob of tape at the butt end showed its twelve flats up close in a toe drag)
+  const stickMat = lit(0.95);
+  await breathe();
+  stickMat.map = stickTex;
+  await breathe();
+  const stickM = (() => {
+    const c = KNOB.slice(1).map((q) => [q[0], CREAM]); // the knob of tape at the butt end
+    c.push([0.05, CREAM], [0.105, CREAM]);
+    c.push([0.3, BLACK], [0.31, CREAM], [0.325, GOLD], [0.335, CREAM], [0.5, RED], [0.51, CREAM], [0.56, BLACK], [0.566, RED], [0.62, BLACK]);
+    for (let i = 1; i <= 8; i++) c.push([0.62 + (i * (HOSU - 0.62)) / 8, BLACK]); // the hosel is a curve: rings enough to draw one
+    c.push([0.725, BLACK]);
+    for (let i = 0; i < 9; i++) {
+      if (i == 8) c.push([0.967, CREAM], [0.977, CREAM]); // and the toe is round
+      c.push([0.725 + i * 0.0292 + 0.0262, CREAM], [0.725 + i * 0.0292 + 0.0292, '#c9cdca']);
+    }
+    c.push([0.992, CREAM], [0.996, CREAM], [0.9985, CREAM], [1, CREAM]);
+    for (const q of c) q[1] = '#ffffff';
+    const o = tube2(c, STN, 46, stickMat);
+    gear.add(o);
+    return o;
+  })();
+  // bow: how far the shaft bends (metres, a vector across it), l1: where the lower hand holds it. Above that hand it stays straight.
+  const SQC = [...Array(STN)].map((_, j) => sq(Math.cos((j / STN) * 6.28319), 0.42)),
+    SQS = [...Array(STN)].map((_, j) => sq(Math.sin((j / STN) * 6.28319), 0.42)),
+    RDC = [...Array(STN)].map((_, j) => Math.cos((j / STN) * 6.28319)), // the knob of tape is wound round, not square like the shaft
+    RDS = [...Array(STN)].map((_, j) => Math.sin((j / STN) * 6.28319));
+  await breathe();
+  const stQ = V(),
+    stZ = V(),
+    stT = V();
+  function poseStick(hos, dir, sx, bow, l1) {
+    const sz = tc(sx).cross(dir),
+      bx = tv(),
+      by = tv(),
+      bz = tv(),
+      O = blade.position,
+      P = tv(),
+      A = tv(),
+      B = tv();
+    {
+      const ex = S.bx * S.hand + S.cx - hos.x,
+        ey = 1.72 - hos.y,
+        ez = S.bz - hos.z,
+        along = dir.dot(sx) * (ex * dir.x + ey * dir.y + ez * dir.z),
+        g = S.mode == 'play' ? ex * sx.x + ey * sx.y + ez * sx.z - along : 1;
+      stickTex.offset.y = g > 0 == stickH > 0 ? 0 : 0.5;
+    } // the name always reads the right way on the side you can see (the picture is painted once, for a left-hand stick: its rows change places for a right-hand one)
+    blade.updateMatrix();
+    blade.matrix.extractBasis(bx, by, bz);
+    stickM.shape((t, i, put, M) => {
+      let w,
+        h,
+        rd = 0;
+      if (t < 0.62) {
+        const k = t / 0.62,
+          l = mix(L + 0.014, 0.1, k),
+          tape = t < 0.105 ? 0.0014 : 0,
+          tp = smooth(0.78, 1, k),
+          fit = 1 - 0.17 * smooth(-0.135, -0.1, l - L + 0.075); // a touch slimmer inside the top fist, so it never pokes through the fingers
+        w = (mix(0.016, 0.0145, tp) + tape) * fit;
+        h = (mix(0.0222, 0.0262, tp) + tape) * fit;
+        if (t < 0.0207) {
+          let i = 1;
+          while (KNOB[i][0] < t - 1e-5) i++;
+          rd = 1;
+          w = h = mix(KNOB[i - 1][1], KNOB[i][1], (t - KNOB[i - 1][0]) / (KNOB[i][0] - KNOB[i - 1][0]));
+        }
+        const x = l / l1;
+        P.copy(hos)
+          .addScaledVector(dir, l)
+          .addScaledVector(bow, (1 - x) * (x < 1 ? 1 - (1 - x) * (1 + x * 0.5) : 1)); // bends most just under the lower hand
+        A.copy(sx);
+        B.copy(sz);
+      } else if (t < HOSU - 1e-6) {
+        // the hosel: one curve from the shaft (10 cm up it, heading down it) into the blade (HOS along it, heading for the toe), cut square across all the way
+        const q = (t - 0.62) / (HOSU - 0.62),
+          q2 = q * q,
+          q3 = q2 * q,
+          e = q2 * (3 - 2 * q),
+          Q = stQ.copy(O).addScaledVector(by, HOSM).addScaledVector(bz, -BLEN * HOS),
+          g = sz.dot(by) < 0 ? -1 : 1;
+        P.copy(hos)
+          .addScaledVector(dir, 0.1)
+          .addScaledVector(bow, (1 - 0.1 / l1) * (1 - (1 - 0.1 / l1) * (1 + 0.05 / l1))); // (where the bowed shaft ends)
+        const len = P.distanceTo(Q),
+          a0 = (q3 - 2 * q2 + q) * len,
+          a1 = (q3 - q2) * len,
+          d0 = (3 * q2 - 4 * q + 1) * len,
+          d1 = (3 * q2 - 2 * q) * len;
+        stT.copy(Q).sub(P).multiplyScalar(6 * q - 6 * q2).addScaledVector(dir, -d0).addScaledVector(bz, -d1).normalize(); // which way the curve runs here
+        P.lerp(Q, 3 * q2 - 2 * q3).addScaledVector(dir, -a0).addScaledVector(bz, -a1);
+        A.copy(sx).lerp(bx, e);
+        A.addScaledVector(stT, -A.dot(stT)).normalize();
+        B.copy(sz).lerp(stZ.copy(by).multiplyScalar(g), e);
+        B.addScaledVector(stT, -B.dot(stT)).addScaledVector(A, -B.dot(A)).normalize();
+        w = mix(0.0145, 0.0085 - 0.003 * HOS, e);
+        h = mix(0.0262, HOSH, e);
+      } else {
+        const k = (t - 0.62) / 0.38,
+          u = clamp((k - 0.14) / 0.86, 0, 1),
+          z = -BLEN * u,
+          cx = CURVE * Math.pow(clamp((u - 0.22) / 0.78, 0, 1), 1.75),
+          toe = Math.sqrt(Math.max(0.0004, 1 - Math.pow(clamp((u - 0.8) / 0.2, 0, 1), 2.1))),
+          top = bladeTop(u),
+          bot = bladeBot(u, toe),
+          m = (top + bot) / 2,
+          tape = t > 0.725 && t < TEND ? 0.0014 * Math.min(1, (TEND + 0.01 - t) * 60) : 0,
+          thin = (0.0037 - 0.0012 * u) * smooth(HOS, 0.35, u); // a blade is a centimetre and a half through (it was two and a half): the face on the puck's side stays where it was, the other comes in
+        w = 0.0085 - 0.003 * u + tape;
+        h = (top - bot) / 2 + tape * 0.7;
+        P.copy(O)
+          .addScaledVector(bx, cx - thin * clamp(S.sd * S.hand, -1, 1))
+          .addScaledVector(by, m)
+          .addScaledVector(bz, z);
+        A.copy(bx);
+        B.copy(by);
+        if (sz.dot(by) < 0) B.negate();
+      }
+      for (let j = 0; j < M; j++) {
+        const c = (rd ? RDC[j] : SQC[j]) * w,
+          d = (rd ? RDS[j] : SQS[j]) * h;
+        put(j, P.x + A.x * c + B.x * d, P.y + A.y * c + B.y * d, P.z + A.z * c + B.z * d);
+      }
+    });
+  }
+  // Glove space: y runs up the shaft, x runs back to the wrist, z is the back of the hand. Thumb sits on the blade side (-y).
+  // Gloves are sculpted meshes from gloves.js.
+  const handG = sculpted(GLOVES.hand),
+    topG = sculpted(GLOVES.top),
+    cuffG = sculpted(GLOVES.cuff),
+    held = (g) => {
+      const o = inked(g, shiny);
+      o.matrixAutoUpdate = false;
+      gear.add(o);
+      return o;
+    };
+  await breathe();
+  kind(handG, 0.9, GLOVES.hand.w);
+  await breathe();
+  kind(topG, 1.3, GLOVES.top.w); // (still 'a glove' to the paint below, which tells the top one by it: its fist is turned further on the heel of the hand)
+  kind(cuffG, 2);
+  await breathe();
+  fine[1] = `vec3 f=o,m=n;if(vW>1.1){vec2 q=o.xy-vec2(-.006,-.004);f.xy=vec2(q.x*.9004-q.y*.435,q.x*.435+q.y*.9004);m.xy=vec2(n.x*.9004-n.y*.435,n.x*.435+n.y*.9004);} // f, m: place and facing as the fingers have them. The top hand's fist is sculpted turned 0.45 further than the low hand's, and its knuckle seams were painted where the low hand's are: straight across its fingers at a slant
+ // the fist's colour bytes are not a colour (see glovepaint.py): shade, a leather field and a pad-seam field; the thumb field rides in aW. Each is read as an edge that stays crisp at any distance
+ vec3 GP=#db3037,GD=#64121d,GL=#cdc6b8,GK=#262f3a,GB=#fff4e0;float ST=.0;float sh=c.r,lf=c.g-.5,cf=c.b-.5,lw=fwidth(c.g)+1e-4,cw=fwidth(c.b)+1e-4,tf=(vW-(vW>1.1?1.3:.9))*5.,tw=fwidth(vW)*5.+1e-4;
+ float LE=clamp(lf/lw+.5,0.,1.),GU=clamp((lf+.17)/lw+.5,0.,1.),TM=clamp(tf/tw+.5,0.,1.),BK=clamp((cf-.03)/cw+.5,0.,1.),PL=clamp((-cf-.03)/cw+.5,0.,1.);
+ // outside: padding; the back's panels in a pale and a dark second colour; the thumb's block dark
+ c=mix(GD,GP,sh)*1.08;c=mix(c,GB*(.5+.5*sh),PL);c=mix(c,mix(GK*.45,GK,sh),max(TM,BK));
+ // (old gloves) a row of stitches inside each pad's edge
+ float sd=clamp((.022-abs(abs(cf)-.2))/cw+.5,0.,1.)*step(.45,fract((o.x+o.y+o.z)*170.))*smoothstep(.0045,.0015,px);c=mix(c,c*1.6+.07,ST*sd*(1.-TM));
+ // a dark gusset strip where padding meets leather; inside: everything that touches the stick is one pale leather, matte, faintly pricked up close
+ c=mix(c,GK*.5,GU);vec2 g=fract(o.xy*150.)-.5;c=mix(c,mix(GL*.5,GL,sh*sh*(3.-2.*sh))*(1.-.16*(1.-smoothstep(.1,.2,length(g)))*smoothstep(.004,.0012,px)),LE);`;
+  await breathe();
+  fine[2] = `float dk=1.-smoothstep(.02,.09,max(c.r,c.g)),ft=smoothstep(.3,.6,abs(n.z));vec2 p=vec2(o.x-.036,o.y);
+ // his number on the middle panel
+ float a=length(p-vec2(0.,.0072)),b=length(p+vec2(0.,.0066)),k=max(ED(.0068-a)*ED(a-.0028),ED(.0078-b)*ED(b-.0034));c=mix(c,#fff4e0,k*ft*NUM);
+ c=mix(c,c*2.2+.03,dk*max(DS(o.x-.0025,.0006,o.y+o.z),DS(o.x-.069,.0006,o.y+o.z)));`.replace('NUM', '0.'); // (the little 8 on the glove went when the number changed)
+  detail(shiny, 'fine', `if(vW>2.5){${fine[3]}}else if(vW>1.5){${fine[2]}}else if(vW>.5){${fine[1]}}`);
+  await breathe();
+  const gTop = { h: held(topG), c: held(cuffG) },
+    gLow = { h: held(handG), c: held(cuffG) };
+  await breathe();
+  const mitts = joint(
+    [gTop, gLow].flatMap((g) => [g.h, g.c].map((o) => [o.children[0], o, g == gLow])), // the low hand is the top hand's mirror image
+    gear,
+  );
+  // Jersey sleeve: a cloth tube re-skinned every frame along shoulder, elbow, wrist, with folds that bunch at the bend
+  const SM = 20,
+    ST = [];
+  await breathe();
+  {
+    const cuts = [0.24, 0.7, 0.745, 0.8, 0.845, 0.945];
+    let q = 0;
+    for (const c of [...cuts, 1]) {
+      const n = Math.max(2, Math.round((c - q) * 25));
+      for (let i = 0; i <= n; i++) ST.push(mix(q, c, i / n));
+      q = c;
+    }
+  }
+  await breathe();
+  const SR = ST.length - 1; // rings double up at stripe edges, so stripes stay crisp
+  const cloth = lit(0.18);
+  await breathe();
+  cloth.map = canvasTex(1536, 512, (x, W, H) => {
+    x.fillStyle = '#fff';
+    x.fillRect(0, 0, W, H);
+    x.fillStyle = 'rgba(30,14,30,.2)';
+    for (let b = 0, k = 0; b < H; b += 9, k++)
+      for (let a = (k % 2) * 5; a < W; a += 10) {
+        x.beginPath();
+        x.arc(a, b, 1.9, 0, 7);
+        x.fill();
+      }
+    x.strokeStyle = 'rgba(20,10,20,.34)';
+    x.lineWidth = 2.4;
+    x.setLineDash([9, 6]);
+    for (const t of [0.692, 0.7075, 0.7375, 0.8075, 0.8375, 0.853, 0.938]) {
+      x.beginPath();
+      x.moveTo(t * W, 0);
+      x.lineTo(t * W, H);
+      x.stroke();
+    }
+  });
+  await breathe();
+  cloth.map.anisotropy = 4;
+  function sleeve(to = gear, [body, cuffC, s1, s2, capC = body] = [RED, DKRED, CREAM, INK], r0 = 0.105, r1 = 0.067) {
+    const g = new T.BufferGeometry(),
+      I = [],
+      C = [],
+      k = new T.Color();
+    for (let i = 0; i <= SR; i++) {
+      const lo = ST[i - 1] === ST[i],
+        hi = ST[i + 1] === ST[i],
+        t = ST[i] + (lo ? 1e-4 : hi ? -1e-4 : 0),
+        c = t < 0.24 ? capC : t > 0.945 ? cuffC : (t > 0.7 && t < 0.745) || (t > 0.8 && t < 0.845) ? s1 : t >= 0.745 && t <= 0.8 ? s2 : body;
+      k.set(c);
+      for (let j = 0; j < SM; j++) {
+        C.push(k.r, k.g, k.b);
+        if (i < SR) {
+          const a = i * SM + j,
+            b = i * SM + ((j + 1) % SM);
+          I.push(a, b, a + SM, b, b + SM, a + SM);
+        }
+      }
+    }
+    for (const k of ['position', 'normal'])
+      g.setAttribute(k, new T.BufferAttribute(new Float32Array((SR + 1) * SM * 3), 3).setUsage(T.DynamicDrawUsage));
+    g.setAttribute('color', new T.Float32BufferAttribute(C, 3));
+    g.setIndex(I);
+    {
+      const U = [];
+      for (let i = 0; i <= SR; i++) for (let j = 0; j < SM; j++) U.push(ST[i], 1 - Math.abs((2 * j) / SM - 1));
+      g.setAttribute('uv', new T.Float32BufferAttribute(U, 2));
+    }
+    const o = inked(g, cloth);
+    o.g = g;
+    o.r0 = r0;
+    o.r1 = r1;
+    to.add(o);
+    return o;
+  }
+  await breathe();
+  const CS = [],
+    PADJ = [],
+    SN_ = [],
+    F1 = [],
+    F2 = [];
+  await breathe();
+  for (let j = 0; j < SM; j++) {
+    CS.push(Math.cos((j / STN) * 6.28319));
+    PADJ.push(smooth(0.02, 0.72, CS[j])); // the elbow pad sits on the outside
+    SN_.push(Math.sin((j / STN) * 6.28319));
+  }
+  await breathe();
+  for (const t of ST) {
+    const near = Math.exp(-Math.pow((t - 0.52) / 0.2, 2)),
+      cuff = smooth(0.8, 0.97, t);
+    for (let j = 0; j < SM; j++) {
+      const a = (j / STN) * 6.28319;
+      F1.push(Math.sin(t * 44 + Math.sin(a * 2 + 0.7) * 1.5) * 0.011 * near);
+      F2.push(Math.sin(t * 27 - a * 2 + 1) * 0.0065 * (1 - near * 0.5) + Math.sin(t * 88 + a) * 0.0045 * cuff);
+    }
+  }
+  // Player arms: tail (jersey running back to the body), shoulder, elbow, wrist, as rigid bones with a rounded elbow
+  const AT = [0, 0.28, 0.7, 1],
+    AH = 0.12,
+    // rings sit close together where the cloth bends and bunches, far apart where it runs straight
+    AS = [
+      0, 0.02, 0.06, 0.12, 0.2, 0.27, 0.34, 0.41, 0.47, 0.52, 0.56, 0.59, 0.615, 0.64, 0.66, 0.68, 0.7, 0.72, 0.745, 0.775, 0.81, 0.85, 0.885, 0.915,
+      0.94, 0.967, 1,
+    ],
+    AR = AS.length,
+    // shoulder, upper arm, narrow above the elbow, forearm, wrist
+    armK = [[0, 0], [0.02, 0.042], [0.06, 0.066], [0.13, 0.074], [0.28, 0.084], [0.42, 0.0915], [0.52, 0.0895], [0.6, 0.0835], [0.68, 0.084], [0.755, 0.087], [0.82, 0.0815], [0.885, 0.0745], [0.925, 0.071], [0.955, 0.064], [1, 0.053]], // (gathered at the wrist, so it goes into the glove's cuff inside the cream binding instead of swallowing parts of it; fuller than it was, 0.057 and 0.046, now the cuff opens wider: no pinched wrist)
+    armR = AS.map((t) => {
+      let i = 1;
+      while (i < armK.length - 1 && t > armK[i][0]) i++;
+      const [a, b] = armK[i - 1],
+        [c, d] = armK[i],
+        k = clamp((t - a) / (c - a), 0, 1);
+      return mix(b, d, i < 3 ? k : k * k * (3 - 2 * k));
+    }),
+    armP = AS.map((t) => smooth(0.585, 0.655, t) * smooth(0.795, 0.735, t) * 0.009), // elbow pad under the jersey (a slight swell: as a bump it made a ball of the elbow)
+    armF = []; // cloth folds: deep on the inside of the elbow, faint elsewhere
+  for (const t of AS)
+    for (let j = 0; j < SM; j++) {
+      const a = (j / STN) * 6.28319,
+        c = CS[j],
+        k = Math.exp(-Math.pow((t - 0.68) / 0.1, 2));
+      armF.push(
+        (Math.sin(t * 74 + c * 1.3) * 0.0095 * k * (0.4 - 0.6 * c) +
+          Math.sin(t * 23 - a * 2 + 1) * 0.0042 * (1 - k) +
+          Math.sin(t * 84 + a) * 0.003 * smooth(0.8, 0.88, t)) *
+          (1 - smooth(0.91, 0.96, t)),
+      );
+    }
+  // The whole jersey sleeve is printed: shoulder yoke, number, stripes, seams and soft fold shadows. Across, 0 is the inside of the elbow and 1 the outside.
+  const NUMROT = 1.5708, // which way up the number is on the sleeve
+    NUMW = '1.5'; // how wide it is round the arm (bigger: narrower)
+  const jersey = lit(0.18);
+  // The sleeve number: a small picture of its own laid over the printed sleeve where the player sees it. The sleeve's print is one half mirrored round the arm, which
+  // only a number that is its own mirror image (the old 8) could be painted on; this one is placed by which side of the arm a point is on (aS: + one side, - the other),
+  // and turned over for the other hand, since that hand's gear is the mirror image.
+  const NUMBER = '16',
+    numTex = canvasTex(256, 256, (x) => {
+      x.translate(128, 128);
+      x.rotate(NUMROT);
+      x.textAlign = 'center';
+      x.textBaseline = 'middle';
+      x.font = `900 ${NUMBER.length > 1 ? 150 : 190}px "Arial Black",system-ui,sans-serif`;
+      x.lineJoin = 'round';
+      x.lineWidth = 26;
+      x.strokeStyle = INK;
+      x.strokeText(NUMBER, 0, 8);
+      x.fillStyle = CREAM;
+      x.fillText(NUMBER, 0, 8);
+    }),
+    numF = { value: 1 };
+  await breathe();
+  {
+    const was = jersey.onBeforeCompile;
+    jersey.onBeforeCompile = (q) => {
+      was.call(jersey, q);
+      q.uniforms.numMap = { value: numTex };
+      q.uniforms.numF = numF;
+      q.vertexShader = 'attribute float aS;varying float vS;\n' + q.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvS=aS;');
+      q.fragmentShader =
+        'uniform sampler2D numMap;uniform float numF;varying float vS;\n' +
+        q.fragmentShader.replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+{vec2 nu=vec2((vMapUv.x-.8152)/.15+.5,.5+(fract(((vS<0.?-1.:1.)*(1.-vMapUv.y)-.25)*.5+.5)*2.-1.)*numF*${NUMW});if(nu.x>0.&&nu.x<1.&&nu.y>0.&&nu.y<1.){vec4 nc=texture2D(numMap,nu);diffuseColor.rgb=mix(diffuseColor.rgb,nc.rgb,nc.a);}}`,
+        );
+    };
+    jersey.customProgramCacheKey = () => 'sleeve';
+  }
+
+  jersey.map = canvasTex(1536, 512, (x, W, H) => {
+    const X = (t) => ((t - 0.08) / 0.92) * W,
+      band = (t0, t1, c) => {
+        x.fillStyle = c;
+        x.fillRect(X(t0), 0, X(t1) - X(t0), H);
+      },
+      seam = (t) => {
+        x.beginPath();
+        x.moveTo(X(t), 0);
+        x.lineTo(X(t), H);
+        x.stroke();
+      },
+      yoke = (d, c) => {
+        x.fillStyle = c;
+        x.beginPath();
+        x.moveTo(0, 0);
+        x.lineTo(X(0.5 + d), 0);
+        x.bezierCurveTo(X(0.5 + d), H * 0.5, X(0.44 + d), H * 0.6, X(0.44 + d), H);
+        x.lineTo(0, H);
+        x.fill();
+      };
+    band(0, 1, RED);
+    yoke(0.034, CREAM);
+    yoke(0.012, INK);
+    yoke(0.004, GOLD);
+    yoke(-0.004, INK);
+    band(0.08, 0.325, CREAM);
+    band(0.08, 0.31, RED);
+    band(0.08, 0.222, CREAM);
+    band(0.08, 0.21, INK);
+    // (the sleeve number is its own small picture, laid over this one in the paint: see numTex)
+    band(0.735, 0.752, CREAM); // one wide dark band on the forearm, edged in cream: the number sits in it, where he sees it as he skates
+    band(0.752, 0.908, INK);
+    band(0.908, 0.925, CREAM);
+    band(0.95, 1.01, DKRED);
+    // knit
+    x.fillStyle = 'rgba(30,14,30,.17)';
+    for (let b = 0, k = 0; b < H; b += 9, k++)
+      for (let a = (k % 2) * 5; a < W; a += 10) {
+        x.beginPath();
+        x.arc(a, b, 1.8, 0, 7);
+        x.fill();
+      }
+    // the elbow pad showing through on the outside, lit on the cap with a shadow round it
+    for (const [rx, ry, c] of [
+      [0.112, 0.6, 'rgba(60,4,26,.1)'],
+      [0.1, 0.55, 'rgba(60,4,26,.16)'],
+      [0.088, 0.5, 'rgba(255,235,225,.1)'],
+      [0.06, 0.36, 'rgba(255,235,225,.1)'],
+    ]) {
+      x.fillStyle = c;
+      x.beginPath();
+      x.ellipse(X(0.69), H, (rx / 0.92) * W, ry * H, 0, 0, 7);
+      x.fill();
+    }
+    // folds fan out of the crook of the elbow
+    for (const [t, l, w, d] of [
+      [0.25, 0.8, 0.016, 0.03],
+      [0.285, 0.55, 0.018, 0.012],
+      [0.6, 0.55, 0.02, -0.05],
+      [0.645, 0.7, 0.024, -0.02],
+      [0.69, 0.6, 0.022, 0.005],
+      [0.715, 0.42, 0.016, 0.02],
+      [0.9, 0.4, 0.014, 0.012],
+    ]) {
+      x.fillStyle = 'rgba(70,6,30,.24)';
+      x.beginPath();
+      x.moveTo(X(t - w / 2), -2);
+      x.quadraticCurveTo(X(t - w * 0.2), H * l * 0.6, X(t + d), H * l);
+      x.quadraticCurveTo(X(t + w * 0.7), H * l * 0.5, X(t + w / 2), -2);
+      x.fill();
+    }
+    x.strokeStyle = 'rgba(20,10,20,.36)';
+    x.lineWidth = 2.6;
+    x.setLineDash([9, 6]);
+    for (const t of [0.728, 0.847, 0.942]) seam(t);
+    x.beginPath(); // the long seam under the arm
+    x.moveTo(0, H * 0.62);
+    x.lineTo(W, H * 0.62);
+    x.stroke();
+  });
+  await breathe();
+  const arm = () => {
+    const g = new T.BufferGeometry(),
+      I = [],
+      C = [],
+      SD = [],
+      U = [];
+    for (let i = 0; i < AR; i++)
+      for (let j = 0; j < SM; j++) {
+        const f = clamp(1.02 + armF[i * SM + j] * 26, 0.74, 1.1),
+          a = i * SM + j,
+          b = i * SM + ((j + 1) % SM);
+        C.push(f, f, f);
+        SD.push(Math.sin((6.28319 * j) / SM));
+        U.push((AS[i] - 0.08) / 0.92, 1 - Math.abs((2 * j) / SM - 1));
+        if (i < AR - 1) I.push(a, b, a + SM, b, b + SM, a + SM);
+      }
+    for (const k of ['position', 'normal']) g.setAttribute(k, new T.BufferAttribute(new Float32Array(AR * SM * 3), 3).setUsage(T.DynamicDrawUsage));
+    g.setAttribute('color', new T.Float32BufferAttribute(C, 3));
+    g.setAttribute('uv', new T.Float32BufferAttribute(U, 2));
+    g.setAttribute('aS', new T.Float32BufferAttribute(SD, 1));
+    g.setIndex(I);
+    const o = inked(g, jersey);
+    o.g = g;
+    gear.add(o);
+    return o;
+  };
+  await breathe();
+  const sTop = arm(),
+    sLow = arm(),
+    sleeves = pair(sTop, sLow, gear);
+  await breathe();
+  const aP = V(),
+    aD = V(),
+    aB = V(),
+    aN = V(),
+    a0 = V(),
+    a1 = V(),
+    aK = [];
+  // tw: how far the forearm has turned over, fed in gradually from elbow to wrist
+  function armSkin(sl, A, S0, E, W, tw = 0) {
+    const p = sl.g.attributes.position.array,
+      P = aP,
+      D = aD,
+      B = aB,
+      K = aK,
+      n = aN.copy(E).multiplyScalar(2).sub(S0).sub(W).normalize(), // the outside of the elbow
+      bk = 0.6 + clamp(E.distanceTo(a1.copy(S0).lerp(W, 0.5)) * 7, 0, 1.4) * 0.5;
+    K[0] = A;
+    K[1] = S0;
+    K[2] = E;
+    K[3] = W;
+    for (let i = 0, o = 0; i < AR; i++) {
+      const t = AS[i],
+        j_ = Math.abs(t - AT[1]) < AH ? 1 : Math.abs(t - AT[2]) < AH ? 2 : 0;
+      if (j_) {
+        const u = (t - AT[j_] + AH) / (2 * AH);
+        a0.copy(K[j_]).lerp(K[j_ - 1], AH / (AT[j_] - AT[j_ - 1]));
+        a1.copy(K[j_]).lerp(K[j_ + 1], AH / (AT[j_ + 1] - AT[j_]));
+        P.set(0, 0, 0)
+          .addScaledVector(a0, (1 - u) * (1 - u))
+          .addScaledVector(K[j_], 2 * u * (1 - u))
+          .addScaledVector(a1, u * u);
+        D.set(0, 0, 0)
+          .addScaledVector(a0, u - 1)
+          .addScaledVector(K[j_], 1 - 2 * u)
+          .addScaledVector(a1, u);
+      } else {
+        const k = t < AT[1] ? 0 : t < AT[2] ? 1 : 2;
+        P.copy(K[k]).lerp(K[k + 1], (t - AT[k]) / (AT[k + 1] - AT[k]));
+        D.copy(K[k + 1]).sub(K[k]);
+      }
+      D.normalize();
+      n.addScaledVector(D, -n.dot(D)).normalize();
+      B.crossVectors(D, n);
+      const pad = armP[i],
+        r0 = armR[i],
+        q = t > AT[2] ? (tw * (t - AT[2])) / (1 - AT[2]) : 0,
+        qc = Math.cos(q),
+        qs = Math.sin(q);
+      for (let j = 0; j < SM; j++, o++) {
+        const c = CS[j],
+          d = SN_[j],
+          r = (r0 + armF[o] * bk * 0.5 + pad * PADJ[j]) * BULK.arm,
+          x = (c * qc - d * qs) * r,
+          y = (c * qs + d * qc) * r;
+        p[o * 3] = P.x + n.x * x + B.x * y;
+        p[o * 3 + 1] = P.y + n.y * x + B.y * y;
+        p[o * 3 + 2] = P.z + n.z * x + B.z * y;
+      }
+    }
+    gridN(p, sl.g.attributes.normal.array, AR, SM, AS);
+    sl.all.position.needsUpdate = sl.all.normal.needsUpdate = true;
+  }
+  await breathe();
+  const EL = V(),
+    EO = V(),
+    GARM = { sh: 0.95, cuff: 1.26, mid: 0.006, pad: 0.024, padw: 0.11 }, // the goalie's arm under the jersey: padded all the way down (shoulder and cuff as shares of the sleeve's two radii, the swell between, the elbow guard)
+    SKV = [V(), V(), V(), V()];
+  function skin(sl, S0, E, W) {
+    const p = sl.g.attributes.position.array,
+      [P, D, N, B] = SKV,
+      C = E,
+      fat = clamp((S0.distanceTo(E) + E.distanceTo(W)) / 1.05, 0.95, 1.28);
+    let n = tv(0, 1, 0);
+    const bend = clamp(1 - tc(S0).sub(C).normalize().dot(tc(C).sub(W).normalize()), 0, 1.4);
+    EO.copy(C).multiplyScalar(2).sub(S0).sub(W).normalize();
+    for (let i = 0; i <= SR; i++) {
+      const t = ST[i],
+        u = 1 - t;
+      P.set(0, 0, 0)
+        .addScaledVector(S0, u * u)
+        .addScaledVector(C, 2 * u * t)
+        .addScaledVector(W, t * t);
+      D.set(0, 0, 0)
+        .addScaledVector(S0, -u)
+        .addScaledVector(C, u - t)
+        .addScaledVector(W, t)
+        .normalize();
+      {
+        // pull the curve toward a bent elbow: two straight bones, rounded where they meet
+        const k = 0.6 * smooth(0, 0.14, Math.abs(t - 0.5)) * smooth(0, 0.12, Math.min(t, u)),
+          h = t < 0.5 ? t * 2 : t * 2 - 1;
+        EL.copy(S0).add(W).multiplyScalar(0.25).addScaledVector(C, 0.5);
+        const a = t < 0.5 ? S0 : EL,
+          b = t < 0.5 ? EL : W;
+        P.x += (a.x + (b.x - a.x) * h - P.x) * k;
+        P.y += (a.y + (b.y - a.y) * h - P.y) * k;
+        P.z += (a.z + (b.z - a.z) * h - P.z) * k;
+      }
+      n.addScaledVector(D, -n.dot(D)).normalize();
+      N.copy(n);
+      B.crossVectors(D, N);
+      const near = Math.exp(-Math.pow((t - 0.52) / 0.2, 2)),
+        cuff = smooth(0.8, 0.97, t),
+        r0 =
+          mix(sl.r0 * GARM.sh, sl.r1 * GARM.cuff, smooth(0.1, 1, t)) * mix(fat, 1, smooth(0.62, 1, t)) + GARM.mid * Math.sin(Math.pow(t, 1.25) * 3.14) * fat - cuff * 0.006;
+      const bk = 0.5 + bend,
+        pad = GARM.pad * Math.exp(-Math.pow((t - 0.5) / GARM.padw, 2)), // the elbow guard of his arm pads, standing proud on the outside of the bend
+        en = EO.dot(N),
+        eb = EO.dot(B);
+      for (let j = 0; j < SM; j++) {
+        const o = i * SM + j,
+          c = CS[j],
+          d = SN_[j],
+          r = r0 + F1[o] * bk + F2[o] + pad * Math.max(0, c * en + d * eb),
+          x = c * r,
+          y = d * r;
+        p[o * 3] = P.x + N.x * x + B.x * y;
+        p[o * 3 + 1] = P.y + N.y * x + B.y * y - 0.006 * near * d * d;
+        p[o * 3 + 2] = P.z + N.z * x + B.z * y;
+      }
+    }
+    gridN(p, sl.g.attributes.normal.array, SR + 1, SM, ST);
+    sl.all.position.needsUpdate = sl.all.normal.needsUpdate = true;
+  }
+  await breathe();
+  const skateG = (() => {
+      const g = sculpted(LEGS.skate),
+        p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const y = p.getY(i) - 0.258;
+        if (y > 0 && p.getZ(i) < 0.012 && Math.abs(p.getX(i)) < 0.04) p.setXYZ(i, p.getX(i), 0.258 + y * 0.34, p.getZ(i) + y * 0.5);
+        // the steel is darker than the holder it sits in
+        if (y < -0.229 || (y < -0.221 && Math.abs(p.getX(i)) < 0.0045)) {
+          const c = g.attributes.color;
+          c.setXYZ(i, c.getX(i) * 0.3, c.getY(i) * 0.3, c.getZ(i) * 0.34);
+        }
+      }
+      return g;
+    })(),
+    shinG = (() => {
+      const g = sculpted(LEGS.shin),
+        y = (k) => (a, b) => b - k,
+        p = g.attributes.position;
+      // the shin turns on the collar of the boot, so the sock always comes up out of the boot's opening; what is left of it below that is tucked short, to stay inside the boot when the skate rolls onto its edge
+      for (let i = 0; i < p.count; i++) if (p.getY(i) < -0.015) p.setXYZ(i, p.getX(i) * 0.8, -0.015 + (p.getY(i) + 0.015) * 0.2, p.getZ(i) * 0.8);
+      g.deleteAttribute('color');
+      return new Part()
+        .paint(
+          g,
+          [
+            [y(0.3), RED],
+            [y(0.252), CREAM],
+            [y(0.18), INK],
+            [y(0.132), CREAM],
+          ],
+          RED,
+        )
+        .build().children[0].geometry;
+    })();
+  // skates and legs live in rink space: the arms may turn with the head, the feet stay where the edges put them
+  const lower = new T.Group();
+  await breathe();
+  sim.add(lower);
+  await breathe();
+  kind(shinG, 1);
+  await breathe();
+  detail(legToon, 'legs', `if(vW>.5){float a=atan(o.z,o.x)*13.;c*=1.-.3*LN((fract(a)-.5)*.0046,.0009);}`); // ribbed socks
+  const PANT = '#2c3946',
+    PHEM = '#1d2731',
+    PIPE = CREAM,
+    PSTI = 'rgba(214,226,238,.42)';
+  // Hockey pants: a wide hem that hangs over the knee, a thigh pad standing out under the cloth, piping, stitching and folds
+  const PR = [0, 0, 0.012, 0.03, 0.06, 0.09, 0.12, 0.15, 0.18, 0.215, 0.255, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.66, 0.72, 0.78, 0.84, 0.9, 0.96, 1],
+    PM = 28,
+    padEdge = (t, a) => smooth(0.2, 0.245, t) * smooth(0.79, 0.74, t) * smooth(0.98, 0.8, Math.abs(a) + 0.35 * Math.max(0, t - 0.55)),
+    pantsM = under(lit(0.32), 'leg');
+  await breathe();
+  pantsM.map = canvasTex(1024, 1024, (x, W, H) => {
+    const X = (a) => (0.5 + a / 6.28319) * W, // 0 is the front of the thigh
+      Yt = (t) => (1 - t) * H,
+      line = (P, w, c, dash = []) => {
+        x.lineWidth = w;
+        x.strokeStyle = c;
+        x.setLineDash(dash);
+        x.beginPath();
+        P.forEach(([a, t], i) => (i ? x.lineTo(X(a), Yt(t)) : x.moveTo(X(a), Yt(t))));
+        x.stroke();
+        x.setLineDash([]);
+      };
+    x.fillStyle = PANT;
+    x.fillRect(0, 0, W, H);
+    // woven cloth
+    x.fillStyle = 'rgba(255,255,255,.035)';
+    for (let i = 0; i < W; i += 8) x.fillRect(i, 0, 3, H);
+    x.fillStyle = 'rgba(0,0,0,.09)';
+    for (let i = 0; i < H; i += 8) x.fillRect(0, i, W, 3);
+    // stripe down the outside
+    for (const [a, w, c] of [
+      [1.5708, 150, PIPE],
+      [1.5708, 112, RED],
+    ]) {
+      x.fillStyle = c;
+      x.fillRect(X(a) - w / 2, 0, w, Yt(0.17));
+    }
+    // hem
+    for (const [t0, t1, c] of [
+      [0, 0.055, PHEM],
+      [0.055, 0.125, PIPE],
+      [0.125, 0.14, PHEM],
+    ]) {
+      x.fillStyle = c;
+      x.fillRect(0, Yt(t1), W, Yt(t0) - Yt(t1) + 1);
+    }
+    // the pad under the cloth: light on the crown, shadow round its edge
+    const outline = (m) => {
+      const P = [];
+      for (const [a, t] of [[-0.88, 0.26], [-0.8, 0.215], [0.8, 0.215], [0.88, 0.26], [0.88, 0.52], [0.78, 0.74], [0.68, 0.775], [-0.68, 0.775], [-0.78, 0.74], [-0.88, 0.52], [-0.88, 0.26]]) P.push([a * m, 0.495 + (t - 0.495) * m]);
+      return P;
+    };
+    x.lineJoin = 'round';
+    for (const [w, c] of [
+      [44, 'rgba(6,10,16,.1)'],
+      [28, 'rgba(6,10,16,.14)'],
+      [13, 'rgba(6,10,16,.26)'],
+    ])
+      line(outline(1.04), w, c);
+    x.save();
+    x.beginPath();
+    outline(0.96).forEach(([a, t], i) => (i ? x.lineTo(X(a), Yt(t)) : x.moveTo(X(a), Yt(t))));
+    x.clip();
+    const g = x.createLinearGradient(X(-0.8), 0, X(0.8), 0);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    g.addColorStop(0.5, 'rgba(255,255,255,.15)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g;
+    x.fillRect(0, 0, W, H);
+    x.restore();
+    line(outline(0.9), 3, PSTI, [11, 7]);
+    line(outline(0.86), 3, PSTI, [11, 7]);
+    for (const t of [0.4, 0.58]) line([[-0.76, t - 0.01], [0, t + 0.012], [0.76, t - 0.01]], 5, 'rgba(6,10,16,.42)');
+    // seams and stitching
+    for (const a of [1.12, 2.02]) line([[a, 0.16], [a, 1]], 3, PSTI, [11, 7]);
+    line([[-1.75, 0.14], [-1.7, 1]], 6, 'rgba(6,10,16,.5)');
+    for (const t of [0.02, 0.165]) line([[-3.2, t], [3.2, t]], 3, PSTI, [11, 7]);
+    // folds where the cloth bends at the hip and hangs over the knee
+    for (const [a, t, da, dt, w] of [
+      [-2.9, 0.28, 1.1, 0.06, 16],
+      [-2.6, 0.42, 0.95, -0.05, 14],
+      [-2.7, 0.6, 1.1, 0.07, 16],
+      [-1.5, 0.86, 1.5, 0.05, 18],
+      [0.1, 0.9, 1.0, -0.05, 14],
+      [2.2, 0.5, 0.85, 0.07, 14],
+      [2.15, 0.32, 0.8, -0.04, 12],
+      [2.2, 0.72, 0.9, -0.06, 14],
+    ]) {
+      x.fillStyle = 'rgba(6,10,16,.3)';
+      x.beginPath();
+      x.moveTo(X(a), Yt(t));
+      x.quadraticCurveTo(X(a + da / 2), Yt(t + dt) - w, X(a + da), Yt(t + dt * 0.4));
+      x.quadraticCurveTo(X(a + da / 2), Yt(t + dt) + w, X(a), Yt(t));
+      x.fill();
+    }
+  });
+  await breathe();
+  const pantsG = (flip) => {
+    const n = PR.length,
+      P = [],
+      U = [],
+      I = [];
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j <= PM; j++) {
+        const t = PR[i],
+          a = (j / PM - 0.5) * 6.28319,
+          fold = 0.0034 * Math.sin(a * 2 + t * 17) + 0.0026 * Math.sin(t * 41 + Math.sin(a * 2) * 1.6),
+          pd = padEdge(t, a),
+          st = smooth(0.4, 0.34, Math.abs(a - 1.5708)) * smooth(0.16, 0.18, t),
+          r = i == 0 ? 0.07 : mix(0.081, 0.096, t) + 0.0055 * Math.exp(-Math.pow((t - 0.05) / 0.075, 2)) + pd * 0.0115 + fold * (1 - pd * 0.8) * smooth(0.1, 0.24, t) + st * 0.002;
+        P.push(Math.cos(a) * r, ((i == 0 ? 0.045 : t) - 0.045) * THIGH, -Math.sin(a) * r * 0.93 * (flip ? -1 : 1));
+        U.push(j / PM, t);
+        if (i < n - 1 && j < PM) {
+          const p = i * (PM + 1) + j,
+            q = p + PM + 1;
+          flip ? I.push(p, q, p + 1, p + 1, q, q + 1) : I.push(p, p + 1, q, p + 1, q + 1, q);
+        }
+      }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
+    g.setAttribute('uv', new T.Float32BufferAttribute(U, 2));
+    g.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(P.length).fill(1), 3));
+    g.setIndex(I);
+    g.computeVertexNormals();
+    const N = g.attributes.normal,
+      v = V();
+    for (let i = 0; i < n; i++) {
+      const p = i * (PM + 1),
+        q = p + PM;
+      v.set(N.getX(p) + N.getX(q), N.getY(p) + N.getY(q), N.getZ(p) + N.getZ(q)).normalize();
+      N.setXYZ(p, v.x, v.y, v.z);
+      N.setXYZ(q, v.x, v.y, v.z);
+    }
+    return g;
+  };
+  await breathe();
+  const SHIN = 0.315, // knee down to the collar of the boot, where the sock goes in
+    THIGH = 0.5,
+    pantsGs = [pantsG(false), pantsG(true)];
+  await breathe();
+  const legs = [1, -1].map((s) => {
+    const a = inked(skateG, legShiny, legInk),
+      b = inked(shinG, legToon, legInk),
+      c = inked(pantsGs[0], pantsM, legInk);
+    c.matrixAutoUpdate = false;
+    lower.add(a, b, c);
+    return { s, a, b, c, hip: V(), pole: V(), ank: V(), long: 1, flip: false, push: -0, way: s, g: -0, _g: -0 };
+  });
+  await breathe();
+  const boots = joint(
+      legs.map((l) => [l.a.children[0], l.a]),
+      lower,
+    ),
+    socks = joint(
+      legs.map((l) => [l.b.children[0], l.b]),
+      lower,
+    );
+  // Two bones of fixed length. The hip is out of sight, so it gives way when the foot reaches too far.
+  const lv = [...Array(8)].map(() => V());
+  function poseLeg(o) {
+    const { hip, pole } = o,
+      [u, knee, f, D, N, B, r1, r2] = lv,
+      ank = o.ank.set(0, 0.285, 0.06).applyQuaternion(o.a.quaternion).add(o.a.position);
+    u.copy(hip).sub(ank);
+    let l = u.length();
+    u.divideScalar(l);
+    if (l > (SHIN + THIGH) * 0.985) hip.copy(ank).addScaledVector(u, (l = (SHIN + THIGH) * 0.985));
+    const e = (SHIN * SHIN + l * l - THIGH * THIGH) / (2 * l);
+    pole.addScaledVector(u, -pole.dot(u)).normalize();
+    knee
+      .copy(ank)
+      .addScaledVector(u, e)
+      .addScaledVector(pole, Math.sqrt(Math.max(0, SHIN * SHIN - e * e)));
+    o.b.position.copy(ank);
+    u.copy(knee).sub(ank).normalize();
+    f.set(0, 0, -1).applyQuaternion(o.a.quaternion);
+    f.addScaledVector(u, -f.dot(u)).normalize();
+    r2.copy(f).negate();
+    o.b.quaternion.setFromRotationMatrix(mx.makeBasis(r1.crossVectors(u, r2), u, r2));
+    o.b.scale.set(1.05 * BULK.leg, SHIN / 0.46, 1.05 * BULK.leg);
+    D.copy(hip).sub(knee).normalize();
+    N.copy(f).addScaledVector(D, -f.dot(D)).normalize();
+    B.crossVectors(D, N);
+    const flip = B.x * o.s > 0;
+    if (o.flip !== flip) {
+      o.flip = flip;
+      for (const m of o.c.isMesh ? [o.c, ...o.c.children] : o.c.children) m.geometry = pantsGs[flip ? 1 : 0];
+    }
+    o.c.matrix.makeBasis(N.multiplyScalar(BULK.leg), D.multiplyScalar(o.long), B.negate().multiplyScalar(BULK.leg)).setPosition(knee);
+    o.c.matrixWorldNeedsUpdate = true;
+  }
+
+  // ---------- goalie ----------
+  const G = new T.Group();
+  await breathe();
+  sim.add(G);
+  function pad(s) {
+    const p = new Part(),
+      W = 0.3;
+    p.add(box(W, 0.6, 0.12, 0.045), CREAM, [0, -0.5, 0.07]).add(
+      box(W + 0.01, 0.3, 0.13, 0.05, (x, y, z) => [x * (1 - (y > 0 ? y * 0.25 : 0)), y, z + (y > 0 ? -y * 0.3 : 0)]),
+      CREAM,
+      [0, -0.09, 0.075],
+    );
+    for (let i = 0; i < 3; i++) p.add(box(W - 0.045, 0.064, 0.06, 0.028), i == 1 ? GOLD : BLUE, [0, -0.16 - i * 0.067, 0.145]); // knee rolls
+    p.add(box(0.07, 0.8, 0.1, 0.034), BLUE, [s * 0.132, -0.43, 0.12]).add(box(0.026, 0.72, 0.075, 0.013), DKBLUE, [s * 0.172, -0.43, 0.1]); // outer roll + flap
+    p.add(box(0.034, 0.64, 0.06, 0.016), CREAM, [-s * 0.13, -0.47, 0.13]).add(box(0.05, 0.16, 0.16, 0.022), DKBLUE, [-s * 0.14, -0.14, 0.02]); // inner edge + knee block
+    for (const [y, h, c] of [
+      [-0.43, 0.085, BLUE],
+      [-0.53, 0.05, GOLD],
+      [-0.625, 0.085, BLUE],
+    ])
+      p.add(
+        box(0.21, h, 0.032, 0.013, (x, Y, z) => [x, Y + s * x * 0.5, z]),
+        c,
+        [-s * 0.012, y, 0.134],
+      );
+    for (const y of [-0.3, -0.72]) p.add(box(W + 0.03, 0.022, 0.15, 0.01), INK, [0, y, 0.03]); // straps
+    p.add(box(W - 0.012, 0.19, 0.13, 0.05), CREAM, [0, -0.8, 0.115], [-0.6, 0, 0])
+      .add(box(W - 0.09, 0.055, 0.04, 0.018), BLUE, [0, -0.775, 0.195], [-0.6, 0, 0])
+      .add(box(0.012, 0.1, 0.03, 0.005), STEEL, [0, -0.83, 0.19], [-0.6, 0, 0]);
+    p.bend((x, y, z) => [x, y, z - 0.03 * Math.sin(clamp((-y - 0.12) / 0.62, 0, 1) * Math.PI) + (z > 0.05 ? -0.9 * x * x : 0)]); // shin curve, wrapped face
+    p.add(box(0.1, 0.1, 0.29, 0.04), BLACK, [0, -0.87, 0.06])
+      .add(box(0.105, 0.05, 0.1, 0.02), CREAM, [0, -0.885, 0.15])
+      .add(box(0.03, 0.035, 0.3, 0.01), CREAM, [0, -0.918, 0.07])
+      .add(box(0.012, 0.03, 0.32, 0.005), STEEL, [0, -0.94, 0.07]);
+    return p.build();
+  }
+  await breathe();
+  const padG = sculpted(GOALIE.pad),
+    pads = [1, -1].map((s) => {
+      const o = inked(padG, shiny), // the skate under it is part of the same sculpt
+        h = new T.Group();
+      o.scale.x = s;
+      h.add(o);
+      h.rotation.order = 'YZX';
+      G.add(h);
+      return h;
+    });
+  await breathe();
+  const torso = new T.Group();
+  await breathe();
+  G.add(torso);
+  // flat art wrapped front and back: left half of the picture is the front, right half is the back
+  // paint wrapped right round, by angle, so nothing smears on the sides of a head
+  function wrapRound(g, y0, y1) {
+    const P = [],
+      N = [],
+      U = [],
+      C = [],
+      I = [];
+    let o = 0;
+    slice(g, (x) => x).forEach((q, f) => {
+      const p = q.attributes.position,
+        n = q.attributes.normal;
+      for (let i = 0; i < p.count; i++) {
+        const a = Math.atan2(f ? Math.max(1e-6, p.getX(i)) : Math.min(-1e-6, p.getX(i)), p.getZ(i));
+        P.push(p.getX(i), p.getY(i), p.getZ(i));
+        N.push(n.getX(i), n.getY(i), n.getZ(i));
+        C.push(1, 1, 1);
+        U.push(0.5 + a / 6.28319, (p.getY(i) - y0) / (y1 - y0));
+      }
+      for (const i of q.index.array) I.push(i + o);
+      o += p.count;
+    });
+    const G = new T.BufferGeometry();
+    for (const [k, a, s] of [
+      ['position', P, 3],
+      ['normal', N, 3],
+      ['color', C, 3],
+      ['uv', U, 2],
+    ])
+      G.setAttribute(k, new T.Float32BufferAttribute(a, s));
+    G.setIndex(I);
+    return G;
+  }
+  function wrapArt(g, xr, y0, y1, split = 0, shade, turn) {
+    const O = slice(g, (x, y, z) => z - split),
+      P = [],
+      N = [],
+      U = [],
+      C = [],
+      I = [];
+    let o = 0;
+    O.forEach((q, f) => {
+      const p = q.attributes.position,
+        n = q.attributes.normal;
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i),
+          y = p.getY(i);
+        P.push(x, y, p.getZ(i));
+        N.push(n.getX(i), n.getY(i), n.getZ(i));
+        const v = shade ? shade(x, y, p.getZ(i), n.getX(i), n.getY(i), n.getZ(i)) : 1;
+        C.push(v * v, v * v, v);
+        // cloth that faces sideways or upward is carried on round the corner (turn: where the corner is, front and top), instead of the picture being pushed straight through him and smeared into streaks there
+        const dz = turn ? Math.max(0, f ? turn[0] - p.getZ(i) : p.getZ(i) - 2 * split + turn[0]) : 0,
+          xs = x + Math.sign(x) * dz * (turn ? smooth(0.35, 0.85, Math.abs(n.getX(i))) : 0),
+          ys = y + dz * (turn ? turn[1] * smooth(0.35, 0.85, n.getY(i)) * smooth(turn[2], turn[2] + 0.06, Math.abs(x)) : 0);
+        U.push(f ? clamp((xs + xr) / (2 * xr), 0.002, 0.998) * 0.5 : 0.5 + clamp((xr - xs) / (2 * xr), 0.002, 0.998) * 0.5, clamp((ys - y0) / (y1 - y0), 0.004, 0.996));
+      }
+      for (const i of q.index.array) I.push(i + o);
+      o += p.count;
+    });
+    const G = new T.BufferGeometry();
+    for (const [k, a, s] of [
+      ['position', P, 3],
+      ['normal', N, 3],
+      ['color', C, 3],
+      ['uv', U, 2],
+    ])
+      G.setAttribute(k, new T.Float32BufferAttribute(a, s));
+    G.setIndex(I);
+    return G;
+  }
+  await breathe();
+  const artMat = (gloss, t) => {
+    const m = lit(gloss, 1);
+    m.map = t;
+    return m;
+  };
+  await breathe();
+  {
+    const XR = 0.56, // (wider than he is: the sides of the jersey are painted here too)
+      Y0 = -0.09,
+      Y1 = 0.76,
+      tex = canvasTex(2048, 1024, (x, W, H) => {
+        for (const back of [0, 1]) {
+          const X = (v) => back * 1024 + ((v + XR) / (2 * XR)) * 1024,
+            Yy = (v) => ((Y1 - v) / (Y1 - Y0)) * H;
+          x.save();
+          x.beginPath();
+          x.rect(back * 1024, 0, 1024, H);
+          x.clip();
+          let g = x.createLinearGradient(0, Yy(0.5), 0, Yy(-0.05));
+          g.addColorStop(0, '#2f62e0');
+          g.addColorStop(1, '#2350c4');
+          x.fillStyle = g;
+          x.fillRect(back * 1024, 0, 1024, H);
+          // yoke over the shoulders, with piping
+          const yoke = () => {
+            x.beginPath();
+            x.moveTo(X(-XR), Yy(0.33));
+            x.lineTo(X(-0.47), Yy(0.33));
+            x.quadraticCurveTo(X(-0.33), Yy(0.47), X(-0.27), Yy(0.545));
+            x.quadraticCurveTo(X(0), Yy(back ? 0.55 : 0.475), X(0.27), Yy(0.545));
+            x.quadraticCurveTo(X(0.33), Yy(0.47), X(0.47), Yy(0.33));
+            x.lineTo(X(XR), Yy(0.33));
+          };
+          yoke();
+          x.lineTo(X(XR), 0);
+          x.lineTo(X(-XR), 0);
+          x.fillStyle = '#fff4e0';
+          x.fill();
+          yoke();
+          x.lineJoin = 'round';
+          x.strokeStyle = '#14202b';
+          x.lineWidth = 27;
+          x.stroke();
+          yoke();
+          x.strokeStyle = '#ffb02e';
+          x.lineWidth = 19;
+          x.stroke();
+          // hem
+          for (const [a, b, c] of [
+            [0.012, 0.118, '#fff4e0'],
+            [0.036, 0.094, '#ffb02e'],
+            [0.052, 0.078, '#fff4e0'],
+          ]) {
+            x.fillStyle = c;
+            x.fillRect(back * 1024, Yy(b), 1024, Yy(a) - Yy(b));
+          }
+          x.fillStyle = '#14202b';
+          for (const y of [0.012, 0.118]) x.fillRect(back * 1024, Yy(y) - 2, 1024, 5);
+          // collar
+          x.fillStyle = '#1c3f9e';
+          x.fillRect(X(-0.16), 0, X(0.16) - X(-0.16), Yy(0.688)); // (beside the collar the picture carries the tops of the shoulders)
+          if (!back) {
+            x.beginPath();
+            x.moveTo(X(-0.13), Yy(0.7));
+            x.lineTo(X(0), Yy(0.6));
+            x.lineTo(X(0.13), Yy(0.7));
+            x.fillStyle = '#1c3f9e';
+            x.fill();
+            x.strokeStyle = '#ffb02e';
+            x.lineWidth = 13;
+            x.stroke();
+            x.strokeStyle = '#fff4e0';
+            x.lineWidth = 6;
+            for (let i = 0; i < 4; i++) {
+              const y = 0.632 + i * 0.016,
+                w = 0.012 + i * 0.013;
+              x.beginPath();
+              x.moveTo(X(-w), Yy(y));
+              x.lineTo(X(w), Yy(y + 0.012 * (i % 2 ? 1 : -1)));
+              x.stroke();
+            }
+          }
+          if (back) {
+            x.textAlign = 'center';
+            x.textBaseline = 'middle';
+            x.lineJoin = 'round';
+            x.font = '900 56px "Arial Black",system-ui,sans-serif';
+            x.fillStyle = '#fff4e0';
+            x.fillText('HOOT', X(0), Yy(0.485));
+            x.font = '900 300px "Arial Black",system-ui,sans-serif';
+            x.strokeStyle = '#ffb02e';
+            x.lineWidth = 26;
+            x.strokeText('31', X(0), Yy(0.295));
+            x.fillStyle = '#fff4e0';
+            x.fillText('31', X(0), Yy(0.295));
+          } else {
+            const w = (0.325 / (2 * XR)) * 1024,
+              q = (0.325 / (Y1 - Y0)) * H;
+            x.drawImage(owlArt, X(0) - w / 2, Yy(0.31) - q / 2, w, q);
+          }
+          // cloth folds: long tapered shades, down from the chest plate and in from the armpits
+          x.fillStyle = 'rgba(10,22,84,.27)';
+          for (const [a, b, c, e, w] of [
+            [0.275, 0.4, 0.13, 0.285, 0.03],
+            [0.285, 0.335, 0.17, 0.2, 0.026],
+            [0.225, 0.255, 0.2, 0.135, 0.022],
+            [0.13, 0.205, 0.155, 0.125, 0.014],
+            [0.262, 0.2, 0.25, 0.125, 0.016],
+            [0.03, 0.128, 0.055, 0.17, 0.012],
+          ])
+            for (const s of [-1, 1]) {
+              const k = s > 0 ? 1 : 0.9,
+                dx = c - a,
+                dy = e - b,
+                l = Math.hypot(dx, dy),
+                nx = (-dy / l) * w,
+                ny = (dx / l) * w;
+              x.beginPath();
+              x.moveTo(X(s * k * a), Yy(b));
+              x.quadraticCurveTo(X(s * k * (a + dx * 0.4 + nx)), Yy(b + dy * 0.4 + ny), X(s * k * c), Yy(e));
+              x.quadraticCurveTo(X(s * k * (a + dx * 0.35 - nx * 0.3)), Yy(b + dy * 0.35 - ny * 0.3), X(s * k * a), Yy(b));
+              x.fill();
+            }
+          // stitching and mesh
+          x.setLineDash([11, 8]);
+          x.lineWidth = 3;
+          x.strokeStyle = 'rgba(10,20,50,.42)';
+          for (const d of [-0.021, 0.021]) {
+            x.save();
+            x.translate(0, (d / (Y1 - Y0)) * H);
+            yoke();
+            x.stroke();
+            x.restore();
+          }
+          for (const s of [-1, 1]) {
+            x.beginPath();
+            x.moveTo(X(s * 0.255), Yy(0.5));
+            x.quadraticCurveTo(X(s * 0.3), Yy(0.3), X(s * 0.285), Yy(0.12));
+            x.stroke();
+          }
+          x.setLineDash([]);
+          x.fillStyle = 'rgba(8,14,50,.17)';
+          for (let b = 0, k = 0; b < H; b += 9, k++)
+            for (let a = (k % 2) * 5; a < 1024; a += 10) {
+              x.beginPath();
+              x.arc(back * 1024 + a, b, 1.9, 0, 7);
+              x.fill();
+            }
+          x.restore();
+        }
+      });
+    const under = (x, y, z, nx, ny, nz) =>
+        1 -
+        0.34 * smooth(0.05, -0.5, ny) * smooth(0.5, 0.15, y) - // below the chest plate
+        0.12 * Math.exp(-Math.pow((Math.abs(x) - 0.27) / 0.05, 2) - Math.pow((y - 0.4) / 0.12, 2)) - // where the arm meets the chest (was 0.3 at 0.235: a dark band down each side of the chest that drew the edge of a muscle)
+        0.2 * smooth(0.13, 0.05, Math.abs(x)) * smooth(0.56, 0.66, y) * smooth(0, 0.1, z), // under the chin (was 0.35: it read as a cleft between two muscles)
+      g = wrapArt(sculpted(BODY.jersey), XR, Y0, Y1, 0.01, under, [0.11, 0.9, 0.15]);
+    torso.add(inked(g, artMat(0.16, tex)));
+    torso.add(
+      new Part()
+        .add(box(0.5, 0.25, 0.32, 0.1), GPANT, [0, -0.065, -0.005])
+        .add(cyl(0.064, 0.1, 0.2, 20), GNECK, [0, 0.775, 0.05], [0.35, 0, 0]) // his neck: it narrows, leans forward and runs up into the head (it was a short wide disc whose shiny top showed between collar and mask)
+        .build(),
+    );
+  }
+  await breathe();
+  const head = new T.Group();
+  await breathe();
+  torso.add(head);
+  await breathe();
+  {
+    // the edge of the opening, sitting on the mask; k > 1 bulges the cage out in the middle
+    // The shell of a present-day mask, worked out here from a few measurements (y: 0 is the jaw line, front is +z): tall and close to the head, a crown that slopes back,
+    // a long chin that drops below the jaw and juts forward, sides that sweep down into it and stop behind the ear, where a separate plate covers the back of the head.
+    const prof = (T, y) => {
+        let i = 1;
+        while (i < T.length - 1 && y > T[i][0]) i++;
+        const a = T[Math.max(0, i - 2)],
+          b = T[i - 1],
+          c = T[i],
+          d = T[Math.min(T.length - 1, i + 1)],
+          t = clamp((y - b[0]) / (c[0] - b[0]), 0, 1),
+          m0 = ((c[1] - a[1]) / (c[0] - a[0])) * (c[0] - b[0]),
+          m1 = ((d[1] - b[1]) / (d[0] - b[0])) * (c[0] - b[0]);
+        return b[1] * (2 * t * t * t - 3 * t * t + 1) + m0 * (t * t * t - 2 * t * t + t) + c[1] * (3 * t * t - 2 * t * t * t) + m1 * (t * t * t - t * t);
+      },
+      SW = [[-0.083, 0.01], [-0.074, 0.03], [-0.045, 0.057], [0, 0.088], [0.06, 0.109], [0.13, 0.121], [0.2, 0.124], [0.262, 0.121], [0.306, 0.113], [0.328, 0.098], [0.341, 0.07], [0.346, 0.004]], // half width
+      SF = [[-0.083, 0.158], [-0.074, 0.172], [-0.045, 0.187], [0, 0.19], [0.06, 0.187], [0.13, 0.186], [0.2, 0.182], [0.244, 0.171], [0.288, 0.146], [0.319, 0.108], [0.338, 0.06], [0.346, 0.004]], // front
+      SB = [[-0.083, 0.136], [-0.074, 0.1], [-0.045, 0.04], [0, -0.03], [0.06, -0.088], [0.13, -0.124], [0.2, -0.138], [0.262, -0.136], [0.306, -0.126], [0.328, -0.108], [0.341, -0.074], [0.346, -0.004]], // back
+      PE = 0.86, // how square it is seen from above
+      shellAt = (th, y) => {
+        const c = Math.cos(th),
+          d = Math.sin(th),
+          f = prof(SF, y),
+          b = prof(SB, y),
+          m = (f + b) / 2;
+        return [prof(SW, y) * Math.sign(d) * Math.pow(Math.abs(d), PE), y, m + ((f - b) / 2) * Math.sign(c) * Math.pow(Math.abs(c), PE)];
+      },
+      shellZ = (x, y) => {
+        const f = prof(SF, y),
+          b = prof(SB, y);
+        return (f + b) / 2 + ((f - b) / 2) * Math.pow(Math.max(0, 1 - Math.pow(Math.min(1, Math.abs(x) / prof(SW, y)), 2 / PE)), PE / 2);
+      },
+      // the face opening: wide at the eyes, narrowing to the chin
+      OY = 0.132,
+      OH = 0.09,
+      OW = (y) => 0.1 - 0.03 * smooth(OY + 0.01, OY - OH, y),
+      seat = (x, y, k = 1) => shellZ(x, y) - 0.002 + 0.03 * k * Math.max(0, 1 - Math.pow(x / OW(y), 2) - Math.pow((y - OY) / OH, 2)),
+      rim = (a, m = 1) => {
+        const c = Math.cos(a),
+          d = Math.sin(a),
+          y = OY + Math.sign(d) * Math.pow(Math.abs(d), 0.78) * OH * m,
+          x = Math.sign(c) * Math.pow(Math.abs(c), 0.78) * OW(y) * m;
+        return [x, y, seat(x, y)];
+      },
+      // where the shell stops: behind the ear, further back over the crown, and along a jaw line that climbs toward the ear
+      edge = (x, y, z) => Math.min(z + 0.052 + 0.07 * smooth(0.2, 0.33, y), y + 0.2 - 0.3 * smooth(0.16, -0.08, z));
+    const Y0 = -0.1,
+      Y1 = 0.39,
+      W = 2048,
+      H = 1024,
+      A = (deg) => W / 2 + (deg / 360) * W, // angle round the head: 0 is the front, + his left
+      Yy = (v) => ((Y1 - v) / (Y1 - Y0)) * H,
+      tex = canvasTex(W, H, (x) => {
+        x.lineJoin = x.lineCap = 'round';
+        x.fillStyle = '#fff4e0';
+        x.fillRect(0, 0, W, H);
+        const path = (P, s) => {
+            x.beginPath();
+            P.forEach((p, i) => (i ? (p.length > 2 ? x.quadraticCurveTo(A(s * p[0]), Yy(p[1]), A(s * p[2]), Yy(p[3])) : x.lineTo(A(s * p[0]), Yy(p[1]))) : x.moveTo(A(s * p[0]), Yy(p[1]))));
+            x.closePath();
+          },
+          both = (P, c, w = 7) => {
+            for (const s of [-1, 1]) {
+              path(P, s);
+              x.fillStyle = c;
+              x.fill();
+              if (w) {
+                x.lineWidth = w;
+                x.strokeStyle = '#14202b';
+                x.stroke();
+              }
+            }
+          };
+        // wings: three long feathers sweeping from the chin back over the ears, gold along the top edge
+        both([[0, 0.02], [30, 0.03, 52, 0.075], [62, 0.17, 92, 0.215], [112, 0.225, 132, 0.262], [128, 0.19, 118, 0.15], [150, 0.15, 170, 0.17], [150, 0.08, 128, 0.07], [150, 0.05, 172, 0.06], [150, -0.02, 120, -0.07], [60, -0.09, 0, -0.09]], '#ffb02e');
+        both([[0, 0.008], [32, 0.014, 56, 0.062], [66, 0.15, 95, 0.195], [110, 0.205, 122, 0.226], [118, 0.17, 108, 0.133], [136, 0.13, 154, 0.146], [138, 0.075, 118, 0.055], [138, 0.03, 158, 0.036], [140, -0.03, 110, -0.08], [60, -0.09, 0, -0.09]], '#2a5bd7');
+        both([[60, 0.02], [72, 0.1, 104, 0.155], [92, 0.1, 88, 0.062], [104, 0.09, 132, 0.108], [112, 0.06, 100, 0.028], [116, 0.03, 136, 0.012], [110, -0.02, 84, -0.02], [68, -0.01, 60, 0.02]], '#1c3f9e', 6);
+        // crown feathers
+        for (const [a, b, l, c] of [
+          [0, 0.348, 0.03, '#ffb02e'],
+          [30, 0.34, 0.034, '#2a5bd7'],
+          [60, 0.33, 0.04, '#2a5bd7'],
+          [92, 0.32, 0.042, '#1c3f9e'],
+          [128, 0.32, 0.036, '#1c3f9e'],
+        ])
+          for (const s of a ? [-1, 1] : [1]) {
+            path([[a - 15, b + 0.03], [a - 13, b - l * 0.4, a, b - l], [a + 13, b - l * 0.4, a + 15, b + 0.03]], s);
+            x.fillStyle = c;
+            x.fill();
+            x.lineWidth = 6;
+            x.strokeStyle = '#14202b';
+            x.stroke();
+          }
+        // owl eyes over the cage
+        for (const s of [-1, 1]) {
+          const cx = A(s * 19.5),
+            cy = Yy(0.266);
+          x.save();
+          x.translate(cx, cy);
+          x.scale(s, 1);
+          x.strokeStyle = '#14202b';
+          x.lineWidth = 9;
+          x.fillStyle = '#ffb02e';
+          x.beginPath();
+          x.ellipse(0, 4, 80, 66, 0.1, 0, 7);
+          x.fill();
+          x.stroke();
+          x.fillStyle = '#ff8420';
+          x.beginPath();
+          x.ellipse(-4, 8, 54, 48, 0.1, 0, 7);
+          x.fill();
+          x.fillStyle = '#14202b';
+          x.beginPath();
+          x.arc(-8, 8, 34, 0, 7);
+          x.fill();
+          x.fillStyle = '#fff';
+          x.beginPath();
+          x.arc(s * 10 - 8, -6, 11, 0, 7);
+          x.fill();
+          // brow: a heavy blue feather
+          x.fillStyle = '#2a5bd7';
+          x.beginPath();
+          x.moveTo(-104, 34);
+          x.quadraticCurveTo(-40, -44, 84, -58);
+          x.quadraticCurveTo(128, -66, 158, -112);
+          x.quadraticCurveTo(60, -120, -30, -92);
+          x.quadraticCurveTo(-92, -64, -104, 34);
+          x.fill();
+          x.lineWidth = 8;
+          x.stroke();
+          x.restore();
+        }
+        path([[-6, 0.262], [0, 0.27, 6, 0.262], [4, 0.24, 0, 0.226], [-4, 0.24, -6, 0.262]], 1);
+        x.fillStyle = '#fff4e0';
+        x.fill();
+        x.lineWidth = 7;
+        x.strokeStyle = '#14202b';
+        x.stroke();
+        // the plate behind the head, in blue with a gold edge
+        for (const s of [-1, 1]) {
+          x.fillStyle = '#ffb02e';
+          x.fillRect(A(s * 119), Yy(0.3), s * (A(180) - A(119)) + s * 2, Yy(0.04) - Yy(0.3));
+          x.fillStyle = '#1c3f9e';
+          x.fillRect(A(s * 134), Yy(0.262), s * (A(180) - A(134)) + s * 2, Yy(0.082) - Yy(0.262));
+        }
+        x.strokeStyle = '#14202b';
+        // number on the chin and on the back plate
+        x.textAlign = 'center';
+        x.textBaseline = 'middle';
+        for (const [a, y, z] of [
+          [0, -0.038, 70],
+          [180, 0.2, 150],
+          [-180, 0.2, 150],
+        ]) {
+          x.font = `900 ${z}px "Arial Black",system-ui,sans-serif`;
+          x.lineWidth = z * 0.16;
+          x.strokeText('31', A(a), Yy(y));
+          x.fillStyle = '#ffb02e';
+          x.fillText('31', A(a), Yy(y));
+        }
+        // rubber edge round the opening
+        x.lineWidth = 24;
+        x.strokeStyle = '#26313c';
+        x.beginPath();
+        for (let i = 0; i <= 80; i++) {
+          const [a, b, c] = rim((i / 80) * 6.2832, 1);
+          x.lineTo(A((Math.atan2(a, c) * 180) / Math.PI), Yy(b));
+        }
+        x.stroke();
+        // breathing holes along the jaw, one over the ear, two slots on the crown
+        for (const s of [-1, 1]) {
+          for (const [a, b, w, h, q] of [
+            [27, 0.022, 21, 8, 0.45],
+            [37, 0.004, 21, 8, 0.45],
+            [92, 0.105, 25, 34, 0],
+            [48, 0.336, 30, 7, -0.25],
+            [86, 0.318, 26, 7, -0.1],
+          ]) {
+            x.save();
+            x.translate(A(s * a), Yy(b));
+            x.rotate(-s * q);
+            x.beginPath();
+            x.ellipse(0, 0, w + 6, h + 6, 0, 0, 7);
+            x.fillStyle = '#dfe8ee';
+            x.fill();
+            x.beginPath();
+            x.ellipse(0, 0, w, h, 0, 0, 7);
+            x.fillStyle = '#10181f';
+            x.fill();
+            x.restore();
+          }
+        }
+      });
+    const hole = (x, y, z) => (z > 0.02 ? Math.pow(Math.abs(x) / OW(y), 2.56) + Math.pow(Math.abs(y - OY) / OH, 2.56) - 1 : 1),
+      grid = (() => {
+        const P = [],
+          I = [],
+          nu = 64,
+          YS = [];
+        for (let j = 0; j <= 30; j++) YS.push(-0.092 + (0.412 * j) / 30);
+        YS.push(0.33, 0.346, 0.356, 0.362, 0.3648, 0.366);
+        YS.sort((a, b) => a - b);
+        const nv = YS.length - 1;
+        for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) P.push(...shellAt(-Math.PI + (2 * Math.PI * i) / nu, YS[j]));
+        for (let j = 0; j < nv; j++)
+          for (let i = 0; i < nu; i++) {
+            const a = j * (nu + 1) + i;
+            I.push(a, a + 1, a + nu + 1, a + 1, a + nu + 2, a + nu + 1);
+          }
+        const g = new T.BufferGeometry();
+        g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
+        g.setIndex(I);
+        g.computeVertexNormals();
+        return g;
+      })(),
+      plate = (x, y, z) => Math.min(-z - 0.078 - 0.07 * smooth(0.2, 0.33, y), 1 - Math.pow(Math.abs(y - 0.172) / 0.118, 3) - Math.pow(Math.abs(x) / 0.112, 3)), // the plate behind the head
+      shell = wrapRound(slice(slice(grid, (x, y, z) => Math.max(edge(x, y, z), plate(x, y, z)))[1], hole)[1], Y0, Y1);
+    head.add(inked(shell, artMat(0.7, tex)));
+    const p = new Part(),
+      D = '#c78f6b';
+    p.add(ball(0.118, 28, 18), '#10181f', [0, 0.158, 0], [0, 0, 0], [0.99, 1.2, 0.9]);
+    // the man inside: brow, narrowed eyes, nose
+    p.add(ball(0.09, 26, 18), SKIN, [0, 0.128, 0.05], [0, 0, 0], [0.98, 1.12, 0.86])
+      .add(ball(0.019, 14, 10), SKIN, [0, 0.112, 0.128], [0.3, 0, 0], [0.85, 1.25, 0.8])
+      .add(box(0.05, 0.008, 0.01, 0.004), '#8a4a3a', [0, 0.077, 0.117]);
+    for (const q of [-1, 1]) {
+      p.add(ball(0.0215, 18, 12), '#f8fbff', [q * 0.036, 0.144, 0.114], [0, q * 0.3, q * 0.1], [1.15, 0.72, 0.5])
+        .add(ball(0.0112, 14, 10), '#3b2a1e', [q * 0.0335, 0.1435, 0.1235], [0, q * 0.2, 0], [1, 1, 0.5])
+        .add(ball(0.0055, 8, 6), '#0c1116', [q * 0.033, 0.1435, 0.1285], [0, 0, 0], [1, 1, 0.5]);
+      p.add(ball(0.0235, 18, 10), D, [q * 0.0365, 0.1535, 0.1135], [0.25, q * 0.3, q * 0.3], [1.2, 0.45, 0.62]).add(
+        box(0.05, 0.0125, 0.016, 0.006),
+        '#3b2a1e',
+        [q * 0.038, 0.1665, 0.1175],
+        [0, q * 0.3, q * 0.3],
+      );
+    }
+    // cat-eye cage that follows the curve of the mask
+    const Z = seat,
+      CAGE = '#dfe8ee',
+      bar = (L, q = 0.0046, n = 22) => {
+        p.add(
+          tube(
+            L.map(([x, y]) => [x, y, Z(x, y)]),
+            q,
+            n,
+          ),
+          CAGE,
+        );
+        // thin wire gets a thin line (see farInk), so from up the ice the cage is still bars with a face behind them, not a black grille
+        const N = p.l[p.l.length - 1][0].attributes.normal.array;
+        for (let i = 0; i < N.length; i++) N[i] *= q > 0.005 ? 0.7 : 0.4;
+      },
+      E = [];
+    for (let i = 0; i <= 24; i++) E.push(rim((i / 24) * 6.2832).slice(0, 2));
+    bar(E, 0.0068, 60);
+    bar([
+      [-0.092, 0.075],
+      [-0.045, 0.071],
+      [0, 0.07],
+      [0.045, 0.071],
+      [0.092, 0.075],
+    ]);
+    bar([
+      [-0.1, 0.1],
+      [-0.05, 0.094],
+      [0, 0.094],
+      [0.05, 0.094],
+      [0.1, 0.1],
+    ]);
+    bar([
+      [-0.103, 0.136],
+      [-0.075, 0.121],
+      [-0.04, 0.116],
+      [0, 0.127],
+      [0.04, 0.116],
+      [0.075, 0.121],
+      [0.103, 0.136],
+    ]);
+    bar([
+      [-0.1, 0.168],
+      [-0.07, 0.186],
+      [-0.036, 0.19],
+      [0, 0.176],
+      [0.036, 0.19],
+      [0.07, 0.186],
+      [0.1, 0.168],
+    ]);
+    bar(
+      [
+        [0, 0.221],
+        [0, 0.176],
+      ],
+      0.0046,
+      6,
+    );
+    for (const x of [-0.05, 0, 0.05])
+      bar(
+        [
+          [x, x ? 0.117 : 0.127],
+          [x * 0.98, 0.09],
+          [x * 0.9, 0.056],
+        ],
+        0.0046,
+        8,
+      );
+    // a rubber trim along the cut edge of the shell, and the elastic straps that hold the back plate on
+    for (const q of [-1, 1]) {
+      const L = [],
+        at = (y, z) => {
+          const f = prof(SF, y),
+            b = prof(SB, y),
+            u = clamp((z - (f + b) / 2) / ((f - b) / 2), -1, 1);
+          return [q * prof(SW, y) * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(u), 2 / PE)), PE / 2), y, z];
+        };
+      for (let i = 0; i <= 14; i++) {
+        const z = mix(0.15, -0.052, i / 14);
+        L.push(at(Math.max(-0.088, -0.2 + 0.3 * smooth(0.16, -0.08, z)), z));
+      }
+      for (let i = 1; i <= 14; i++) {
+        const y = mix(0.08, 0.318, i / 14);
+        L.push(at(y, -0.052 - 0.07 * smooth(0.2, 0.33, y)));
+      }
+      p.add(tube(L, 0.0052, 44), '#26313c');
+      for (const y of [0.235, 0.1]) {
+        const S_ = [];
+        for (let i = 0; i <= 5; i++) {
+          const v = shellAt(q * mix(1.5, 2.45, i / 5), y);
+          S_.push([v[0] * 1.015, v[1], v[2] * 1.015]);
+        }
+        p.add(tube(S_, 0.006, 10), '#10181f').add(ball(0.0065, 8, 6), '#dfe8ee', S_[0]);
+      }
+    }
+    // clips that hold the cage on
+    for (const [a, e] of [
+      [0.62, 0.5],
+      [2.52, -0.5],
+      [-0.55, -0.5],
+      [3.69, 0.5],
+    ]) {
+      const [x, y, z] = rim(a, 1.05);
+      p.add(box(0.036, 0.017, 0.012, 0.005), '#26313c', [x * 1.06, y, z + 0.001], [0, x * 6, e]).add(ball(0.0058, 8, 6), '#dfe8ee', [x * 1.13, y, z + 0.006]); // a proper strap clip with its screw
+    }
+    head.add(p.build(true, shiny));
+    head.position.set(0, 0.735, 0.07);
+    head.scale.setScalar(1.12); // a mask is about a third as wide as he is across the shoulders; his was nearer a fifth
+  }
+  // His pants: a wide padded leg from the hip to just above the knee (0 to 1 along it, front of the thigh toward +z), a round seat end behind the hip, a hem, a thigh guard on the front and a stripe down the outside.
+  const thigh = [1, -1].map((s) => {
+    // (the leg below the hem used to end in a flat cut, a stub pushed into the back of the pad: it now swells into a knee and rounds off)
+    const Y = [-0.3, -0.27, -0.2, -0.1, 0, 0.25, 0.5, 0.72, 0.8, 0.81, 0.93, 1, 1.06, 1.1, 1.115],
+      A = [0, 0.065, 0.113, 0.141, 0.15, 0.15, 0.147, 0.143, 0.146, 0.095, 0.088, 0.09, 0.078, 0.048, 0],
+      B = [0, 0.065, 0.113, 0.141, 0.15, 0.15, 0.145, 0.138, 0.141, 0.095, 0.09, 0.096, 0.084, 0.052, 0],
+      g = warp(new T.CylinderGeometry(1, 1, 1, 24, 14), (x, y, z) => {
+        const i = Math.round((0.5 - y) * 14),
+          l = Math.hypot(x, z) || 1,
+          c = x / l,
+          d = z / l;
+        return [-Math.sign(c) * Math.pow(Math.abs(c), 0.72) * A[i] * (l > 0.5), Y[i], Math.sign(d) * Math.pow(Math.abs(d), 0.72) * B[i] * (l > 0.5)];
+      }),
+      t = new Part()
+        .add(g, (x, y) => (y > 0.805 ? INK : y > 0.76 ? GPHEM : GPANT))
+        .add(box(0.2, 0.5, 0.05, 0.02), GPAD, [0, 0.43, 0.125])
+        .add(soften(new T.BoxGeometry(0.012, 0.86, 0.04)), GPIPE, [-s * 0.1475, 0.34, -0.01])
+        .build();
+    G.add(t);
+    return t;
+  });
+  await breathe();
+  const arms = [1, -1].map(() => sleeve(G, [BLUE, DKBLUE, CREAM, GOLD, CREAM], 0.128, 0.07));
+  await breathe();
+  const mitt = inked(sculpted(GOALIE.mitt), shiny),
+    block = inked(sculpted(GOALIE.block), shiny);
+  await breathe();
+  mitt.scale.setScalar(0.94);
+  await breathe();
+  block.scale.setScalar(0.94);
+  await breathe();
+  G.add(mitt, block);
+  await breathe();
+  const mittG = mitt.children[0].geometry,
+    mP = mittG.attributes.position.array.slice(),
+    mN = mittG.attributes.normal.array.slice();
+  // The glove is stored opened flat: x across from the break (+ is the finger side), z toward the shooter. Below RIG is the cuff, which stays put.
+  // Closing rolls both sides up along the break like a book, so the leather keeps its length and the pocket stays a pocket.
+  let mK = -1;
+  await breathe();
+  const mF = new Float32Array(442 * 4),
+    mI = Int32Array.from([...Array(mP.length / 3).keys()].filter((i) => mP[i * 3 + 1] > -0.118), (i) => i * 3), // the part that folds
+    mT = Float32Array.from(mI, (i) => mP[i] * 1000 + 220 - Math.floor(mP[i] * 1000 + 220)),
+    mJ = Int32Array.from(mI, (i) => Math.floor(mP[i] * 1000 + 220) * 4),
+    foldAt = (u, k) => (u < 0 ? -(0.3 + 0.42 * k) * smooth(0, 0.07, -u) : (0.34 + 1.98 * k) * smooth(0, 0.078 - 0.012 * k, u));
+  function foldMitt(k) {
+    if (Math.abs(k - mK) < 0.004) return;
+    mK = k;
+    for (const s of [-1, 1]) {
+      let a = 0,
+        X = 0,
+        Z = 0;
+      for (let i = 0; i < 221; i++) {
+        const b = i ? foldAt(s * i * 0.001, k) : 0,
+          o = (220 + s * i) * 4;
+        if (i) {
+          X += s * 0.001 * Math.cos((a + b) / 2);
+          Z += s * 0.001 * Math.sin((a + b) / 2);
+        }
+        mF[o] = X;
+        mF[o + 1] = Z;
+        mF[o + 2] = Math.cos(b);
+        mF[o + 3] = Math.sin(b);
+        a = b;
+      }
+    }
+    const p = mittG.attributes.position.array,
+      n = mittG.attributes.normal.array;
+    for (let q = 0, l = mI.length; q < l; q++) {
+      const i = mI[q],
+        o = mJ[q],
+        t = mT[q],
+        w = mP[i + 2],
+        X = mF[o] + (mF[o + 4] - mF[o]) * t,
+        Z = mF[o + 1] + (mF[o + 5] - mF[o + 1]) * t,
+        c = mF[o + 2],
+        d = mF[o + 3];
+      p[i] = X - d * w;
+      p[i + 2] = Z + c * w;
+      n[i] = mN[i] * c - mN[i + 2] * d;
+      n[i + 2] = mN[i] * d + mN[i + 2] * c;
+    }
+    mittG.attributes.position.needsUpdate = mittG.attributes.normal.needsUpdate = true;
+  }
+  await breathe();
+  foldMitt(0);
+  await breathe();
+  const PK = new T.Vector3(),
+    PQ = new T.Quaternion(),
+    PV = new T.Vector3(),
+    TILT = new T.Quaternion(),
+    GUP = { t: 1.25, h: new T.Vector3(0.55, 0.85, 0.4) }; // a covered puck: when the whistle goes (seconds after the save), and where he holds the glove once he is up with it
+  function pocket() {
+    const on = S.phase == 'save' && S.shot?.hold,
+      t = S.t - gl.st,
+      T_ = on && gl.cover == 'T';
+    // a covered puck, once the whistle has gone: the glove shuts on it and it comes up with him, in the pocket, the way a caught one sits there
+    const lf = S.phase == 'save' && gl.cover ? smooth(GUP.t, GUP.t + 0.22, t) : 0;
+    foldMitt(on && !T_ ? smooth(0.035, 0.17, t) : T_ ? mix(0.3 * smooth(0.05, 0.2, t), 0.9, lf) : 0.9 * lf);
+    if (S.phase == 'save' && gl.cover == 'C' && t > 0.1) {
+      mitt.updateWorldMatrix(true, false);
+      PK.set(mix(0.01, mix(0.004, -0.06, mK), lf), mix(0.07, mix(0.062, 0.128, mK), lf), mix(0.03, mix(-0.04, 0.05, mK), lf)).applyMatrix4(mitt.matrixWorld);
+      sim.worldToLocal(PK);
+      const k = smooth(0.1, 0.24, t);
+      S.px = mix(S.px, PK.x, k);
+      S.pz = mix(S.pz, PK.z, k);
+      S.py = mix(S.py, mix(0.016, Math.max(0.016, PK.y), lf), k);
+      puck.position.set(S.px, S.py, S.pz);
+      S.spin *= 1 - k;
+      puck.rotation.set(0, S.pr, 0);
+      if (lf > 0) {
+        mitt.getWorldQuaternion(PQ).premultiply(TILT.setFromAxisAngle(Y, -arc.a));
+        puck.quaternion.slerp(PQ.multiply(TILT.setFromUnitVectors(Y, PV.set(0.66 * mK, 0.12, 1 - 0.25 * mK).normalize())), lf);
+      }
+      if (k == 1) S.shot.r = 0;
+    }
+    if (!on) return;
+    if (T_) {
+      PK.copy(gl.chest).add(G.position);
+      puck.position.lerpVectors(S.shot.a, PK, smooth(0, 0.05, t));
+      puck.quaternion.slerp(PQ.setFromEuler(CE.set(1.35, 0, 0.2)), smooth(0, 0.08, t));
+      if (lf > 0) {
+        mitt.updateWorldMatrix(true, false);
+        PK.set(mix(0.004, -0.06, mK), mix(0.062, 0.128, mK), mix(-0.04, 0.05, mK)).applyMatrix4(mitt.matrixWorld);
+        sim.worldToLocal(PK);
+        puck.position.lerp(PK, lf);
+        mitt.getWorldQuaternion(PQ).premultiply(TILT.setFromAxisAngle(Y, -arc.a));
+        puck.quaternion.slerp(PQ.multiply(TILT.setFromUnitVectors(Y, PV.set(0.66 * mK, 0.12, 1 - 0.25 * mK).normalize())), lf);
+      }
+      S.px = puck.position.x;
+      S.py = puck.position.y;
+      S.pz = puck.position.z;
+      return;
+    }
+    mitt.updateWorldMatrix(true, false);
+    PK.set(mix(0.004, -0.06, mK), mix(0.062, 0.128, mK), mix(-0.04, 0.05, mK)).applyMatrix4(mitt.matrixWorld); // into the pocket under the web, flat against the leather; shut, an edge of it shows between the two sides
+    sim.worldToLocal(PK);
+    mitt.getWorldQuaternion(PQ).premultiply(TILT.setFromAxisAngle(Y, -arc.a));
+    const k = smooth(0, 0.055, t);
+    puck.position.lerpVectors(S.shot.a, PK, k);
+    puck.quaternion.slerp(PQ.multiply(TILT.setFromUnitVectors(Y, PV.set(0.66 * mK, 0.12, 1 - 0.25 * mK).normalize())), smooth(0, 0.09, t));
+    S.px = puck.position.x;
+    S.py = puck.position.y;
+    S.pz = puck.position.z;
+  }
+  // The goalie's stick, in three parts the way one is made: the blade (flat on the ice, a round heel, the toe's upper corner rounded off), the paddle (as wide as the blade is
+  // tall, narrowing at a shoulder) and above it a plain shaft as long again, ending in a knob of tape. About 1.5 m from the ice to the knob. He holds it just above the shoulder.
+  // GSP: the wood of the paddle and of the blade, then bands of paint or tape: [from, to, colour] in metres up from the heel, and along the blade from the heel.
+  const GSP = { wood: [CREAM, CREAM], pad: [[0.2875, 0.3325, GOLD], [0.36, 0.48, BLUE], [1.3, 9, INK]], blade: [[0.1925, 0.2675, BLUE], [0.28, 0.31, GOLD]] };
+  // a flat board cut to an outline: rows [along, from, to, half thickness] (across the board), its edges eased; up = 1: "along" is y, else x
+  const plank = (R, up, bands, wood) => {
+    const P = [],
+      I = [],
+      n = R.length;
+    for (const [t, lo, hi, d] of R) {
+      const c = Math.min(0.005, d * 0.5, (hi - lo) / 4);
+      for (const [u, z] of [[lo + c, -d], [hi - c, -d], [hi, c - d], [hi, d - c], [hi - c, d], [lo + c, d], [lo, d - c], [lo, c - d]]) up ? P.push(u, t, z) : P.push(t, u, z);
+    }
+    for (let i = 1; i < n; i++)
+      for (let j = 0; j < 8; j++) {
+        const k = (j + 1) % 8,
+          o = i * 8;
+        up ? I.push(o - 8 + j, o + j, o - 8 + k, o - 8 + k, o + j, o + k) : I.push(o - 8 + j, o - 8 + k, o + j, o - 8 + k, o + k, o + j);
+      }
+    for (let j = 1; j < 7; j++) up ? I.push(0, j, j + 1, n * 8 - 8, n * 8 - 7 + j, n * 8 - 8 + j) : I.push(0, j + 1, j, n * 8 - 8, n * 8 - 8 + j, n * 8 - 7 + j);
+    let g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
+    g.setIndex(I);
+    g.computeVertexNormals();
+    const p = new Part();
+    for (const [a, b, c] of bands) {
+      const [lo, hi] = slice(g, (x, y) => (up ? y : x) - a),
+        [band, rest] = slice(hi, (x, y) => (up ? y : x) - b);
+      p.add(lo, wood).add(band, c);
+      g = rest;
+    }
+    return p.add(g, wood).build();
+  };
+  await breathe();
+  const GSR = [-1, -0.906, -0.643, -0.342, 0].map((c) => [c * 0.046, Math.sqrt(1 - c * c * 0.99) * 0.046]); // the round heel, shared by blade and paddle so they meet cleanly at any angle
+  const gStick = plank(
+    [
+      ...GSR.map(([y, w]) => [y, -w, w, 0.012]),
+      [0.56, -0.046, 0.046, 0.012],
+      [0.585, -0.043, 0.043, 0.012],
+      [0.61, -0.034, 0.034, 0.012],
+      [0.635, -0.0225, 0.0225, 0.012],
+      [0.655, -0.0175, 0.0175, 0.012],
+      [0.68, -0.0155, 0.0155, 0.0118],
+      [1.36, -0.0155, 0.0155, 0.0118],
+      [1.366, -0.0185, 0.0185, 0.0155],
+      [1.4, -0.0185, 0.0185, 0.0155],
+      [1.412, -0.0215, 0.0215, 0.0185],
+      [1.434, -0.0215, 0.0215, 0.0185],
+      [1.44, -0.017, 0.017, 0.014],
+    ],
+    1,
+    GSP.pad,
+    GSP.wood[0],
+  );
+  await breathe();
+  G.add(gStick);
+  await breathe();
+  const gBlade = plank(
+    [
+      ...GSR.map(([x, h]) => [x, 0.05 - h, 0.05 + h, 0.012]),
+      [0.25, 0.004, 0.092, 0.012],
+      [0.33, 0.0045, 0.09, 0.011],
+      [0.365, 0.007, 0.086, 0.0105],
+      [0.386, 0.012, 0.078, 0.01],
+      [0.399, 0.02, 0.066, 0.0095],
+      [0.405, 0.03, 0.052, 0.008],
+    ],
+    0,
+    GSP.blade,
+    GSP.wood[1],
+  );
+  await breathe();
+  G.add(gBlade);
+  await breathe();
+  {
+    // same materials as everyone else, lit for him
+    const gear = lit(0.5, 1),
+      arm = lit(0.18, 1),
+      M = new Map([
+        [toon, gear],
+        [shiny, gear],
+        [cloth, arm],
+      ]);
+    arm.map = cloth.map;
+    G.traverse((o) => M.has(o.material) && (o.material = M.get(o.material)));
+  }
+  // everything on him that is stiff and has no picture on it
+  const suit = joint(
+    [...pads.flatMap((h) => h.children.map((o) => [o.children[0], h])), [torso.children[1].children[0], torso], [head.children[1].children[0], head], ...[...thigh, block, gStick, gBlade].map((o) => [o.children[0], o])],
+    sim,
+  );
+  await breathe();
+  pair(arms[0], arms[1], G);
+  await breathe();
+  const gl = {
+    blind: -0, // and how long before he moves
+    late: -0, // how badly a clean shot has caught him
+    spots: [], // the corners you have been shooting at
+    slip: 1.5, // how much he is left behind when you swing round him
+    yl: -0, // how far he is behind in turning to face you
+    _yl: -0,
+    x: -0,
+    z: 1.5,
+    v: -0,
+    d: -0,
+    lx: -0,
+    hL: V(0.46, 0.72, 0.3),
+    hR: V(-0.44, 0.66, 0.3),
+    bite: -0,
+    dir: -0,
+    cool: -0,
+    stun: -0,
+    reach: -0,
+    sad: -0,
+    hunch: -0,
+    ks: 0,
+    cover: '',
+    yay: -0,
+    kick: -0,
+    push: -0,
+    caught: false,
+    poke: -0,
+    eye: -0,
+    set: -0,
+    read: -0,
+    bt: 0.5,
+    ba: -0, // a fake he bit on was thrown at a side: he leans that way (-1 left .. 1 right)
+    st: -9,
+    seen: null,
+    flinch: 0,
+    lean: -0,
+    high: -0,
+    mem: [],
+    side: -0,
+    vis: undefined,
+    pt: -0,
+    vrun: -0,
+    hrun: -0,
+    n: -0,
+    sx: -0,
+    _x: -0,
+    _v: -0,
+    vL: undefined,
+    vR: undefined,
+    sL: undefined,
+    sR: undefined,
+    w0: undefined,
+    w1: undefined,
+    chest: undefined,
+    tL: undefined,
+    tR: undefined,
+  };
+  await breathe();
+  const CQ = new T.Quaternion(),
+    CE = new T.Euler(),
+    HEEL = new T.Vector3(),
+    GSU = new T.Vector3(),
+    GSW = new T.Vector3(),
+    GSN = new T.Vector3(),
+    // Where he was when a new rush is called for: he eases from there into his stance while the camera travels back up the ice, instead of being there at once.
+    EZ = { t: -9, d: 0.6, a: -0, last: -9, p: -9, h: new T.Vector3(), g: new T.Vector3(), o: [G, torso, head, pads[0], pads[1], mitt, block], P: [], Q: [] },
+    ease = (i, k) => {
+      const o = EZ.o[i];
+      o.position.lerp(EZ.P[i], k);
+      o.quaternion.slerp(EZ.Q[i], k);
+    };
+  await breathe();
+  for (let i = 0; i < 7; i++) EZ.P.push(new T.Vector3()), EZ.Q.push(new T.Quaternion());
+  // He bit on a deke: for a moment it shows (he throws himself the wrong way, eyes still where he thought you were going, then the head snaps back to the puck),
+  // the building rises to it, and the little title in the corner gives a kick. Drawing only: nothing here is read by the play.
+  let tellT = -9,
+    tellD = 0,
+    sparks = null;
+  await breathe();
+  const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  // The glints are plain little drawings, there from the start: nothing to lay out, cut out or blur in the middle of a deke, the phone only moves and fades them.
+  function glints() {
+    $('home').insertAdjacentHTML('beforeend', [[4, 16, 15], [97, 6, 18], [78, 88, 13], [22, 92, 11], [108, 52, 12], [50, -6, 10]].map(([x, y, w]) => `<svg class="sk" aria-hidden="true" viewBox="0 0 10 10" style="left:${x}%;top:${y}%;width:${w}px;height:${w}px"><path d="M5 0L6 4L10 5L6 6L5 10L4 6L0 5L4 4z"/></svg>`).join(''));
+    sparks = [...$('home').querySelectorAll('.sk')];
+  }
+  function tell(dir) {
+    tellT = S.t;
+    tellD = dir;
+    if (!S.user || trying) return;
+    SND && SND('bite');
+    S.cheer = Math.max(S.cheer, 0.27);
+    if (calm || !$('home').animate) return;
+    if (!sparks) glints();
+    // a few glints come up round it, one after another, and are gone
+    sparks.forEach((e, i) => e.animate([{ opacity: 0, transform: 'scale(.2) rotate(0deg)' }, { opacity: 1, transform: 'scale(1) rotate(40deg)', offset: 0.35 }, { opacity: 0, transform: 'scale(.3) rotate(80deg)' }], { duration: 520, delay: 40 + i * 55, easing: 'ease-out' }));
+    $('home').firstElementChild.animate([{ transform: 'scale(1) rotate(0deg)' }, { transform: 'scale(1.2) rotate(-5deg)', offset: 0.3 }, { transform: 'scale(1) rotate(0deg)' }], { duration: 420, easing: 'ease-out' });
+  }
+  // His stance: knees bent and driven forward over his toes (the pads lean forward from the skates, which stay where they were), hips over his heels, chest forward.
+  // the butterfly: how far apart the knees are (m, each side of the middle), how high the top of the pad sits, and how far over the pads are laid (rad). About
+  // 1.9 m toe to toe, a real full butterfly; it was 0.13, 0.2, 1.42: pads flat, about 2.0 m (the owner chose this from three)
+  const BFLY = { x: 0.08, y: 0.26, r: 1.3 };
+  await breathe();
+  const GLR = { x: 0.07, y: 0.15, z: 0.05, roll: 0.22 };
+  await breathe();
+  const GST = { knee: 0.2, fwd: 0.175, drop: 0.018, hipz: 0.08, hipy: 0, bow: 0, hand: 0.09, arm: 0.86 }; // (arm: the longest an arm is drawn, shoulder to cuff, in metres)
+  // A pants leg runs from the hip to the knee, which sits behind the pad about half way up it while he stands and nearer its top when it lies flat on the ice; its front stays turned forward and up.
+  const THM = new T.Matrix4();
+  function thighTo(i) {
+    const o = pads[i],
+      a = tv(i ? -0.14 : 0.14, -0.06, 0).applyMatrix4(torso.matrix),
+      d = tv(0, mix(-0.42, -0.2, smooth(0.8, BFLY.y + 0.04, o.position.y)), -0.02).applyMatrix4(o.matrix).sub(a),
+      l = d.length() || 1,
+      u = d.divideScalar(l),
+      z = tv(0, 0.6, 0.8).addScaledVector(u, -(u.y * 0.6 + u.z * 0.8)).normalize();
+    thigh[i].position.copy(a);
+    thigh[i].quaternion.setFromRotationMatrix(THM.makeBasis(tv().crossVectors(d, z), d, z));
+    thigh[i].scale.y = l;
+  }
+  function poseGoalie(t) {
+    if (S.mode == 'goalie') {
+      const c = t % 7.5,
+        on = (a, b) => smooth(a, a + 0.22, c) * (1 - smooth(b, b + 0.45, c));
+      gl.d = on(1.9, 3.3) + on(5, 6.5);
+      gl.reach = on(1.9, 3.1) * 0.9 - on(5, 6.3) * 0.8;
+      gl.kick = gl.reach;
+      gl.tL = c > 1.95 && c < 3.3 ? V(0.74, 0.8, 0.35) : null;
+      gl.tR = c > 5 && c < 6.4 ? V(-0.74, 0.55, 0.35) : null;
+      gl.v = 0;
+      gl.push = Math.sin(c * 3) * 0.25 * (1 - gl.d);
+    }
+    const VG = (gl.vis ??= { d: 0, reach: 0, kick: 0, push: 0, hunch: 0, sad: 0, yay: 0, lean: 0, look: 0, near: 0, gy: 0, gp: 0, sd: 1, loose: 1, stp: 0, hx: 0, hy: 0, hz: 0, far: 0, dead: 0, ld: 1, done: 0, rest: 0 }),
+      dt_ = Math.min(S.dt || 0, 0.05),
+      anew = gl.vrun != S.run || S.mode == 'goalie';
+    if (anew && S.mode == 'play' && (S.pre > 0 || !S.user) && S.t - EZ.last >= 0 && S.t - EZ.last < 0.1) {
+      // the pose he was just drawn in, on the table as it was turned then
+      for (let i = 0; i < 7; i++) {
+        EZ.P[i].copy(EZ.o[i].position);
+        EZ.Q[i].copy(EZ.o[i].quaternion);
+      }
+      const c = Math.cos(EZ.a - arc.a),
+        s = Math.sin(EZ.a - arc.a),
+        { x, z } = EZ.P[0];
+      EZ.P[0].x = x * c + z * s;
+      EZ.P[0].z = z * c - x * s;
+      EZ.Q[0].premultiply(CQ.setFromAxisAngle(Y, EZ.a - arc.a));
+      EZ.h.copy(gStick.position);
+      EZ.t = S.t;
+      EZ.d = S.pre > 0 ? Math.min(0.9, S.pre * 0.94) : 0.8; // done before the blade is on the puck
+    }
+    EZ.last = S.t;
+    EZ.a = arc.a;
+    if (S.pre > 0) EZ.p = S.t;
+    // His hands are only brought back to the ready position once the rush is on (first frames from the pickup, puck still at centre). Drawn, they are
+    // already there while you skate on to the puck and stay there while the real ones catch up: no twitch of the glove as the blade arrives.
+    const hold = S.mode == 'play' && S.user && S.t >= EZ.p ? (S.pre > 0 ? 1 : 1 - smooth(0.1, 0.45, S.t - EZ.p)) : 0;
+    const ez_ = S.mode == 'play' && (S.pre > 0 || !S.user) && S.t >= EZ.t && S.t - EZ.t < EZ.d ? (S.t - EZ.t) / EZ.d : 1,
+      ez = 1 - ez_ * ez_ * ez_ * (ez_ * (ez_ * 6 - 15) + 10); // 1 where he was, 0 in his stance; no speed of its own at either end
+    if (anew) {
+      gl.vrun = S.run;
+      for (const k in VG) if (k[0] == '_') VG[k] = 0;
+      for (const k of ['d', 'reach', 'kick', 'push', 'hunch', 'sad', 'yay']) VG[k] = gl[k];
+      VG.lean = 0;
+      VG.look = S.px - gl.x;
+      VG.near = 0;
+      VG.loose = 1;
+      VG.dead = VG.done = 0;
+      VG.rest = 0;
+    } else if (dt_ > 0) {
+      const over = S.phase == 'save' || S.phase == 'goal' || S.phase == 'miss',
+        dT = S.phase == 'goal' && S.t - gl.st > 2.7 ? 0 : gl.flinch > 0 && S.phase == 'skate' ? Math.max(gl.d, 0.72 * gl.flinch * (1 - gl.flinch)) : gl.d; // beaten: he has his look back at it, then hauls himself up
+      sp(VG, 'd', dT, over && dT < VG.d ? (S.phase == 'goal' ? 7 : 10) : 34, dt_); // nothing to hurry for once the puck is dead: he gets up like a man in forty pounds of gear
+      if (VG.dead < 0.02) VG.ld = VG.sd;
+      sp(VG, 'dead', over && dT < VG.d ? 1 : 0, 14, dt_);
+      sp(VG, 'done', S.phase == 'goal' && S.t - gl.st > 2.3 ? 1 : 0, 6, dt_);
+      sp(VG, 'reach', gl.reach, S.phase == 'save' ? 15 : 26, dt_);
+      sp(VG, 'kick', gl.kick, 30, dt_);
+      sp(VG, 'push', gl.push, 26, dt_);
+      sp(VG, 'near', S.mode == 'play' && S.phase == 'skate' ? smooth(12, 4, S.pz - gl.z) * 0.05 : 0, S.phase == 'skate' ? 9 : 20, dt_);
+      sp(VG, 'lean', clamp(gl.v * 0.07, -0.2, 0.2), 20, dt_);
+      sp(VG, 'look', clamp(S.px - gl.x, -1.8, 1.8), 22, dt_);
+      sp(VG, 'hunch', gl.hunch, 17, dt_);
+      sp(VG, 'sad', gl.sad, 12, dt_);
+      sp(VG, 'yay', gl.yay, 14, dt_);
+      sp(VG, 'loose', S.phase == 'shot' ? 0 : 1, S.phase == 'shot' ? 28 : 10, dt_); // free to move like a man until the shot comes; then he is set, exactly where the save is judged
+      sp(VG, 'rest', S.mode == 'play' && S.user && over && S.t > S.end - 0.7 ? 1 : 0, 3, dt_); // it's over and he waits for you
+      VG.stp = (VG.stp + clamp(Math.abs(gl.v) / 0.42, 1.7, 3.1) * dt_) % 1; // a shuffle is a step: short quick ones to adjust, 40 cm ones at three a second to get across
+    }
+    const VL = (gl.vL ??= gl.hL.clone()),
+      soft = S.phase == 'save' ? 1 - 0.5 * (1 - smooth(0.25, 0.6, S.t - gl.st)) : 1, // decided: the last reach has some weight to it
+      VR = (gl.vR ??= gl.hR.clone());
+    for (const [v, t_, k] of [
+      [VL, gl.hL, 'L'],
+      [VR, gl.hR, 'R'],
+    ]) {
+      const o = (gl['s' + k] ??= {}),
+        w_ = hold > 0 ? gl[k == 'L' ? 'w0' : 'w1'] : null,
+        tt = w_ ? EZ.g.copy(t_).lerp(w_, hold) : t_;
+      if (VG.d === undefined || gl.hrun != S.run || S.mode == 'goalie') {
+        v.copy(tt);
+        gl['s' + k] = {};
+      } else if (dt_ > 0)
+        for (const a of 'xyz') {
+          o[a] = v[a];
+          sp(o, a, tt[a], 58 * soft, dt_);
+          v[a] = o[a];
+        }
+    }
+    gl.hrun = S.run;
+    const d = VG.d,
+      q = VG.reach,
+      b = (Math.sin(t * 2.6) * 0.01 - Math.abs(VG.push) * 0.05) * (1 - d),
+      tk = S.t - tellT,
+      tell_ = tk >= 0 && tk < 0.75 && S.mode == 'play' ? smooth(0, 0.09, tk) * (1 - smooth(0.3, 0.75, tk)) * (S.phase == 'skate' ? 1 : S.phase == 'shot' ? clamp((gl.st - S.t) / Math.max(S.w0, 0.02), 0, 1) : 0) : 0, // the lunge (gone by the time a shot leaves the blade: the save is drawn where it is judged)
+      tellH = tk >= 0 && tk < 0.45 && S.mode == 'play' && (S.phase == 'skate' || S.phase == 'shot') ? smooth(0, 0.07, tk) * (1 - smooth(0.3, 0.42, tk)) : 0, // the eyes left behind
+      lean = VG.lean + q * mix(0.16, 0.42, d) + tellD * tell_ * 0.2,
+      sad = VG.sad * (1 - 0.8 * (S.phase == 'goal' ? smooth(4.8, 6.2, S.t - gl.st) : 0)), // and in the end he shakes it off and looks up for the next one
+      near = VG.near * (1 - d), // his crouch as you close in, eased out when the shot comes
+      loose = clamp(VG.loose, 0, 1) * (1 - d),
+      beat = 0.5 - 0.5 * Math.cos(VG.stp * 6.2832), // 0 feet together, 1 at full stretch
+      going = Math.tanh(VG.push * 3), // which way, eased through standing still
+      idle = loose * (1 - Math.min(1, Math.abs(VG.push) * 3)), // standing waiting: weight from one skate to the other, breathing
+      wave = Math.sin(t * 0.83) * 0.6 + Math.sin(t * 0.31 + 1.3) * 0.4,
+      rest = clamp(VG.rest, 0, 1),
+      sway = wave * idle * (1 + 0.5 * rest),
+      // Down on his knees with the puck dead he doesn't freeze either: the weight drifts from knee to knee and he breathes. The pads stay where they lie.
+      low = rest * clamp(d, 0, 1),
+      rock = wave * low,
+      air = Math.sin(t * 1.9) * low;
+    G.position.set(gl.x - clamp(VG.push * 0.07, -0.05, 0.05) * Math.sin(VG.stp * 6.2832) * loose, 0, gl.z); // he goes across in pushes, not at one even speed
+    G.rotation.set(0, clamp(VG.look * 0.16, -0.35, 0.35) * (1 - d * 0.6) + gl.yl, 0);
+    if (ez > 0) ease(0, ez);
+    // Getting up with the puck dead: one knee comes up and that skate is planted, he pushes up over it, then the other leg follows.
+    const dead = clamp(VG.dead, 0, 1),
+      up = 1 - VG.d,
+      rise = Math.sin(clamp(up, 0, 1) * Math.PI) * dead;
+    pads.forEach((o, i) => {
+      const s = i ? -1 : 1,
+        d = mix(VG.d, s == -VG.ld ? 1 - smooth(0, 0.6, up) : 1 - smooth(0.4, 1, up), dead),
+        ek = gl.ks == s && S.phase == 'save' ? smooth(0, 0.115, S.t - gl.st) * (1 - smooth(0.34, 0.8, S.t - gl.st)) : 0,
+        k = clamp(VG.kick * s, 0, 1) * (gl.ks ? mix(1, 0.4, smooth(0, 0.115, S.t - gl.st)) : 1) + ek * 1.35,
+        pu = clamp(-VG.push * s, 0, 1) * (1 - d) * mix(1, 0.45 + 0.55 * beat, loose), // trailing leg pushes and is drawn back in under him, stroke by stroke
+        ld = (clamp(VG.push * s, 0, 1) + Math.max(0, going * s) * 0.35) * loose * (1 - beat), // the lead skate opens and reaches for the next one
+        tr = Math.max(0, -going * s) * loose * beat * 0.5; // even a small adjustment is a step
+      const sk = ek * (1 - d); // a kick save made standing: the skate goes out after it, he does not drop
+      o.position.set(
+        s * (mix(0.19, BFLY.x, d) + k * 0.2 * d + pu * 0.06 + ld * 0.045 + tr * 0.03 + sk * 0.05),
+        mix(0.94 - near - GST.drop, BFLY.y, d) + b * 0.5 - pu * 0.05,
+        mix(0.1 + GST.fwd, 0.1, d) - pu * 0.05,
+      );
+      o.rotation.set(
+        mix(0.02 + near + GST.knee, -0.06, d),
+        s * (mix(0.16 + pu * 0.25, 0.06, d) + ld * 0.22),
+        s * (mix(0.26, BFLY.r, d) + pu * 0.42 + k * 0.07 * d + ld * 0.07 + tr * 0.07 + sk * 0.3 - sway * s * 0.012),
+      );
+      if (ez > 0) ease(3 + i, ez);
+    });
+    const sink = Math.min(1, Math.abs(VG.push) * 2.5) * loose * (beat - 0.4) * 0.022; // down into each push, up as the feet come together
+    torso.position.set(q * mix(0.05, 0.16, d) + sway * 0.022 + rock * 0.034 - VG.ld * rise * 0.05, mix(0.84 + GST.hipy, 0.42, d) + b - near - Math.abs(q) * 0.05 - sink + air * 0.007, mix(-0.16 + GST.hipz, -0.06, d));
+    torso.rotation.set(
+      mix(0.4 + GST.bow + near * 2, 0.14, d) + sad * 0.34 + VG.hunch * (gl.cover == 'C' ? 0.62 : 0.3) - VG.yay * 0.15 * (1 - VG.hunch) + Math.sin(t * 1.7) * 0.012 * idle + rise * 0.1 - air * 0.008,
+      q * -0.12,
+      -lean + sway * 0.018 + rock * 0.034 + VG.ld * rise * 0.1,
+    );
+    if (ez > 0) ease(1, ez);
+    head.position.z = 0.07 + VG.hunch * 0.03;
+    {
+      // His eyes stay on the puck: the head turns to where it really is and tips down to it as it comes in close, follows it into the glove or out with
+      // the rebound, and when he is beaten he looks back over the shoulder it went past.
+      const up = S.phase == 'save' ? smooth(0.85, 1.5, S.t - gl.st) : S.phase == 'goal' ? smooth(4.6, 5.6, S.t - gl.st) : S.phase == 'miss' ? smooth(-1.2, -0.4, S.t - S.end) : 0, // it's dealt with: he looks up at you
+        you = S.mode == 'play' && !S.user, // on the opening screen there is no puck: he looks at you, wherever the camera has drifted to
+        gx = (you ? cam.position.x : mix(S.px, S.bx, up)) - gl.x,
+        gz = Math.max(0.35, (you ? cam.position.z : mix(S.pz, S.bz, up)) - gl.z),
+        gy = clamp(Math.atan2(gx, gz) - G.rotation.y, -0.95, 0.95),
+        gp = clamp(Math.atan2(mix(1.5, 1.05, d) - (you ? cam.position.y : mix(S.py, 1.62, up)), Math.hypot(gx, gz)), -0.3, 0.8);
+      if (Math.abs(gx) > 0.12) VG.sd = gx > 0 ? 1 : -1;
+      if (anew) {
+        VG.gy = gy;
+        VG.gp = gp;
+      } else if (dt_ > 0) {
+        sp(VG, 'gy', gy, 18, dt_);
+        sp(VG, 'gp', gp, 15, dt_);
+      }
+      const back = sad * (1 - clamp(VG.done, 0, 1)); // looking back at it in the net; after that the head comes round and hangs
+      head.rotation.set(
+        clamp(VG.gp - torso.rotation.x, -0.5, 0.45) * (1 - sad) + VG.hunch * 0.25 * (1 - sad) + sad * 0.22 + (sad - back) * 0.2 - VG.yay * 0.12,
+        VG.gy * (1 - sad) + back * 1.15 * VG.sd + tellD * tellH * 0.5,
+        lean * 0.7 - rock * 0.02,
+      );
+      if (ez > 0) ease(2, ez);
+    }
+    torso.updateMatrix();
+    pads.forEach((o, i) => {
+      o.updateMatrix();
+      thighTo(i);
+    });
+    gl.n = (gl.n | 0) + 1;
+    const lazy = S.mode == 'play' && S.phase == 'skate' && gl.n > 8 && !(ez > 0) ? (S.bz - gl.z > 11 ? 2 : 1) : 1;
+    const tw = Math.sin(t * 5.2) * 0.018 * (1 - d);
+    const pq = Math.sin(clamp(gl.poke, 0, 1) * Math.PI);
+    const want = [
+      // the catching glove at the ready: held out to the side and up, clear of the pad, open to the shooter (it sat low on top of the pad, tucked against his hip)
+      gl.tL || V(mix(0.5, 0.54, d) + GLR.x - VG.sad * 0.1, mix(0.78, 0.62, d) + GLR.y + gl.high * 0.13 * (1 - VG.sad) + b * 2 + tw - VG.sad * 0.3, 0.32 + GLR.z + GST.hand * (1 - d)),
+      gl.tR || V(mix(-0.44, -0.5, d) + VG.sad * 0.05, mix(0.66, 0.46, d) + b * 2 - tw, 0.36 + GST.hand * (1 - d) + pq * 0.62),
+    ];
+    mitt.position.copy(VL).add(tv(-0.005, 0.045, 0.05));
+    mitt.rotation.set(-0.12, -0.2, -0.26 + GLR.roll - clamp(VL.x - 0.6, 0, 0.3) * 3);
+    {
+      const c = S.phase == 'save' && gl.cover ? smooth(0, 0.16, S.t - gl.st) * (1 - smooth(GUP.t + 0.25, GUP.t + 0.9, S.t - gl.st)) : 0;
+      if (c) {
+        CQ.setFromEuler(CE.set(gl.cover == 'T' ? 0.15 : 1.4, gl.cover == 'T' ? -2.75 : 0, gl.cover == 'T' ? 0.35 : 0));
+        mitt.quaternion.slerp(CQ, c);
+      }
+      // a catch: the hand turns over as it shuts, so you look into the web and see the puck
+      const g = S.phase == 'save' && gl.cover ? smooth(GUP.t + 0.4, GUP.t + 1.1, S.t - gl.st) : S.phase == 'save' && S.shot?.hold ? smooth(0.05, 0.42, S.t - gl.st) : 0;
+      if (g) mitt.quaternion.multiply(CQ.setFromEuler(CE.set(0.2 * g, 0.8 * g, 0.1 * g)));
+    }
+    block.position.copy(VR).add(tv(0.01, 0.02, 0.03));
+    // you carried it into him: the same "poke checked" as when he stabs at it, so the blade jabs out at the puck and follows it away
+    const tm = S.t - gl.st,
+      jab = S.phase == 'miss' && S.shot && S.shot.a.z - gl.z > 0.3 && S.shot.a.z - gl.z < 0.9 ? smooth(0, 0.07, tm) * (1 - smooth(0.16, 0.55, tm)) : 0,
+      pk = Math.max(Math.sin(clamp(gl.poke, 0, 1) * Math.PI), jab * 0.5),
+      B = V(-0.17 + d * 0.19 + VG.hunch * 0.03 + pk * clamp(S.px - gl.x + 0.17, -0.6, 0.85), 0.05, mix(0.52, 0.41, d) - VG.hunch * 0.13 + pk * 0.95); // down, the handle leans out past his shoulder
+    // His hand holds the stick at the top of the paddle and stays there (it gives a few centimetres, no more). So the stick goes where the hand goes:
+    // reach out low and the heel slides over the ice after it; lift the blocker and the whole stick comes up off the ice, hanging down and in from the hand.
+    // Only on a poke check does he let it run through his hand, out to the knob, and then the arm goes after it.
+    {
+      let hx = VR.x + 0.018, // (the hand is behind the board now: it was 0.08, at the board's inner edge)
+        hz = VR.z + 0.032,
+        nx = B.x - hx,
+        nz = B.z - hz,
+        n0 = Math.hypot(nx, nz);
+      const hy = VR.y + 0.016,
+        h = Math.max(0, hy - B.y),
+        far = anew || !(dt_ > 0) ? (VG.far = 0) : sp(VG, 'far', pk * Math.max(0, Math.hypot(n0, h) - 1.34), 30, dt_);
+      if (far > 0) {
+        block.position.x += (nx / n0) * far;
+        block.position.z += (nz / n0) * far;
+        hx += (nx / n0) * far;
+        hz += (nz / n0) * far;
+        nx = B.x - hx;
+        nz = B.z - hz;
+        n0 = Math.hypot(nx, nz);
+      }
+      const w = 1 - smooth(0.1, 0.3, n0), // right over the blade there is no "toward the blade": it hangs forward and across
+        ax = nx + w * 0.1,
+        az = nz + w * 0.14,
+        an = Math.hypot(ax, az),
+        D = Math.hypot(n0, h),
+        L0 = 0.7 + 0.05 * Math.tanh((D - 0.7) * 20),
+        L = L0 + pk * (clamp(D, L0, 1.34) - L0), // (1.34: his hand just under the knob; it was 1.2 on the shorter stick)
+        r = Math.sqrt(Math.max(L * L - h * h, L * L * 0.18));
+      const zc = Math.max(hz + (az / an) * r, Math.min(B.z, hz)); // never back into his own pads: with the hand low the blade goes out along the ice instead
+      HEEL.set(hx + (ax < 0 ? -1 : 1) * Math.sqrt(Math.max(r * r - (zc - hz) * (zc - hz), 0.0001)), Math.max(B.y, hy - Math.sqrt(L * L - r * r)), zc);
+      // the far end of a stick has weight: it follows the hand a moment late and settles, it does not whip
+      if (anew) {
+        VG.hx = HEEL.x;
+        VG.hy = HEEL.y;
+        VG.hz = HEEL.z;
+      } else if (dt_ > 0) {
+        sp(VG, 'hx', HEEL.x, 42, dt_);
+        sp(VG, 'hy', HEEL.y, 42, dt_);
+        sp(VG, 'hz', HEEL.z, 42, dt_);
+      }
+      HEEL.set(VG.hx, Math.max(B.y, VG.hy), VG.hz);
+      if (ez > 0) HEEL.lerp(EZ.h, ez);
+    }
+    // a blocker save is a punch: the board meets the puck, turns it away to the corner and gives a little
+    const punch = S.phase == 'save' && !gl.cover && !gl.ks && !gl.caught ? smooth(0, 0.045, S.t - gl.st) * (1 - smooth(0.12, 0.55, S.t - gl.st)) : 0;
+    block.position.x -= punch * 0.035;
+    block.position.z += punch * 0.05;
+    block.rotation.set(-0.12 - punch * 0.12, 0.18 - punch * 0.55, clamp(0.2 + (Math.atan2(HEEL.x - VR.x, Math.max(0.1, VR.y - HEEL.y)) - 0.32) * 0.9, -0.3, 0.7)); // the board follows the slope of the shaft
+    if (ez > 0) ease(5, ez), ease(6, ez);
+    mitt.updateMatrix();
+    block.updateMatrix();
+    {
+      // Arms do not stretch. When a hand goes further from its shoulder than the arm is long (a low wide reach while he is still up, a poke check), the body goes with it:
+      // he leans and bends over that way from the hips, and what is still missing the hips give.
+      for (let n = 0; n < 2; n++) {
+        let ex = 0,
+          ey = 0,
+          ez_ = 0;
+        for (let i = 0; i < 2; i++) {
+          const s = i ? -1 : 1,
+            sh = tv(s * 0.31, 0.52, 0.04).applyMatrix4(torso.matrix),
+            h = (i ? tv(-0.083, -0.1, -0.1) : tv(-0.05, -0.19, -0.075)).applyMatrix4((i ? block : mitt).matrix).sub(sh),
+            l = h.length(),
+            x = l - GST.arm,
+            e = (x < -0.07 ? 0 : x > 0.07 ? x : ((x + 0.07) * (x + 0.07)) / 0.28) / l; // eased in over the last few centimetres: the body does not start with a jerk
+          ex += h.x * e;
+          ey += h.y * e;
+          ez_ += h.z * e;
+        }
+        if (!(ex || ey || ez_)) break;
+        if (n == 0) {
+          torso.rotation.z -= 0.5 * Math.tanh(ex * 3);
+          torso.rotation.x += 0.45 * Math.tanh(Math.max(0, ez_ - ey * 0.6) * 2.7);
+        } else {
+          torso.position.x += ex;
+          torso.position.y += Math.max(ey, -0.12);
+          torso.position.z += ez_;
+        }
+        torso.updateMatrix();
+      }
+      thighTo(0), thighTo(1);
+    }
+    [
+      [VL, 1],
+      [VR, -1],
+    ].forEach(([h, s], i) => {
+      const sh = tv(s * 0.31, 0.52, 0.04).applyMatrix4(torso.matrix);
+      if ((gl.n + i) % lazy == 0) {
+        // the forearm always runs straight into the cuff
+        const o = i ? block : mitt;
+        h = (i ? tv(-0.083, -0.1, -0.1) : tv(-0.05, -0.19, -0.075)).applyMatrix4(o.matrix);
+        // On his knees with the hand down by the ice the elbow comes over the cuff, so the forearm drops straight down to it between the glove and the pad
+        // that is lying there (it ran in from behind and cut through the top of the pad).
+        const lo = clamp(VG.d, 0, 1) * smooth(0.42, 0.2, h.y),
+          m = tc(sh)
+            .lerp(h, 0.5)
+            .add(tv(s * 0.2, -0.12, -0.18))
+            .lerp((i ? tv(-0.105, -0.24, -0.27) : tv(-0.06, -0.38, -0.27)).applyMatrix4(o.matrix), 0.5)
+            .lerp(tv(s * -0.05, 0.3, -0.26).add(h), lo);
+        skin(arms[i], sh, m, h);
+      }
+      gl['w' + i] = want[i];
+    });
+    GSU.set(0.009, -0.004, 0.002).applyMatrix4(block.matrix).sub(HEEL).normalize();
+    gStick.position.copy(HEEL);
+    gStick.quaternion.setFromUnitVectors(Y, GSU);
+    gBlade.rotation.set(-0.12, -0.06, 0);
+    gBlade.position.set(0, -0.05, 0);
+    {
+      // On the ice the blade lies flat. In the air it is one piece with the shaft: it takes the angle it was made at, toe never below the ice.
+      const up = smooth(0.0, 0.16, HEEL.y - 0.05);
+      if (up > 0) {
+        const c = clamp(GSW.set(0.998, 0.007, 0.06).dot(GSU), -0.95, 0.95),
+          e = GSN.copy(GSU).addScaledVector(GSW, -c).normalize().y, // how much of "along the shaft" is up, seen from the blade
+          f = Math.max((Math.acos(c) - 1.92) * up, -Math.asin(clamp((HEEL.y - 0.045) / (0.4 * Math.max(e, 0.3)), 0, 1)));
+        CQ.setFromAxisAngle(GSN.crossVectors(GSW, GSU).normalize(), f);
+        gBlade.quaternion.premultiply(CQ);
+        gBlade.position.applyQuaternion(CQ);
+      }
+    }
+    gBlade.position.add(HEEL);
+    G.updateMatrix();
+    gBlade.updateMatrix();
+    for (let i = 0; i < 3; i++) {
+      const o = i < 2 ? pads[i] : gBlade,
+        A = iceU.uA.value[i],
+        E = iceU.uB.value[i];
+      (i < 2 ? A.set(0, -0.88, 0.13) : A.set(0, 0.02, 0.02)).applyMatrix4(o.matrix).applyMatrix4(G.matrix);
+      (i < 2 ? E.set(0, 0, 0.13) : E.set(0.37, 0.02, 0.02)).applyMatrix4(o.matrix).applyMatrix4(G.matrix);
+      A.set(outX(A.x, A.z), outZ(A.x, A.z), Math.max(0, A.y - 0.04));
+      E.set(outX(E.x, E.z), outZ(E.x, E.z), Math.max(0, E.y - 0.04));
+    }
+    suit.pose();
+  }
+
+  // ---------- puck trail: the shape of your deke on the ice ----------
+  const TN = 46,
+    trail = [],
+    trG = new T.BufferGeometry(),
+    trP = new Float32Array(TN * 6),
+    trC = new Float32Array(TN * 8);
+  await breathe();
+  {
+    trG.setAttribute('position', new T.BufferAttribute(trP, 3));
+    trG.setAttribute('color', new T.BufferAttribute(trC, 4));
+    const I = [];
+    for (let i = 0; i < TN - 1; i++) I.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3);
+    trG.setIndex(I);
+  }
+  await breathe();
+  const trM = new T.Mesh(trG, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, side: T.DoubleSide, depthWrite: false }));
+  await breathe();
+  trM.frustumCulled = false;
+  await breathe();
+  trM.renderOrder = -3;
+  await breathe();
+  scene.add(trM);
+  await breathe();
+  const trc = new T.Color('#5d7da6'); // the path of the puck reads as a mark in the ice
+  let trWas = null;
+  function drawTrail() {
+    if (trail[0] && trail[0] === trWas) return; // nothing new to draw
+    trWas = trail[0];
+    for (let i = 0; i < TN; i++) {
+      const a = trail[Math.min(i, trail.length - 1)] || [outX(S.px, S.pz), outZ(S.px, S.pz)],
+        b = trail[Math.min(i + 1, trail.length - 1)] || a,
+        p = trail[Math.max(0, Math.min(i, trail.length - 1) - 1)] || a;
+      let dx = b[0] - p[0],
+        dz = b[1] - p[1],
+        l = Math.hypot(dx, dz) || 1;
+      const w = 0.013 * (1 - i / TN);
+      const q = i * 6;
+      trP[q] = a[0] - (dz / l) * w;
+      trP[q + 2] = a[1] + (dx / l) * w;
+      trP[q + 3] = a[0] + (dz / l) * w;
+      trP[q + 5] = a[1] - (dx / l) * w;
+    }
+    trG.attributes.position.needsUpdate = true;
+  }
+  await breathe();
+  for (let i = 0; i < TN; i++) {
+    // height and fade never change
+    trP[i * 6 + 1] = trP[i * 6 + 4] = 0.006;
+    trC.set([trc.r, trc.g, trc.b, 0.5 * Math.pow(1 - i / TN, 1.4)], i * 8);
+    trC.copyWithin(i * 8 + 4, i * 8, i * 8 + 4);
+  }
+  // snow
+  const TINT = 'mix(vec3(.62,.76,.94),vec3(1.)'; // cool in the hollows, white on top
+  const SN = 1700,
+    // one flat block of numbers, ten to a flake, so throwing snow never makes garbage: x y z, speed x y z, life, full life, size if it's a puff, size if it's a flake
+    SW = new Float32Array(SN * 10),
+    snowLie = new Uint8Array(SN), // stays on the ice once it lands
+    snowK = new T.BufferAttribute(new Float32Array(SN), 1).setUsage(T.DynamicDrawUsage),
+    snowA = new T.BufferAttribute(new Float32Array(SN * 3), 3).setUsage(T.DynamicDrawUsage),
+    snowM = (() => {
+      const g = new T.BufferGeometry();
+      g.setAttribute('position', snowA);
+      g.setAttribute('aK', snowK);
+      g.setDrawRange(0, 0);
+      return new T.Points(
+        g,
+        new T.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          uniforms: { uH: { value: 800 } },
+          vertexShader:
+            `uniform float uH;varying float a,soft;void main(){vec4 p=modelViewMatrix*vec4(position.xyz,1.);float k=SIZE;if(k<0.){k=-k;float q=floor(k);a=(k-q)*.74;gl_PointSize=min(uH*q*.0125/-p.z,uH*.2);soft=1.;vec4 n=projectionMatrix*vec4(p.xy,p.z+q*.0032,1.);near_=n.z/n.w;}else{soft=0.;a=min(1.,k*1.4);gl_PointSize=clamp(uH*k*.017/-p.z,1.4,uH*mix(.0066,.012,step(1.6,k)));}gl_Position=projectionMatrix*p;if(soft>.5)gl_Position.z=near_*gl_Position.w;}`
+              .replace('float k=SIZE;', 'float k=SIZE,near_=0.;')
+              .replace('SIZE', 'aK')
+              .replace('uniform', 'attribute float aK;uniform'),
+          fragmentShader: `varying float a,soft;void main(){float d=length(gl_PointCoord-.5)*2.;if(soft>.5){vec2 u=gl_PointCoord*5.;float n=0.,w=.5;for(int i=0;i<3;i++){vec2 c=floor(u),f=fract(u);f=f*f*(3.-2.*f);
+#define H(p) fract(sin(dot(p,vec2(12.9,78.2)))*43758.5)
+n+=w*mix(mix(H(c),H(c+vec2(1.,0.)),f.x),mix(H(c+vec2(0.,1.)),H(c+vec2(1.)),f.x),f.y);u*=2.1;w*=.5;}
+float k=smoothstep(.1,.62,(1.-d)*(.3+n*1.3));if(k<.01)discard;gl_FragColor=vec4(TINT,smoothstep(.95,.35,gl_PointCoord.y+(.5-n)*.7)),k*a*.92);return;}
+float s=1.-smoothstep(.45,1.,d);if(s<.02)discard;gl_FragColor=vec4(mix(vec3(1.),vec3(.52,.68,.87),clamp(smoothstep(.5,1.,d)*.75+(gl_PointCoord.y-.45)*.8,0.,1.)),s*a*.92);}`.replace('TINT', TINT),
+        }),
+      );
+    })();
+  await breathe();
+  snowM.renderOrder = 2;
+  await breathe();
+  snowM.frustumCulled = false;
+  await breathe();
+  scene.add(snowM);
+  await breathe();
+  let sn = 0;
+  function spray(x, y, z, vx, vy, vz, n, k = 1, lie = 0) {
+    const X = outX(x, z),
+      Z = outZ(x, z),
+      VX = outX(vx, vz),
+      VZ = outZ(vx, vz);
+    while (n-- > 0) {
+      const o = sn * 10,
+        q = Math.random();
+      snowLie[sn] = lie;
+      sn = (sn + 1) % SN;
+      SW[o] = X + (Math.random() - 0.5) * 0.1;
+      SW[o + 1] = y + 0.01;
+      SW[o + 2] = Z + (Math.random() - 0.5) * 0.1;
+      SW[o + 3] = VX + (Math.random() - 0.5) * 1.1;
+      SW[o + 4] = vy * Math.random() + 0.4;
+      SW[o + 5] = VZ + (Math.random() - 0.5) * 1.1;
+      SW[o + 6] = 0.35 + Math.random() * 0.4;
+      SW[o + 8] = 0;
+      SW[o + 9] = k * (0.5 + q * q * 1.1); // mostly dust, a few crumbs
+    }
+  }
+
+  function puff(x, z, vx, vy, vz, k) {
+    const o = sn * 10;
+    sn = (sn + 1) % SN;
+    SW[o] = outX(x, z);
+    SW[o + 1] = 0.05;
+    SW[o + 2] = outZ(x, z);
+    SW[o + 3] = outX(vx, vz) + (Math.random() - 0.5) * 0.7;
+    SW[o + 4] = vy;
+    SW[o + 5] = outZ(vx, vz) + (Math.random() - 0.5) * 0.7;
+    SW[o + 6] = SW[o + 7] = 0.26 + Math.random() * 0.24;
+    SW[o + 8] = k * (0.8 + Math.random() * 0.6);
+  }
+  // its own small function, so the engine compiles it properly within the first rush
+  function fall(dt) {
+    let i = 0;
+    const A = snowA.array,
+      K = snowK.array,
+      drag = Math.exp(-dt * 2.2);
+    for (let q = 0, o = 0; q < SN; q++, o += 10) {
+      let l = SW[o + 6];
+      if (l <= 0) continue;
+      l -= dt;
+      const g = SW[o + 8];
+      if (SW[o + 4] || SW[o + 1] > 0) {
+        if (g) {
+          SW[o + 3] *= drag;
+          SW[o + 5] *= drag;
+          SW[o + 4] = SW[o + 4] * drag - 1.6 * dt;
+        } else SW[o + 4] -= 7 * dt;
+        SW[o] += SW[o + 3] * dt;
+        SW[o + 1] += SW[o + 4] * dt;
+        SW[o + 2] += SW[o + 5] * dt;
+        if (SW[o + 1] < 0) {
+          if (!g) l = snowLie[q] ? 30 : 0.25 + SW[o + 9] * 0.55; // what the stop throws up stays on the ice until the next rush
+          SW[o + 1] = SW[o + 3] = SW[o + 4] = SW[o + 5] = 0;
+        }
+      }
+      SW[o + 6] = l;
+      if (l <= 0) continue;
+      let k;
+      if (g) {
+        const u = l / SW[o + 7];
+        k = -(Math.max(1, Math.round(100 * g * (1.9 - u * 1.1))) + 0.98 * u * smooth(0, 0.1, 1 - u)); // opens out as it thins
+      } else k = Math.min(1.5, l * 4) * SW[o + 9];
+      A[i * 3] = SW[o];
+      A[i * 3 + 1] = SW[o + 1] + 0.01;
+      A[i * 3 + 2] = SW[o + 2];
+      K[i++] = k;
+    }
+    snowM.geometry.setDrawRange(0, i);
+    if (i) {
+      snowA.clearUpdateRanges();
+      snowK.clearUpdateRanges();
+      snowA.addUpdateRange(0, i * 3);
+      snowK.addUpdateRange(0, i);
+      snowA.needsUpdate = snowK.needsUpdate = true;
+    }
+  }
+  // crumbs of snow lying on the ice, only drawn near you: at speed they smear a little along the way you are going and stream past
+  const crumb = (() => {
+    const N = 260,
+      p = [],
+      k = [],
+      I = [];
+    let q = 23;
+    const n = () => (q = (q * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < N; i++) {
+      const x = (n() + n() - 1) * 4.2,
+        z = 3.4 + n() * 26,
+        r = 0.005 + n() * n() * 0.014,
+        o = i * 4;
+      for (const [a, b] of [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ]) {
+        p.push(x, 0.004, z);
+        k.push(a, b, r);
+      }
+      I.push(o, o + 2, o + 1, o, o + 3, o + 2);
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
+    g.setAttribute('k', new T.Float32BufferAttribute(k, 3));
+    g.setIndex(I);
+    const m = new T.Mesh(
+      g,
+      new T.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        uniforms: { v: { value: V() } },
+        vertexShader: `attribute vec3 k;uniform vec3 v;varying vec3 u;void main(){vec3 p=position;float l=length(v.xy),s=1.+min(l*.011/k.z,7.);vec2 d=l>.01?v.xy/l:vec2(0.,1.);p.xz+=k.z*(vec2(d.y,-d.x)*k.x+d*k.y*s);vec4 e=modelViewMatrix*vec4(p,1.);u=vec3(k.xy,smoothstep(8.5,3.,-e.z)*mix(1.,.62,smoothstep(1.,5.,s)));gl_Position=projectionMatrix*e;}`,
+        fragmentShader: `varying vec3 u;void main(){float d=dot(u.xy,u.xy);if(d>1.)discard;gl_FragColor=vec4(mix(vec3(.72,.82,.94),vec3(1.),smoothstep(.8,.25,d-u.x*.3)),u.z*smoothstep(1.,.55,d));}`,
+      }),
+    );
+    m.frustumCulled = false;
+    m.renderOrder = -2.7;
+    scene.add(m);
+    return m;
+  })();
+  // shaved strip the skates leave in a hockey stop
+  const skidM = new T.Mesh(
+    new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+    new T.MeshBasicMaterial({
+      transparent: true,
+      depthWrite: false,
+      map: canvasTex(256, 512, (x) => {
+        let q = 5;
+        const n = () => (q = (q * 16807) % 2147483647) / 2147483647;
+        // across the strip: frosted ice with ragged sides. Along it: hair-fine scratches, and faint ribs where the blades chattered
+        const soft = (X) => Math.min(1, Math.min(X, 256 - X) / 60);
+        for (let i = 0; i < 260; i++) {
+          const X = 30 + n() * 196,
+            Y = n() * 512,
+            w = 14 + n() * 34,
+            g = x.createRadialGradient(X, Y, 0, X, Y, w);
+          g.addColorStop(0, 'rgba(255,255,255,' + soft(X) * 0.14 + ')');
+          g.addColorStop(1, 'rgba(255,255,255,0)');
+          x.fillStyle = g;
+          x.fillRect(X - w, Y - w, w * 2, w * 2);
+        }
+        for (let i = 0; i < 900; i++) {
+          const X = n() * 256,
+            Y = n() * 512;
+          x.strokeStyle = (n() < 0.7 ? 'rgba(255,255,255,' : 'rgba(150,180,214,') + soft(X) * (0.15 + n() * 0.35) + ')';
+          x.lineWidth = 0.6 + n() * 1.4;
+          x.beginPath();
+          x.moveTo(X, Y);
+          x.lineTo(X + (n() - 0.5) * 8, Y + 12 + n() * 60);
+          x.stroke();
+        }
+        for (let y = 6; y < 512; y += 15 + n() * 16) {
+          x.strokeStyle = 'rgba(255,255,255,.22)';
+          x.lineWidth = 2 + n() * 2.5;
+          x.beginPath();
+          for (let X = 24; X < 236; X += 8) n() < 0.85 ? x.lineTo(X, y + Math.sin(X * 0.035 + y) * 4) : x.moveTo(X, y);
+          x.stroke();
+        }
+      }),
+    }),
+  );
+  // the sheet of snow a blade peels off the ice: rises off the edge, opens into a fan and tears into rags at the lip. x runs along the blade, y outward
+  const plumes = [0, 1].map((i) => {
+    const m = new T.Mesh(
+      new T.PlaneGeometry(1, 1, 14, 9).translate(0, 0.5, 0),
+      new T.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: T.DoubleSide,
+        uniforms: { k: { value: 0 }, t: { value: 0 } },
+        vertexShader: `uniform float k;varying vec2 u;void main(){u=position.xy;float v=u.y,r=v*(.16+.72*k);vec3 p=vec3(u.x*(.34+v*(.3+.95*k)),(.05+.4*k)*v*(1.75-v),-r+u.x*u.x*v*.5*k);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
+        fragmentShader: `uniform float k,t;varying vec2 u;
+#define H(p) fract(sin(dot(p,vec2(12.9,78.2)))*43758.5)
+float N(vec2 p){vec2 c=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(H(c),H(c+vec2(1.,0.)),f.x),mix(H(c+vec2(0.,1.)),H(c+vec2(1.)),f.x),f.y);}
+void main(){float x=u.x*(1.+u.y*.5);vec2 q=vec2(x*17.+SEED,u.y*1.7-t),g=vec2(x*70.+SEED,u.y*16.-t*6.);
+float n=N(q)*.6+N(q*2.7+7.)*.4,d=N(g)*.6+N(g*2.1)*.4,e=pow(abs(u.x)*2.,2.6),a=.98-u.y*(.92+u.x*u.x*2.4)-e*(.3+u.y*.3)-(1.-smoothstep(0.,.45,k))*.45+(n-.5)*.7;
+float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragColor=vec4(COOL,smoothstep(.02,.6,a+(d-.5)*.5+(n-.5)*.5))*mix(.86,1.,smoothstep(.2,.4,b)),s*mix(.97,.8,u.y));}`
+          .replace(/SEED/g, i + '.7')
+          .replace('COOL', TINT),
+      }),
+    );
+    m.visible = false;
+    m.frustumCulled = false;
+    m.renderOrder = 1;
+    m.layers.set(1); // not in the reflection
+    low.add(m);
+    return m;
+  });
+  // the ridge of shavings that ends up in front of the blades
+  const bank = new T.Mesh(
+    (() => {
+      const g = new T.PlaneGeometry(1, 1, 16, 5).rotateX(-Math.PI / 2),
+        p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i) * 2,
+          z = p.getZ(i) * 2,
+          e = Math.max(0, 1 - x * x) * Math.max(0, 1 - z * z);
+        p.setY(i, e * (0.7 + 0.3 * Math.sin(x * 9 + Math.sin(z * 5 + x * 4) * 1.6) * Math.cos(x * 17 + z * 6)));
+      }
+      return g;
+    })(),
+    new T.MeshBasicMaterial({
+      transparent: true,
+      depthWrite: false,
+      map: canvasTex(256, 128, (x) => {
+        // loose shavings: thick along the middle, breaking up into crumbs at the edges, each with a cool underside
+        let q = 11;
+        const n = () => (q = (q * 16807) % 2147483647) / 2147483647;
+        for (let i = 0; i < 1500; i++) {
+          const a = n() * 6.283,
+            d = Math.pow(n(), 0.7) * (0.8 + 0.2 * Math.sin(a * 5 + 1)),
+            X = 128 + Math.cos(a) * d * 122,
+            Y = 64 + Math.sin(a) * d * 58,
+            w = 1 + n() * 4.5 * (1.15 - d);
+          x.fillStyle = 'rgba(158,184,216,.55)';
+          x.beginPath();
+          x.arc(X, Y + w * 0.45, w, 0, 7);
+          x.fill();
+          x.fillStyle = n() < 0.8 ? '#fbfdff' : '#e3edf8';
+          x.beginPath();
+          x.arc(X, Y - w * 0.2, w * 0.9, 0, 7);
+          x.fill();
+        }
+      }),
+    }),
+  );
+  await breathe();
+  bank.visible = false;
+  await breathe();
+  bank.renderOrder = -2.4;
+  await breathe();
+  bank.frustumCulled = false;
+  await breathe();
+  low.add(bank);
+  await breathe();
+  skidM.renderOrder = -2.5;
+  await breathe();
+  skidM.visible = false;
+  await breathe();
+  low.add(skidM);
+
+  const TR = new T.Mesh(
+    new T.CylinderGeometry(1, 0.35, 1, 8, 1, true).translate(0, 0.5, 0),
+    new T.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0, depthWrite: false }),
+  );
+  await breathe();
+  TR.frustumCulled = false;
+  await breathe();
+  TR.renderOrder = 3;
+  await breathe();
+  scene.add(TR);
+  await breathe();
+  const halo = new T.Mesh(
+    new T.RingGeometry(0.075, 0.1, 32),
+    new T.MeshBasicMaterial({ color: '#ffb02e', transparent: true, opacity: 0, depthTest: false }),
+  );
+  await breathe();
+  halo.renderOrder = 8;
+  await breathe();
+  scene.add(halo);
+  function tracer(dt) {
+    const on = S.phase == 'shot' && !(S.shot?.w > 0);
+    if (on && S.shot) S.tr = { a: S.shot.a.clone(), b: V(S.px, S.py + 0.02, S.pz), t: 0, c: '#ffffff' };
+    const r = S.tr;
+    if (!r) {
+      TR.material.opacity = halo.material.opacity = 0;
+      return;
+    }
+    r.t += dt;
+    if (!on) {
+      r.c = S.won ? '#ffb02e' : '#8fd0ff';
+    }
+    const o = on ? 0.75 : 0.8 * Math.pow(Math.max(0, 1 - r.t / 0.55), 1.5);
+    TR.material.opacity = o;
+    TR.material.color.set(r.c);
+    const d = r.b.clone().sub(r.a),
+      l = Math.max(0.01, d.length());
+    TR.position.set(outX(r.a.x, r.a.z), r.a.y, outZ(r.a.x, r.a.z));
+    TR.quaternion.setFromUnitVectors(Y, d.set(outX(d.x, d.z), d.y, outZ(d.x, d.z)).divideScalar(l));
+    TR.scale.set(0.03, l, 0.03);
+    const h = S.phase == 'goal' ? clamp(2 - r.t, 0, 1) : 0;
+    halo.material.opacity = h;
+    if (h) {
+      halo.position.set(outX(S.px, S.pz), S.py + 0.03, outZ(S.px, S.pz));
+      halo.quaternion.copy(cam.quaternion);
+      halo.scale.setScalar(1 + 0.35 * Math.sin(r.t * 9) + Math.max(0, 0.5 - r.t) * 5);
+    }
+  }
+
+  // ---------- state + rules ----------
+  // Everything kept from frame to frame is listed here from the start, fractions as -0: the engine then settles on one fast layout instead of rebuilding it mid-rush.
+  const S = new (class {
+    constructor() {
+      this.lat = -0; // speed sideways, round the net
+      this._lat = -0;
+      this.swung = false;
+      this.hs = 1; // which side the puck is being held out on, and for how long
+      this.hw = -0;
+      this.ov = -0; // how far the thumb has gone past the edge of his reach
+      this.tilt = -0;
+      this._tilt = -0;
+      this.cy = -0;
+      this._cy = -0;
+      this.v = -0;
+      this.kick = -0;
+      this.go = -0;
+      this.wait = false;
+      this.mode = 'play';
+      this.user = false;
+      this.phase = 'skate';
+      this.t = -0;
+      this.ts = 1;
+      this.slow = -0;
+      this.bx = -0;
+      this.bz = 17;
+      this.ox = -0;
+      this.oy = -0;
+      this.tx = -0;
+      this.ty = -0;
+      this.px = -0;
+      this.pz = 15.4;
+      this.py = -0;
+      this.vx = -0;
+      this.eye = {};
+      this.foc = -0;
+      this.tr = null;
+      this.won = false;
+      this.side = -1;
+      this.face = -1;
+      this.by = -0;
+      this.look = -0;
+      this.skid = -0;
+      this.swing = -0;
+      this.pv = -0;
+      this.pf = -0;
+      this.dm = 'hold';
+      this.dd = 1;
+      this.ovx = -0;
+      this.ovy = -0;
+      this.sd = -1;
+      this.aim = 0.75;
+      this.sl = -0;
+      this.ld = -0;
+      this.cup = 1;
+      this.yw = 0.5;
+      this.reach = -0;
+      this.tw = -0;
+      this.bh = false;
+      this.bq = -0; // (drawn) how far the hands have gone over to a backhand swing: follows bh softly once a swing is under way, so a shot out of a fake dragged across doesn't jump
+      this._bq = -0;
+      this.p0 = -0;
+      this.ct = -0;
+      this.tch = false;
+      this.tx1 = -0;
+      this.tdr = 1;
+      this.run_ = -0;
+      this.dwn = -0;
+      this.txo = -0;
+      this.idle = -0;
+      this.wob = -0;
+      this.wv = -0; // the rattle as it is shown
+      this._wv = -0;
+      this.spin = -0;
+      this.free = false;
+      this.pr = -0;
+      this.fz = -0;
+      this.td = -0;
+      this.tyv = -0;
+      this.tyo = -0;
+      this.txp = -0;
+      this.dt0 = -0;
+      this.dragged = false;
+      this.sold = false;
+      this.run = 0;
+      this.moves = '';
+      this.pokeTry = false;
+      this.hold = false;
+      this.goals = 0;
+      this.shots = 0;
+      this.end = 0;
+      this.hand = 1;
+      this.ox0 = -0;
+      this.rev = -0;
+      this.shot = null;
+      this.bul = -0;
+      this.bx2 = -0;
+      this.by2 = -0;
+      this.cheer = 0.03;
+      this.lamp = -0;
+      this.orb = [0.5, 0.12];
+      this.auto = 0;
+      this._ts = -0;
+      this._bx = -0;
+      this._td = -0;
+      this._al = -0;
+      this._ld = -0;
+      this.w0 = -0;
+      this.u0 = -0;
+      this.ut = -0;
+      this.dt = -0;
+      this.cx = -0; // how far the body rides to the side of the puck's line, so the puck is carried on the forehand side (as shown: it eases home for the stop)
+      this.fk = -0; // seconds left of a fake shot
+      this.fa = -0; // the side a fake is thrown at
+      this.fo = -0; // the fake's swing as last drawn: ahead,
+      this.fl = -0; // and up
+      this.fq = -0; // how much of a fake's swing is shown: a thumb already dragging it across cuts it short
+      this.fb = 0; // the goalie has made up his mind about it
+      this.ft = -0; // how firmly a fake ties the blade to the puck
+      this.fw = -0; // how far the fake is wound up (it bends the shaft like a real one)
+      this.fv = -0; // the fake as the eyes feel it: the dip of the shoulder as it loads,
+      this.fu = -0; // and the lunge at the net as it snaps
+      this.fs = -0; // and how far its snap has swung that way, as drawn
+      this._fs = -0;
+      this.sy = -0; // how high the shot just taken was sent (0 along the ice .. 1 under the bar): it shapes the finish
+      this.cl = -0; // how far the wrists have turned the blade over the puck (closed, above 0) or laid it open under it (below 0), as drawn
+      this._cl = -0;
+      this.fc = -0; // a fake on the backhand: the hands drawn back and out to that hip as it loads,
+      this.fd = -0; // and driven across in front of him as it snaps
+      this._fc = -0;
+      this._fd = -0;
+      this._fv = -0;
+      this._fq = -0;
+      this._fo = -0;
+      this._fl = -0;
+      this._kg = -0;
+      this._fu = -0;
+      this.kg = -0; // the leg going up behind a forehand shot (above 0 the far one, below 0 the stick-side one)
+      this.kk = -0; // how far this one lifts it
+      this.hk = 0; // 1 once the toe has hooked the puck in this drag
+      this.kn = false; // poked off the blade (set in step; here so the state keeps one shape)
+      this.pa = 0; // 1 once the thumb has moved sideways while skating on to the puck
+      this.cw = -0; // the same, before the puck's own place has its say
+      this._cw = -0;
+      this.cg = -0; // the quicker give that keeps the puck in the picture
+      this._cg = -0;
+      this.pre = -0; // seconds still to skate before the blade reaches the puck lying at centre (first rush from the opening screen)
+      this.stopD = -0;
+      this.stopZ = -0;
+      this.stopV = -0;
+      this.skT = -0;
+      this.dl = -0;
+      this._ln = -0;
+      this._by = -0;
+      this._skid = -0;
+      this._br = -0;
+      this.br0 = -0; // how far into the edges, before easing
+      this._br0 = -0;
+      this._up = -0;
+      this.vo = -0;
+      this.vy = -0;
+      this._go = -0;
+      this._vy = -0;
+      this._vo = -0;
+      this._vw = -0;
+      this.qx = -0;
+      this.qy = -0;
+      this.qv = -0; // the blade's speed forward as the puck leaves it
+      this.vw = -0;
+      this.fx = -0;
+      this.fy = -0;
+      this.gx = -0;
+      this._yw = -0;
+      this._reach = -0;
+      this.ovl = -0;
+      this._gw = -0;
+      this.cvx = -0;
+      this._cv = -0;
+      this._hd = -0;
+      this._lb = -0;
+      this._busy = -0;
+      this._dwn = -0;
+      this._foc = -0;
+      this.ya = -0;
+      this._nod = -0;
+      this._hx = -0;
+      this._bf = -0;
+      this._bl = -0;
+      this._pi = -0;
+      this._pd = -0;
+      this._tx = -0;
+      this._look = -0;
+      this.veer = -0;
+      this.sk0 = -0;
+      this.cv = -0;
+      this.hd = -0;
+      this.lb = -0;
+      this.lt = -0;
+      this.busy = -0;
+      this.opn = -0;
+      this._opn = -0;
+      this.rest = -0;
+      this.br = -0;
+      this.ln = -0;
+      this.up = -0;
+      this.dc = -0;
+      this.stopX = -0;
+      this.hard = -0;
+      this.nod = -0;
+      this.spr = -0;
+      this.aim_ = -0;
+      this.pd = -0;
+      this.pi = -0;
+      this.al = -0;
+      this.bf = -0;
+      this.bl = -0;
+      this.vf = -0;
+      this.vl = -0;
+      this.dg = -0;
+      this.hx = -0;
+      this.ha = -0;
+      this.sv = -0;
+      this.sa = -0;
+      this.nd = -0;
+      this.na = -0;
+      this.nt = -0;
+      this.nn = -0;
+      this.ny = -0;
+      this.calm = -0;
+      this.cu = -0;
+      this.rch = -0;
+      this._rch = -0;
+      this.shl = -0;
+      this._shl = -0;
+      this._cu = -0;
+      this.txv = -0;
+      this.far = false;
+      this.fr = 0;
+      this.vrun = 0;
+      this.crun = 0;
+      this.lead = undefined;
+      this.hit = undefined;
+      this.mark = [0, 0];
+    }
+  })();
+  await breathe();
+  const tally = [];
+  function score() {
+    const e = $('score'),
+      n = e.querySelector('.n');
+    let run = 0; // goals in a row
+    while (run < tally.length && tally[tally.length - 1 - run]) run++;
+    n.textContent = S.goals;
+    e.dataset.shots = S.shots;
+    e.setAttribute('aria-label', `${S.goals} goals on ${S.shots} shots, ${run} in a row`);
+  }
+  function call(big, small) {
+    const e = $('call'),
+      up = e.classList.contains('on'),
+      later = !still && !trying, // each letter is made ready just before it lands, see below
+      L = [...big.toUpperCase()],
+      n = L.length,
+      g = big == 'Goal!',
+      mid = (n - 1) / 2,
+      row = (k) =>
+        `<i class="${k}" aria-hidden="true">` +
+        L.map((c, i) => {
+          const u = (i - mid) / mid;
+          return `<s${i && later ? ' class="w"' : ''} style="--i:${i};--y:${(u * u * (n > 5 ? 0.1 : 0.15)).toFixed(3)}em;--r:${(u * (n > 5 ? 4 : 6)).toFixed(1)}deg">${c == ' ' ? '&nbsp;' : c}</s>`;
+        }).join('') +
+        '</i>';
+    e.className = g ? 'goal' : '';
+    const q = g
+      ? ['#fff0a0', '#ffbe35', '#ff8420', '#fff4e0', 'min(23vw,150px,17vh)']
+      : big == 'Save'
+        ? ['#e4f6ff', '#8fd0ff', '#4a9df0', '#fff', 'min(19vw,124px,15vh)']
+        : ['#fff', '#cfd9e2', '#9fb0bf', '#5b6c7c', 'min(12.5vw,96px,12vh)'];
+    ['a', 'c', 'd', 'rim', 'fs'].forEach((k, i) => e.style.setProperty('--' + k, q[i]));
+    e.innerHTML = `<b role="text" aria-label="${big}">${row('k') + row('m') + row('f')}</b><span></span>`;
+    e.lastChild.textContent = small;
+    if (up) void e.offsetWidth; // only when the last call is still showing does the page have to be told it went away first
+    e.classList.toggle('on', S.user);
+    // The letters land 55 ms apart, and each is three layers for the phone to paint. All of them at once made the frame of the call several times heavier than
+    // any other; now a letter is painted two frames before its turn. Its bounce is then put on the first letter's clock, so it lands exactly when it always did.
+    if (later && S.user) {
+      const now = () => document.timeline?.currentTime ?? performance.now(),
+        t0 = now(),
+        rows = e.firstChild.children;
+      let i = 1;
+      const soon = (f) => window.requestAnimationFrame(f); // the page's own, also where the game's frames go through a gate (two rinks in one page)
+      soon(function next() {
+        if (rows[0].parentNode?.parentNode != e) return; // another call has taken its place
+        const T = rows[0].firstChild.getAnimations?.()[0]?.startTime ?? t0;
+        for (; i < n && T + i * 55 - now() < 34; i++) {
+          for (const r of rows) r.children[i].classList.remove('w');
+          for (const r of rows) {
+            const a = r.children[i].getAnimations?.()[0];
+            if (a) a.startTime = T;
+            else r.children[i].style.animationDelay = (T + i * 55 - now()).toFixed(1) + 'ms';
+          }
+        }
+        if (i < n) soon(next);
+      });
+    }
+  }
+  function dots() {
+    const e = $('tally').children;
+    for (let i = 0; i < 5; i++) e[i].className = i < tally.length ? (tally[i] ? 'g' : 's') : '';
+  }
+  // How sharp the goalie is (0 to FORM.most; it bears on how readily he bites and how fast he gets back across). It used to be your goals so far, up to 8,
+  // and never came down: after a while he was simply hard. Now it is your goals in your last FORM.n shots, and a run of misses takes it down further
+  // (below nothing: he gets a little generous), so he tightens up when you are hot and eases off when you are not.
+  const FORM = { n: 8, most: 5, least: -3, miss: 2, drop: 1.5 },
+    form = [];
+  function sharp() {
+    let g = 0,
+      run = 0;
+    for (const k of form) g += k ? 1 : 0;
+    while (run < form.length && !form[form.length - 1 - run]) run++;
+    return clamp(g - Math.max(0, run - FORM.miss) * FORM.drop, FORM.least, FORM.most);
+  }
+  function mark(g) {
+    form.push(g);
+    if (form.length > FORM.n) form.shift();
+    tally.push(g);
+    if (tally.length > 5) tally.shift();
+    dots();
+    const e = $('score');
+    e.classList.remove('hit');
+    if (g) e.classList.add('hit');
+  }
+  function reset() {
+    for (const o of [S, gl]) for (const k in o) if (k[0] == '_') o[k] = 0;
+    for (let o = 6; o < SW.length; o += 10) SW[o] = 0;
+    snowM.geometry.setDrawRange(0, 0); // none left lying about on the opening screen either
+    S.wait = false;
+    tellT = -9;
+    S.pre = 0;
+    S.fk = S.fq = S.fo = S.fl = S.fb = S.kg = S.kk = S.fw = S.ft = S.fv = S.fu = S._fv = S._fu = S.fc = S.fd = S._fc = S._fd = S.fa = S.fs = S._fs = S.cl = S._cl = 0;
+    S.pa = 0;
+    cut.k = 1;
+    seatBottle();
+    screen(S.user ? 'play' : 'title');
+    Object.assign(S, {
+      phase: 'skate',
+      bx: 0,
+      bz: S.user ? 28.2 : 22,
+      v: 4.2,
+      go: S.t,
+      ox: 0,
+      oy: 0,
+      tx: 0,
+      ty: 0,
+      py: 0,
+      vx: 0,
+      veer: 0,
+      foc: 0,
+      tr: null,
+      won: false,
+      by: 0,
+      skid: 0,
+      look: 0,
+      sk0: 0,
+      cv: 0,
+      hd: 0,
+      lb: 0,
+      lt: 0,
+      busy: 0,
+      opn: 0,
+      rest: 0,
+      br: 0,
+      br0: 0,
+      ln: 0,
+      up: 0,
+      dc: 0,
+      stopX: 0,
+      hard: 0,
+      mark: [0, 0],
+      nod: -0.49,
+      spr: 0,
+      side: -S.hand, // the blade starts on the forehand side of the puck, whichever hand
+      face: -S.hand,
+      shot: null,
+      end: 0,
+      rev: 0,
+      slow: 0,
+      swing: 0,
+      auto: 0,
+      lamp: 0,
+      tw: 0,
+      aim_: 0,
+    });
+    S.run++;
+    Object.assign(S, {
+      td: 0,
+      tyv: 0,
+      tyo: 0,
+      txp: 0,
+      dragged: false,
+      pd: 0,
+      pi: 0,
+      al: 0.2,
+      bf: 0,
+      bl: 0,
+      vf: 0,
+      vl: 0,
+      sold: false,
+      dg: 0,
+      pv: 0,
+      pf: 0,
+      fz: 0,
+      dm: 'hold',
+      dd: S.hand,
+      ct: 1, // held a while: every rush starts from the same grip, whatever the last one ended in
+      tch: false,
+      idle: 0,
+      wob: 0,
+      wv: 0,
+      spin: 0,
+      tx1: 0,
+      tdr: 1,
+      run_: 0,
+      dwn: 0,
+      txo: 0,
+      hx: 0,
+      ha: 0,
+      sv: 0,
+      sa: 0,
+      nd: S.hand,
+      na: 0.1,
+      nt: 0.2,
+      nn: 3,
+      ny: 0,
+      calm: 1,
+      txv: 0,
+      ovx: 0,
+      ovy: 0,
+      sd: -S.hand,
+      // the blade as it is shown starts at rest too (it used to start with the twist and flex the last stop left in it, and after skating on to the puck it was put back to that for a frame)
+      ld: 0,
+      yw: 0.62,
+      ovl: 0,
+    });
+    S.px = 0;
+    S.cx = S.cw = CARRY;
+    S.cg = 0;
+    S.pz = S.bz - 1.82;
+    S.lat = S.hw = S.ov = S.cy = S.tilt = gl.yl = gl.late = gl.blind = 0;
+    S.swung = false;
+    gl.slip = Math.max(1, 1.65 + Math.random() * 0.95 - gl.mem.slice(-5).filter((m) => m.endsWith('W')).length * 0.18); // some nights he pushes off well, some he doesn't; keep swinging out on him and he starts to cheat that way
+    turn(0);
+    trail.length = 0;
+    Object.assign(gl, {
+      x: 0,
+      z: 1.7,
+      v: 0,
+      d: 0,
+      bite: 0,
+      cool: 0,
+      stun: 0,
+      tL: null,
+      tR: null,
+      reach: 0,
+      sad: 0,
+      hunch: 0,
+      ks: 0,
+      cover: '',
+      yay: 0,
+      kick: 0,
+      push: 0,
+      caught: false,
+      sx: 0,
+      poke: 0,
+      eye: 0,
+      set: 0,
+      seen: null,
+      flinch: 0,
+    });
+    S.moves = '';
+    S.pokeTry = false;
+    $('call').classList.remove('on');
+  }
+  // Which leg a forehand shot lifts, and how far. Down his own side it goes off the proper foot: weight on the front leg, the stick-side leg stretched out low behind (below 0).
+  // Coming down his off wing it goes off the wrong foot: he stays on the stick-side skate and the other leg kicks up high behind him (above 0).
+  const legUp = () => {
+    if ((S.px - S.bx) * S.hand > 0.3) return -0.6;
+    const x = outX(S.px, S.pz) * S.hand;
+    return x > 0.25 ? 0.35 + 0.65 * smooth(0.25, 0.95, x) : -0.5 - 0.5 * smooth(0.1, 1.1, -x);
+  };
+  // A big flick that stops dead with the thumb still down: he takes the shot and holds on to it. The goalie decides as it snaps (see step).
+  // It is the game's own wrist shot for as long as it can be: drawn back onto the heel and the shaft loaded (to FL), snapped at the net with the low shoulder behind it (to FN),
+  // held there with the blade closed over the puck (to FH), and brought home.
+  const BK = { w: 40, out: 0.5, in: 0.2, dl: 0, dt: -0.08, yl: 0.05, yt: 0.04, rl: 0.02, rt: 0.02, cx: 0.04, ay: 0.6, ah: 0.3, at: 0.3, ax: 0.06, av: 0.07 };
+  // How a shot is drawn once it has gone (the play is not touched): the finish is low and rolled over for one along the ice (lo, shut), high and open for one under the bar (hi, open);
+  // the stick points where it went (aim); the head sinks into the shot and goes with it (dip, go)
+  const SH = { lo: 0.3, hi: 0.8, t: 0.17, aim: 1.1, shut: 0.4, open: -0.3, ylo: 0.2, yhi: 0.8, dip: 0.8, go: 0.8, bx: 0.18, bo: -0.5, back: 0.3, lead: 0.7 };
+  await breathe();
+  const FAKE = 0.48,
+    FL = 0.08,
+    FN = 0.17,
+    FH = 0.24;
+  function fake(aim = 0) {
+    if (S.phase != 'skate' || S.mode != 'play' || S.pre > 0 || S.fk > 0 || S.dm == 'drag') return;
+    S.fa = aim; // which side of the net it is thrown at (-1 left .. 1 right, 0 straight): for the picture
+    S.fk = FAKE;
+    S.fq = 1;
+    S._fq = 0;
+    S.fb = 0;
+    S.kk = legUp();
+    S.bh = (S.px - S.bx) * S.hand > 0.3;
+  }
+  await breathe();
+  const SHARP = { a: 0.34, b: 0.6, most: 0.92 }; // how much of the mouth must be in sight (see shoot): below a, all but hopeless; above b, no matter
+  const IRON = { x: 0.1, y: 0.085, most: 0.16, in: 0.4, force: '' }; // how often a corner shot and a high one find the frame or miss, at most, and how many of those go in off it
+  function shoot(flick = 0.4, aim = 0) {
+    if (S.phase != 'skate' || (S.user && outZ(S.px, S.pz) > 17.6)) return; // not until the puck is over the blue line
+    // in tight the deke has already picked the side: a thumb drifting back as it lets go mustn't put the puck into him
+    if (S.pz - gl.z < 5.2 && aim * (S.px * 0.72 + S.vx * 0.017) < 0) aim = 0;
+    const near = clamp((S.pz - gl.z - 1) / 1.6, 0, 1),
+      p0 = S.px - S.bx,
+      bh = p0 * S.hand > 0.3,
+      fc = bh ? S.hand : -S.hand,
+      far = Math.abs(S.side - fc) > 0.6,
+      W = (far ? 0.15 : 0.1) * near;
+    S.p0 = p0;
+    S.bh = bh;
+    S.face = fc;
+    S.far = far;
+    S.tw = S.t + W;
+    S.w0 = W;
+    S.u0 = clamp(S.pv - (S._bx || 0), -9, 9);
+    S.ut = Math.min(0.028, 0.12 / (Math.abs(S.u0) + 0.01));
+    S.phase = 'shot';
+    S.fk = 0;
+    S.kk = legUp();
+    S.swing = 1;
+    gl.st = S.tw;
+    gl.caught = false;
+    const dg = S.dragged && S.t - S.dt0 < 0.85 ? S.hand * 0.47 : 0,
+      at0 = S.px * 0.72 + S.vx * 0.017 + dg,
+      nx = clamp((aim || mix(at0, Math.sign(at0) * 0.76, smooth(3.6, 5, S.pz - gl.z) * smooth(0.2, 0.4, Math.abs(p0)))) / Math.max(0.55, arc.c), aim ? -0.84 : -0.82, aim ? 0.84 : 0.82), // where it crosses the goal line, from post to post
+      y = clamp(0.12 + flick * 0.95, 0.06, 1.08),
+      b = onTable(nx, y, -0.1),
+      x = b.x,
+      d = Math.hypot(S.px - x, S.pz - b.z),
+      sp = 23;
+    // from here on the table stands still: what was turning becomes plain sideways speed, and the head eases out of the turn
+    S._bx = (S._bx || 0) + S.lat;
+    S._cy = S.lat / Math.max(S.bz, 1.6);
+    S.cy = 0;
+    S.v = Math.sqrt(S.v * S.v - S.lat * S.lat);
+    S.lat = 0;
+    S.shot = { a: V(S.px, 0.02, S.pz), b, nx, T: d / sp, t: -W, w: W, f: S.pf, done: false, sharp: 0, open: 1 };
+    SND && SND(bh ? 'back' : 'shot', y, W);
+    gl.sx = x - gl.x;
+    // A clean shot is a real chance from about the faceoff circles: in tight he fills the net, from way out he sees it all the way.
+    // It has to be put near a post, and it is best while he is still sliding the other way. The same corner again and he is waiting for it.
+    {
+      const gap = S.pz - gl.z,
+        zone = smooth(3.4, 4.6, gap) * smooth(12, 9, gap),
+        corner = smooth(0.36, 0.62, Math.abs(nx)) * (aim ? 1 : 0.9),
+        away = clamp(-gl.v * Math.sign(gl.sx) * 0.6 + (gl.bite > 0 && gl.dir * gl.sx < 0 ? 0.6 : 0) + (gl.bite > 0 && gl.ba * gl.sx < 0 ? LEAN.open * Math.abs(gl.ba) : 0), 0, 1),
+        at = (nx > 0 ? 'r' : 'l') + (y > 0.5 ? 'h' : 'l'),
+        same = gl.spots.reduce((n, k) => n + (k == at ? 1 : k[0] == at[0] ? 0.4 : 0), 0);
+      gl.late = zone * corner * Math.max(0, 1 - same * 0.3) * (0.905 + 0.575 * away) * mix(0.38, 1, Math.random()); // (a shade more than before the frame could be hit: what the posts take away, a beaten goalie gives back)
+      if (gl.bite > 0.1 && !gl.dir) gl.late = Math.min(1, gl.late * 1.2 + (y > 0.5 ? 0.62 : 0.08) * corner * smooth(2.2, 3.6, gap) * Math.max(0, 1 - same * 0.3) * (gl.ba * gl.sx > 0 ? 1 - LEAN.shut * Math.abs(gl.ba) : 1)); // down on a fake: upstairs is open, closer in than usual too; along the ice he has covered
+      // how long he is frozen: up to nearly the whole flight
+      gl.blind = gl.late * ((S.pz - gl.z) / sp) * 1.3;
+      if (S.user && zone > 0.3 && corner > 0.2) {
+        gl.spots.push(at);
+        if (gl.spots.length > 4) gl.spots.shift();
+      } else if (S.user) gl.spots.shift(); // he forgets
+    }
+    // From beside the net there is next to nothing to shoot at ("in really tight next to the post you can score from almost zero angle, which should be almost impossible").
+    // How much of the mouth the puck can see is the sine of its angle to the goal line: from square on all of it, from along the goal line none. Under about a third of it
+    // (20 degrees) the shot all but always finds the outside of the net or the near post, and he is never late for it: he is standing on that post. It eases off to nothing by about 37 degrees.
+    {
+      // (the net's own frame is the rink turned by the swing wide: see onTable. In it the mouth lies along x at z = 0)
+      const qx = S.px * arc.c + S.pz * arc.s,
+        qz = -S.px * arc.s + S.pz * arc.c,
+        open = Math.max(0, qz) / Math.max(0.01, Math.hypot(qx, qz)),
+        sharp = 1 - smooth(SHARP.a, SHARP.b, open);
+      S.shot.open = open;
+      S.shot.sharp = sharp;
+      if (sharp > 0 && S.mode == 'play') {
+        gl.late *= 1 - sharp;
+        gl.blind = gl.late * ((S.pz - gl.z) / sp) * 1.3;
+        if (Math.random() < sharp * SHARP.most) {
+          const e = Math.sign(qx) || 1,
+            k = Math.random() < 0.6 ? 'side' : 'post',
+            w = S.shot,
+            X = k == 'side' ? e * 1.035 : e * 0.945;
+          w.iron = k;
+          w.nx = X;
+          w.b = onTable(X, Math.min(y, 0.7), k == 'side' ? -0.1 : 0);
+          w.T = Math.hypot(S.px - w.b.x, S.pz - w.b.z) / sp;
+        }
+      }
+    }
+    // A greedy shot can catch iron or miss the net: picking a corner, going upstairs, more so from far out and on the backhand. One at the body of the net never does.
+    // Two in five of them still go in off it, and corner shots beat him a shade more often than before, so on the whole the chances stay where they were.
+    {
+      const gap = S.pz - gl.z,
+        cx = (aim ? 1 : 0.3) * smooth(0.62, 0.84, Math.abs(nx)) * IRON.x,
+        cy = smooth(0.82, 1.08, y) * IRON.y,
+        p = Math.min(IRON.most, (cx + cy) * (1 + 0.35 * smooth(6, 12, gap) + (bh ? 0.3 : 0)));
+      if (IRON.force || (!S.shot.iron && p > 0 && S.mode == 'play' && Math.random() < p)) {
+        const r = Math.random(),
+          side = IRON.force ? /post|side/.test(IRON.force) : Math.random() * (cx + cy) < cx,
+          e = Math.sign(nx) || 1,
+          k = IRON.force || (side ? (r < IRON.in ? 'postin' : r < 0.6 ? 'post' : 'side') : r < IRON.in ? 'barin' : r < 0.62 ? 'bar' : 'high'),
+          w = S.shot,
+          X = k == 'side' ? e * 1.035 : side ? e * 0.945 : nx;
+        w.iron = k;
+        w.nx = X;
+        w.b = onTable(X, k == 'high' ? 1.37 : side ? y : 1.22, k == 'side' || k == 'high' ? -0.1 : 0);
+        w.T = Math.hypot(S.px - w.b.x, S.pz - w.b.z) / sp;
+      }
+    }
+    if (S.user) learn();
+    gl.side = gl.sx > 0 ? 1 : -1;
+    if (S.user) S.shots++;
+    score();
+  }
+  // How high a dropped puck is, t seconds after it was let go from h: free fall, then skips that each keep four tenths of the speed. Notes in w how many times it has landed, and how hard the last time.
+  function hop(w, t, h) {
+    const g = 9.8;
+    let v = Math.sqrt(2 * g * Math.max(h, 0));
+    if (t < v / g) return ((w.n = 0), t > 0 ? h - (g * t * t) / 2 : h);
+    t -= v / g;
+    for (let n = 1; n < 4; n++) {
+      w.n = n;
+      w.v = v;
+      v *= 0.4;
+      if (t < (2 * v) / g) return v * t - (g * t * t) / 2;
+      t -= (2 * v) / g;
+    }
+    return 0;
+  }
+  await breathe();
+  let trying = false; // running through a rush out of sight, see rehearsal()
+  let SNDr = null; const SND = (a, b, c) => { if (!SNDr) { const E = window.DANGLESND; if (!E || !(SNDr = E.rink(host, S, gl, () => (trying ? NaN : stride)))) return; } SNDr(a, b, c); }; // sound: none here. The two-look page gives each rink its own when the address asks for it (duo/sound.js); every call below is `SND && SND(what, how hard)`
+  // The puck is carried on the forehand side, not dead ahead: a left shot has it to the left of his feet, a right shot to the right. Nothing in the play
+  // itself moves: puck, blade and goalie are where they always were, and the skater (eyes, shoulders, feet) rides this far to the other side of them.
+  const CARRY = 0.36;
+  // After a goal, one of a few celebrations in his own view (never the same twice running). Each: when it starts (s after the goal), up, held, down;
+  // st: the stick is raised, top hand held at x,y,z from the eyes (own side, up, ahead) with the shaft running dx,dy,dz from blade to knob;
+  // fist: the low hand lets go and is held at fx,fy,fz (its own side, up, ahead) with one punch of fd; el: the low elbow comes under a raised stick; kn: how far he sinks (m)
+  const CELS = [
+    { t: 0.45, up: 0.42, hold: 1.5, dn: 0.6, st: 1, x: 0.28, y: 0.25, z: 0.74, dx: -0.2, dy: -0.86, dz: 0.3, fist: 1, fx: 0.27, fy: 0.23, fz: 0.74, fd: 0, el: 0, kn: 0, nd: 0.07, sk: 0.035 }, // both arms up, stick high, shaken
+    { t: 0.3, up: 0.34, hold: 1.05, dn: 0.45, st: 0, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, fist: 1, fx: 0.2, fy: -0.19, fz: 0.7, fd: 0.13, el: 0, kn: 0, nd: 0, sk: 0 }, // two pumps of the fist
+    { t: 0.45, up: 0.45, hold: 1.4, dn: 0.6, st: 1, x: 0.18, y: 0.4, z: 0.7, dx: 1, dy: 0.08, dz: -0.1, fist: 0, fx: 0, fy: 0, fz: 0, fd: 0, el: 1, kn: 0, nd: 0.07, sk: 0.04 }, // the stick lifted overhead in both hands, twice
+    { t: 0.35, up: 0.5, hold: 1.3, dn: 0.6, st: 1, x: 0.3, y: -0.06, z: 0.56, dx: -0.12, dy: 0.6, dz: -0.79, fist: 1, fx: 0.1, fy: -0.3, fz: 0.66, fd: 0.13, el: 0, kn: 0.58, nd: -0.1, sk: 0 }, // down on one knee, the stick planted out in front in the top hand (it lay through his thigh), two pumps of the fist
+  ]; // (nd: the head tips up or down with it, rad; sk: how far the raised hands shake, m)
+  // Stopped or wide: his head drops and gives a slow shake (t: seconds after the call that it begins; up, hold, dn; nd: how far it drops, rad; shake, w: the shake)
+  const SAD = { t: 0.85, up: 0.4, hold: 0.7, dn: 0.6, nd: 0.085, shake: 0.03, w: 6.5 },
+    sadUp = () => {
+      const q = (S.phase == 'save' || S.phase == 'miss') && S.mode == 'play' && S.user ? S.t - S.end + 2.1 - SAD.t : 0;
+      return q > 0 ? smooth(0, SAD.up, q) * (1 - smooth(SAD.up + SAD.hold, SAD.up + SAD.hold + SAD.dn, q)) : 0;
+    };
+  await breathe();
+  const celF = -1; // (a test copy sets this to film one of them)
+  let celK = 0,
+    celR = (Date.now() % 9973) + 1;
+  await breathe();
+  const celUp = () => {
+    const c = CELS[celK],
+      q = S.phase == 'goal' && S.won && S.mode == 'play' && S.user ? S.t - S.end + 2.1 - c.t : 0;
+    return q > 0 ? smooth(0, c.up, q) * (1 - smooth(c.up + c.hold, c.up + c.hold + c.dn, q)) : 0;
+  };
+  await breathe();
+  const PUMP = { el: -0.16, cut: -1.2 };
+  await breathe();
+  const TUCK = { z: -0.3, x: 0.6, y: 0.2 }; // through the stop the low shoulder goes back and down (m) and across toward the low hand (share), so the arm comes up to the hand from below it // the fist pump after a goal: when it starts (s after the goal), how long the hand takes to come up, stay and go back; where it is held from the eyes (across to its own side, down, ahead; m) and how far the punch drives down
+  // What is said under the call: a line picked from a few for what just happened (never the same one twice running; picked off the clock, so the game's own dice are left alone)
+  const SAY = {
+    dangle: ['Sick mitts, bro', 'What a dangle', 'Nice flow', 'Silky mitts', 'Filthy hands', 'Undressed him', 'Dirty dangle, bud', 'Sat him down', 'Pure sauce', 'Hands like butter'],
+    top: ['Top cheddar', 'Bar down', 'Roofed it', 'Top shelf', 'Where the cookies are', 'Cheese!'],
+    snipe: ['Sniped it', 'What a snipe', 'Picked the corner', 'Laser beam', 'Labelled it', 'Pinpoint'],
+    wrong: ['He went the wrong way', 'Sent him for popcorn', 'Froze him', 'Had him guessing', 'Sold it'],
+    clean: ['Beat him clean', 'Beauty, eh', 'Buried it', 'Light the lamp', 'No chance'],
+    around: ['Walked right around him', 'Had all day', 'Out for a skate', 'Left him in the dust', 'Around the world'],
+    glove: ['Robbed!', 'Flashed the leather', 'Snagged it', 'Highway robbery', 'Glove save, and a beauty', 'Picked it clean'],
+    blocker: ['Blocker says no', 'Punched it away', 'Swatted', 'Blocker side, shut', 'Batted away'],
+    pad: ['Kicked it out', 'Pad save', 'Shut the door', 'Toe save!', 'Got a leg on it'],
+    chest: ['Right in the bread basket', 'Swallowed it up', 'Off the crest', 'Nothing doing', 'Ate it'],
+    poke: ['Poke checked', 'Picked your pocket', 'Not in his house', 'Stole your lunch', 'Stick on puck', 'Get that outta here'],
+    bottle: ['Popped the bottle!', 'Bottle rocket', 'Water bottle, gone', 'Knocked his drink off', 'Bottle service', 'Top shelf, bottle and all', 'Hydration break', 'He needs a new bottle'],
+    post: ['Off the post!', 'Rang it off the iron', 'Post. So close', 'Off the pipe', 'Drew iron'],
+    bar: ['Crossbar!', 'Off the bar and out', 'Rang the crossbar', 'Bar down... and out', 'So close'],
+    postin: ['Post and in!', 'In off the post', 'Off the iron and in', 'Kissed the post'],
+    barin: ['Bar down!', 'Bar and in!', 'Off the crossbar and in', 'Bar-down beauty'],
+    side: ['Side of the net', 'Just wide', 'Outside netting', 'Missed by an inch'],
+    high: ['Over the bar', 'Just high', 'Sailed it', 'Into the glass'],
+    wide: ['Went wide', 'Missed the net, bud', 'Wide right there', 'Off the glass', 'Not even close'],
+  };
+  await breathe();
+  let said = '';
+  await breathe();
+  const say = (k) => {
+    const a = SAY[k];
+    SND && SND(k);
+    let t = a[Math.floor(performance.now() * 7.31) % a.length];
+    if (t == said) t = a[(a.indexOf(t) + 1) % a.length];
+    return (said = t);
+  };
+  function finish(k, t, c) {
+    if (S.lat) {
+      S._bx = (S._bx || 0) + S.lat;
+      S._cy = S.lat / Math.max(S.bz, 1.6);
+      S.lat = 0;
+    }
+    S.phase = k;
+    S.end = S.t + 2.1;
+    call(k == 'goal' ? 'Goal!' : k == 'save' ? 'Save' : 'No goal', t, c);
+    if (S.user && !trying) mark(k == 'goal');
+    S.won = k == 'goal';
+    if (k == 'goal') {
+      if (S.user && !trying) {
+        celR = (celR * 16807) % 2147483647;
+        celK = celF >= 0 ? celF : (celK + 1 + (celR % (CELS.length - 1))) % CELS.length;
+        $('edge').classList.add('on');
+        setTimeout(() => $('edge').classList.remove('on'), 260);
+      }
+      S.cheer = 0.32;
+      S.lamp = 1;
+      if (S.user) S.goals++;
+    }
+    score();
+  }
+  /* The thumb asks for a puck position; the hands get it there by tapping. Three states:
+   push  - blade is behind the puck and drives it, then lets go
+   catch - puck slides free across the ice while the blade hops over and waits on the far side
+   hold  - puck has landed on the blade and rides there until the next move */
+  // a spring that builds up speed and settles without overshoot: nothing on screen starts moving at full speed
+  const VN = {}; // the name each spring's speed is kept under
+  function sp(o, k, to, w, dt) {
+    const n = (VN[k] ??= '_' + k),
+      v = o[n] || 0,
+      d = o[k] - to,
+      m = (v + w * d) * dt,
+      e = Math.exp(-w * dt);
+    o[k] = to + (d + m) * e;
+    o[n] = (v - w * m) * e;
+    return o[k];
+  }
+  // Stickhandling as drawn (dangle13); nothing here changes where the puck goes or when. meet: how far ahead of its easing the drawn blade runs while closing on the puck (s; 2/62 is all the way; KEEP = as before)
+  // flat: how much flatter the stick lies with the puck far out on the forehand (rad): the hands go down and out after it, a reach and not a swing of a bar from the hip
+  // lean, dip: how far the shoulders go across and down with the puck (m at full reach), eased, so the arms come from a body that leans into each pull
+  // bite, lay: in a toe drag the wrists roll further over as the toe bites (rad), then lay the blade down as the puck comes home, so the pull is not one held pose sliding
+  const SICK = { meet: 0.0323, flat: 0.1, lean: 0.14, dip: 0.03, bite: 0.3, lay: 0.22 };
+  await breathe();
+  const KEEP = 0.016; // the drawn blade runs this far ahead of its own easing (s), so it is not left behind the play's blade as that swings into the puck (see poseGear)
+  const QK = 2.4; // a quick thumb (its speed, in widths of the puck's range a second) for the purposes of turning the blade back
+  // Runs in 1/240 s slices, so it feels the same at any frame rate. The blade has weight: the hands push it, it hits the puck, both feel it.
+  function dangle(dt) {
+    if (!dt) return;
+    const n = Math.max(1, Math.ceil(dt * 240 - 0.01)),
+      h = dt / n,
+      F = 1 - Math.exp(-dt * 30.6);
+    // a resting thumb gets an easy side-to-side rhythm; as soon as it moves, the puck just goes with it (extra touches there look like stutter)
+    {
+      const u = (S.tx - S.txo) / dt,
+        v = Math.abs(u);
+      S.txo = S.tx;
+      S.txv = mix(S.txv, clamp(u, -5, 5), 1 - Math.exp(-dt * 28)); // which way the thumb is heading
+      // how far it has come since it last rested or turned round: a short deke is aimed only a little ahead, a long sweep a lot
+      if (v < 0.25 || u * S.tdr < 0) S.tx1 = S.tx - u * dt;
+      if (v > 0.05) S.tdr = Math.sign(u);
+      S.run_ = mix(S.run_, Math.min(0.18, Math.abs(S.tx - S.tx1) * 0.24), 1 - Math.exp(-dt * (v < 0.25 ? 14 : 40)));
+      S.idle = mix(S.idle, v, 1 - Math.exp(-dt * (v > S.idle ? 40 : 4.5)));
+      S.nt -= S.dm == 'hold' ? dt : dt * 0.15; // the next touch waits until this one has landed
+      if (S.nt < 0) {
+        S.nd = -S.nd;
+        const rest = --S.nn < 0; // now and then he just cups it
+        if (rest) S.nn = 2 + ((Math.random() * 4) | 0);
+        S.na = 0.135 + Math.random() * 0.03;
+        S.nt = rest ? 0.4 + Math.random() * 0.3 : 0.13 + Math.random() * 0.05;
+        S.ny = rest ? 0.02 : S.nd * S.hand * 0.035 + (Math.random() - 0.5) * 0.02;
+      }
+    }
+    if (S.fk > 0) {
+      S.ty += (0 - S.ty) * (1 - Math.exp(-dt * 14)); // the thumb starts again from here
+      S.tyo = S.ty;
+      S.pd = S.pi = 0;
+    }
+    const calm = 1 - smooth(0.1, 0.6, S.idle),
+      X = S.dm == 'drag' ? clamp(S.tx, -0.72, 0.72) : clamp(S.tx * 1.0 + S.nd * S.na * calm + clamp(S.txv * 0.06, -S.run_, S.run_), -0.74, 0.74);
+    S.calm = calm;
+    S.tyv = mix(S.tyv, (S.ty - S.tyo) / dt, F);
+    // add up how far the thumb has been pulled back, and how far in or out it went on the way
+    {
+      const dy = S.ty - S.tyo,
+        k = dy > 0.002 || S.dm == 'drag' ? 0 : Math.exp(-dt * 3);
+      S.pd = (S.pd + Math.max(0, -dy)) * k;
+      S.pi = (S.pi + (S.tx - S.txp) * S.hand) * k;
+    }
+    S.txp = S.tx;
+    S.tyo = S.ty;
+    if (S.dm != 'drag') {
+      S.ty += (0 - S.ty) * Math.min(1, dt * (S.tyv < -0.3 ? 0 : 1.1));
+      S.tyo = S.ty;
+    }
+    // pull the thumb back with the puck on the forehand and the wrists roll into a toe drag, quick or slow. Side to side in an arc doesn't count.
+    if (S.dm != 'drag' && (S.px - S.bx) * S.hand < 0.2 && S.ty < 0.15 && S.pd > 0.175 && S.pi > -0.3 * S.pd && S.pd > S.pi * 0.44) {
+      S.dm = 'drag';
+      S.dt0 = S.t;
+      S.dragged = true;
+      S.tch = false;
+      S.wob *= 0.3;
+      S.hk = 0;
+      SND && SND('drag');
+    }
+    for (let k = 0; k < n; k++) hands(h, X);
+    const vb = S._bx || 0,
+      d = S.dm == 'drag';
+    sp(S, 'td', d ? 1 : 0, d ? 25 : 13, dt);
+    // the puck rolls along the blade: taken near the heel, off nearer the toe, right out on the toe in a drag
+    sp(S, 'al', d ? 0.29 : S.dm == 'push' && !S.free ? 0.265 : S.dm == 'catch' ? 0.205 : 0.235, d ? 11 : 16, dt);
+    sp(S, 'ld', clamp((S.pv - vb) * 0.055, -0.2, 0.2), 14, dt);
+    S.spin *= Math.exp(-dt * (S.free ? 1 : 9));
+    S.pz = S.bz - 1.82 - S.pf;
+    S.py = 0;
+    S.vx = mix(S.vx, S.pv, 1 - Math.exp(-dt * 41.6));
+    if (Math.abs(S.pv - vb) > 0.5 && Math.sign(S.pv - vb) != S.rev) {
+      if (S.rev && Math.abs(S.px - S.ox0) > 0.4) spray(S.px, 0, S.pz, -S.rev * 1.4, 1.1, -1.3, 12, 0.3);
+      S.rev = Math.sign(S.pv - vb);
+      S.ox0 = S.px;
+    }
+  }
+  // Taking the blade over to the other side of the puck: eased in and out, with no kink in speed or force
+  function swap(to, w, h) {
+    S.sa += (w * w * (w * (to - S.sd) - 3 * S.sv) - 3 * w * S.sa) * h;
+    S.sv += S.sa * h;
+    S.sd += S.sv * h;
+    if (Math.abs(S.sd) > 1.15) ((S.sd = Math.sign(S.sd) * 1.15), (S.sv = S.sa = 0)); // a stiff spring must never run away
+  }
+  // Hands and puck are two weights with a springy wrist between them: the blade gives when the puck lands on it and builds up speed before it lets go.
+  function hands(h, X) {
+    const E = (k) => 1 - Math.exp(-h * k);
+    const v0 = S._bx || 0;
+    sp(S, 'bx', S.tx * 1.05, 7.5, h);
+    const vb = S._bx,
+      ab = (vb - v0) / h;
+    let p = S.px - S.bx;
+    const err = X - p,
+      dir = Math.sign(err) || 1,
+      rel = S.pv - vb;
+    let touch = false;
+    S.lead = smooth(0.5, 1.6, S.txv * S.dd);
+    const snap = smooth(4, 9, S.idle); // a flick of the thumb gets everything he has
+    // the blade goes over the puck in one eased arc: quicker for a hard pull than for a loose touch
+    {
+      const w = mix(92, 44, S.calm) + 12 * snap,
+        past = (S.hx - p) * S.face,
+        // it only comes down once it is past the puck, or near enough to be run into softly
+        to =
+          S.dm == 'drag' || S.sd * S.face > 0.5
+            ? S.face
+            : S.face * Math.max(smooth(-0.13, 0.02, past), S.dm == 'catch' ? (1 - S.lead) * smooth(-0.2, -0.08, past) : 0);
+      swap(to, w, h / 2);
+      swap(to, w, h / 2);
+    }
+    // where the hands want the blade, fore and aft
+    {
+      const w = S.dm == 'drag' ? 24 : 30,
+        to = S.dm == 'drag' ? S.ty + 0.09 * Math.max(0, 1 - (S.t - S.dt0) / 0.14) : S.pf + clamp(S.ty + S.ny * S.calm - S.pf, -0.17, 0.17),
+        a = (to - S.oy) * w * w - 2 * w * S.ovy;
+      S.ovy += clamp(a, -210, 210) * h;
+      S.oy += S.ovy * h;
+    }
+    // hands: steer to a place, or up to a speed. The force itself builds and fades, so nothing starts with a jolt.
+    const go = (to, v, w, a = 0) => {
+        S.ha += (w * w * (w * (to - S.hx) + 3 * (v - S.ovx)) + 3 * w * (a - S.ha)) * h;
+        S.ha = clamp(S.ha, -200, 200);
+      },
+      drive = (v, a) => {
+        S.ha += (clamp((v - S.ovx) * 60, -a, a) - S.ha) * E(95 + 110 * snap);
+      };
+    if (S.dm == 'drag') {
+      // the toe hooks over the puck and drags it; the puck is heavy, so it trails the blade and swings in on an arc
+      S.face = -S.hand;
+      const w = 21;
+      const arc = X - S.hand * 0.13 * Math.sin(Math.PI * Math.min(1, (S.t - S.dt0) / 0.38));
+      S.ovx += clamp((arc - S.ox) * w * w - 2 * w * S.ovx, -150, 150) * h;
+      S.ox += S.ovx * h;
+      const hook = smooth(0.2, 0.65, S.td) * smooth(0.3, 0.8, -S.sd * S.hand);
+      touch = hook > 0.3;
+      if (hook > 0.5 && !S.hk) {
+        // the toe bites into it: the puck rocks and turns under the blade
+        S.hk = 1;
+        S.wob = Math.max(S.wob, 0.45);
+        S.spin = clamp(S.spin - S.hand * 5, -9, 9);
+      }
+      const ax = (S.ox - p) * 620 - (rel - S.ovx) * 44,
+        ay = (S.oy - S.pf) * 620 - (S.fz - S.ovy) * 44,
+        m = Math.hypot(ax, ay),
+        g = hook * Math.min(1, 125 / (m || 1));
+      S.pv += ax * g * h;
+      S.fz += ay * g * h;
+      const gx = S.ox - p,
+        gy = S.oy - S.pf,
+        l = Math.hypot(gx, gy);
+      if (l > 0.1 && hook > 0.5) {
+        S.ox = p + (gx / l) * 0.1;
+        S.oy = S.pf + (gy / l) * 0.1;
+      }
+      S.hx = S.ox;
+      S.ha = 0;
+      const a = S.t - S.dt0;
+      if (a > 0.16 && (S.tyv > 0.6 || (Math.abs(S.tyv) < 0.2 && (a > 0.5 || (X * S.hand > 0.2 && a > 0.3))))) {
+        S.dm = 'hold';
+        S.ct = 0;
+        S.wob = Math.max(S.wob, 0.25); // let go of: it settles flat again
+      }
+    } else {
+      S.ct += h;
+      const lead = S.txv * 2.05 - vb, // the body is about to follow the thumb too, so a loose puck has to run faster than either
+        rush = smooth(2.6, 4.5, S.idle), // an easy thumb gets an easy puck; a hard flick gets the full pull
+        want = clamp(Math.abs(err) * mix(3.15, 6.9, rush) + 0.4 * rush + Math.max(0, lead * dir) * mix(0.3, 0.9, rush), 0, 5);
+      if (S.dm == 'push') {
+        // behind it: lean on it until it is moving, stay with it through a long pull, then let it run
+        if (dir != S.dd && Math.abs(err) > 0.05) {
+          S.dd = dir;
+          S.ct = 0;
+          S.hit = false;
+        }
+        S.face = -S.dd;
+        const gap = (p - S.hx) * S.dd;
+        if (S.sd * S.dd < -0.5) {
+          drive(S.dd * (want + clamp(gap * 14, 0, 1.2)), 140 + 70 * snap);
+          // let go once it outruns the thumb and there is just time to get round in front of it
+          if (S.hit && (gap > 0.05 || (rel * S.dd > Math.min(3.3, Math.max(lead * S.dd * 0.95, want * 0.9)) && err * S.dd < rel * S.dd * mix(0.094, 0.17, rush) + 0.03))) {
+            S.dm = 'catch';
+            S.ct = 0;
+            S.tch = false;
+          }
+        } else go(p - S.dd * 0.025, rel, 49.714, -ab);
+      } else if (S.dm == 'catch') {
+        // over the top and out in front, waiting where it is going
+        S.face = S.dd;
+        const on = S.sd * S.dd > 0.5,
+          lo = on ? 0.17 * S.lead - 0.04 : 0.06 + 0.07 * S.lead, // chase it until the blade is down in front; thumb still running: keep out of its way
+          a = (X - p) * S.dd,
+          ride = a < lo ? (on ? S.lead : 1) : smooth(0.12, 0.3, a);
+        go(p + S.dd * clamp(a, lo, 0.26), rel * ride, 34, -ab * ride);
+        if (dir == S.dd && rel * S.dd < want * 0.55 && S.idle > QK && a > 0.2) {
+          // a sudden flick while the blade is still on its way over: drop straight back down behind the puck and go
+          // (and a quick thumb that wants a slow puck sent on the way it is already going does not wait for the blade to settle in front of it first:
+          // that wait, and the trip back over, made the puck answer a quarter of a second late about one time in twelve)
+          S.dm = 'push';
+          S.hit = false;
+          S.ct = 0;
+        } else if (on && (p - S.hx) * S.dd > 0) {
+          S.dm = 'hold';
+          S.ct = 0;
+          S.dd = dir;
+        } else if (dir != S.dd && Math.abs(err) > 0.09 && on) {
+          S.dd = dir;
+          S.dm = 'push';
+          S.hit = false;
+          S.ct = 0;
+        } else if (S.ct > 0.1 && ((dir == S.dd && Math.abs(err) > 0.32 && S.txv * S.dd > (S.idle > 2 ? 0.8 : -0.3) && rel * S.dd < 0.9) || rel * S.dd < Math.min(0.35, Math.abs(err) * 2))) {
+          S.dd = dir;
+          S.dm = 'push';
+          S.hit = false;
+          S.ct = 0;
+        }
+      } else {
+        // on the blade: bring it to rest where the thumb is
+        go(clamp(X, p - 0.05, p + 0.05), 0, 26);
+        S.pv += (S.ovx + vb - S.pv) * E(6);
+        // already behind it: go. In front of it: only worth hopping back if there is some way to go
+        if (S.face == -dir ? Math.abs(err) > 0.058 : Math.abs(err) - rel * dir * 0.16 > 0.08 && S.ct > 0.05 * (1 - snap)) {
+          S.dd = dir;
+          S.dm = 'push';
+          S.hit = false;
+          S.ct = 0;
+        }
+      }
+      S.ovx += S.ha * h;
+      S.hx += S.ovx * h;
+      // the touch itself: the wrists are soft, so the puck sinks into the blade and is pushed back out
+      const s = S.face,
+        on = S.sd * s > 0.5,
+        pen = (p - S.hx) * s;
+      if (on && pen > 0) {
+        S.hit = true;
+        const u = (rel - S.ovx) * s,
+          f = Math.max(0, pen * (3000 + 3500 * snap) + u * (84 + 30 * snap));
+        if (!S.tch) {
+          S.tch = true;
+          tapped(Math.max(0, u), -s);
+          S.fz += (Math.random() - 0.35) * Math.max(0, u) * 0.2;
+        }
+        S.pv -= s * f * h;
+        S.ovx += s * f * h * 0.12;
+        if (pen > 0.13) S.hx = p - s * 0.13;
+        touch = true;
+      } else if (pen < -0.02) S.tch = false;
+      touch ||= on && pen > -0.012;
+      S.ox = on && pen > 0 ? p : S.hx;
+    }
+    // ice: next to no drag, so a loose puck keeps going
+    S.pv -= (S.pv - vb) * Math.min(1, h * 0.35);
+    S.px += S.pv * h;
+    p = S.px - S.bx;
+    if (Math.abs(p) > 0.8) {
+      // end of his reach: the puck is gathered in, not stopped by a wall
+      S.pv -= ((p - Math.sign(p) * 0.8) * 800 + Math.max(0, (S.pv - vb) * Math.sign(p)) * Math.sign(p) * 22) * h;
+      if (Math.abs(p) > 0.92) S.px = S.bx + Math.sign(p) * 0.92;
+    }
+    if (S.dm != 'drag') {
+      S.fz += ((S.oy - S.pf) * (touch ? 330 : 60) - S.fz * (touch ? 33 : 8)) * h;
+    } else S.fz *= 1 - E(3);
+    if (S.fk > 0) {
+      // the fake: drawn back, snapped at the net, cupped before it can leave, held a moment and brought home
+      const u = FAKE - S.fk,
+        to = u < FL ? -0.16 : u < FH ? 0.42 : 0,
+        w = u < FL ? 40 : u < FH ? 46 : 20;
+      S.fz += clamp((to - S.pf) * w * w - 2 * w * S.fz, -320, 320) * h;
+      S.oy = S.pf - 0.01;
+      S.ovy = S.fz;
+    }
+    S.pf = clamp(S.pf + S.fz * h, -0.86, 0.52);
+    S.free = !touch;
+  }
+  // Off the heel or the toe the puck squirts and spins; off the middle it runs true. dir: which way the blade pushes it.
+  function tapped(v, dir) {
+    SND && SND('tap', v);
+    const q = clamp((S.al + S.pf - S.oy) / 0.36, 0, 1) - 0.62;
+    S.wob = Math.min(1, S.wob * 0.4 + v * 0.17);
+    S.spin = clamp(S.spin * 0.3 + dir * v * (q * 7 + 0.5), -9, 9);
+    S.fz += q * v * 0.16;
+  }
+  // Does he buy it? Speed, distance and layered moves sell a fake; repeating yourself doesn't. He remembers your last five rushes.
+  function sell(kind, dir, force, gap, lv) {
+    const M = gl.mem,
+      same = M.slice(-5).reduce((a, r, i) => a + (r.startsWith(S.moves + kind) ? 0.6 + i * 0.14 : r.includes(kind) ? 0.3 + i * 0.08 : 0), 0),
+      fresh = M.length < 2,
+      tight = 1 - smooth(2.6, 6, gap),
+      range = gap > 8 ? 0.72 : mix(1, 0.35, tight);
+    let p = (0.768 + force * 0.16 + (kind == 'D' ? -0.05 : 0)) * range - same * 0.215 - lv * 0.02 + [0, 0.06, 0, -0.09, -0.15][Math.min(4, S.moves.length)];
+    p = fresh ? Math.max(p, (kind == 'D' ? 0.364 : 0.578) * mix(1, 0.45, tight)) : clamp(p, 0.09, 0.678);
+    S.moves += kind;
+    if (Math.random() < p) {
+      gl.bite = (kind == 'D' ? 0.74 : 0.97) - tight * 0.22;
+      gl.bt = gl.bite - mix(0.27, 0.18, tight);
+      gl.dir = dir;
+      tell(dir);
+      gl.cool = 1.05;
+      spray(gl.x, 0, gl.z, dir * -1.5, 1.6, 0.6, 20);
+    } else {
+      gl.set = 0.8;
+      gl.cool = 0.45;
+      gl.read = Math.abs(gl.lean) > 0.5 && Math.random() < 0.75 ? Math.sign(gl.lean) : S.moves.length % 2 ? -dir : dir;
+    }
+  } // read it: stays on his feet and leans to where the puck is really going
+  // Does he go down for a fake shot? From shooting range, and from someone who really shoots. Not from way out, not in tight, and less each time he has seen it.
+  // A fake thrown at a side (S.fa): when he bites he leans that way. He slides a little toward it and rolls, which opens the other side and closes the one faked at.
+  // slide: m/s while he is down; roll: how far he tips; open: what a shot to the other side gains; shut: what one to the faked side loses of the usual gift upstairs; p: how much less often an aimed fake is believed
+  const LEAN = { slide: 0.55, roll: 0.5, open: 0.3, shut: 0.6, p: 0.12 };
+  function believe(gap, lv) {
+    const last = gl.mem.slice(-5),
+      zone = smooth(2.4, 4.6, gap) * (1 - smooth(9, 11.5, gap)),
+      seen = last.reduce((a, r, i) => a + (r.includes('F') ? 0.13 + i * 0.035 : 0), 0) + (S.moves.includes('F') ? 0.26 : 0),
+      real = last.reduce((a, r) => a + (r.includes('F') ? 0 : 0.03), 0),
+      aimed = smooth(0.2, 0.5, Math.abs(S.fa)),
+      p = clamp((0.5 + real) * zone - seen - lv * 0.012, 0.04, 0.62) * (1 - LEAN.p * aimed);
+    S.moves += 'F';
+    gl.ba = 0;
+    if (Math.random() < p) {
+      // down he goes, to a puck that never comes: square, or leaning to the side it was thrown at
+      gl.bite = 0.6;
+      gl.bt = 0.2;
+      gl.dir = 0;
+      gl.ba = Math.sign(S.fa) * aimed;
+      gl.cool = 0.9;
+      tell(0);
+    } else {
+      gl.set = 0.45;
+      gl.cool = 0.35;
+      gl.read = 0;
+      gl.flinch = 1; // not fooled, but he felt it: the knees give for an instant and he is up again
+    }
+  }
+  function learn() {
+    gl.mem.push((S.moves || '-') + (S.swung ? 'W' : ''));
+    if (gl.mem.length > 8) gl.mem.shift();
+    const a = S.shot?.b;
+    if (a) {
+      gl.lean = clamp(gl.lean * 0.7 + Math.sign(a.x) * 0.3, -1, 1);
+      gl.high = gl.high * 0.7 + (a.y > 0.55 ? 0.3 : 0);
+    }
+  }
+  // Wrist shot: draw it back onto the heel, sweep it forward and let it roll out to the toe, snap. Runs after the body has moved.
+  function windup(s, dt) {
+    s.t += dt;
+    const k = clamp(1 + s.t / s.w, 0, 1),
+      j = S.far ? clamp((k - 0.4) / 0.6, 0, 1) : k,
+      c = Math.min(1, s.w / 0.1);
+    S.px = S.bx + S.p0 * (1 - 0.12 * j * j) + S.u0 * S.ut * (1 - Math.exp(-(s.t + S.w0) / S.ut)); // it comes to the blade, it doesn't stop dead
+    S.pf = s.f + c * (0.24 * j * j * (1.5 - 0.5 * j) - 0.07 * Math.sin(j * 3.1416) * (1 - j));
+    S.pz = S.bz - 1.82 - S.pf;
+    S.py = 0;
+    // the flight is timed from a touch behind the blade: that is the puck gathering speed, and it keeps the goalie's chances as they were
+    s.a.set(S.px, 0.02, S.pz + 0.15);
+    s.T = Math.hypot(S.px - s.b.x, s.a.z - s.b.z) / 23;
+    if (s.t >= 0) {
+      // what is left of this frame after the release counts as flight, so the puck is away at the same moment at any frame rate
+      // (it used to be dropped: nothing on a steady 60, up to a whole frame late at 30, 90 or 120)
+      s.w = 0;
+      s.r0 = V(S.px, S.pf, S.pz);
+      S.spin = clamp(S.spin + (S.bh ? -9 : 9) * S.hand, -9, 9); // rolled off the blade from heel to toe: it flies spinning
+      spray(S.px, 0, S.pz + 0.1, (s.b.x - S.px) * 1.5, 1.3, -2.6, 14, 0.6);
+    }
+  }
+  // Did the puck touch him on the way from (x,y,z) to where it is now? His real shape is tested, in small patches so most of it is skipped.
+  const solids = [],
+    RAY = new T.Ray(),
+    INV = new T.Matrix4(),
+    BOX = new T.Box3();
+  function patches(o) {
+    const p = o.geometry.attributes.position,
+      I = o.geometry.index.array,
+      L = [],
+      v = V(),
+      b = new T.Box3(),
+      moving = arms.some((a) => a.o === o || a.o?.children?.includes(o));
+    for (let i = 0; i < I.length; i += 90) {
+      const e = Math.min(I.length, i + 90),
+        c = V();
+      b.makeEmpty();
+      for (let k = i; k < e; k++) b.expandByPoint(v.fromBufferAttribute(p, I[k]));
+      b.getCenter(c);
+      let r = 0;
+      for (let k = i; k < e; k++) r = Math.max(r, c.distanceTo(v.fromBufferAttribute(p, I[k])));
+      L.push([i, e, c, moving || p.usage == T.DynamicDrawUsage ? 9 : r + 0.03]);
+    }
+    return { o, p, I, L };
+  }
+  function solid(x, y, z) {
+    if (!solids.length)
+      G.traverse((o) => {
+        if (o.isMesh && o.material !== ink) solids.push(patches(o));
+      });
+    sim.updateWorldMatrix(true, false);
+    G.updateMatrixWorld(true);
+    const x1 = outX(S.px, S.pz),
+      z1 = outZ(S.px, S.pz),
+      x0 = outX(x, z),
+      z0 = outZ(x, z);
+    const a = tv(),
+      b = tv(),
+      A = tv(),
+      B = tv(),
+      C = tv(),
+      q = tv();
+    let best = 1,
+      hit = null;
+    for (const { o, p, I, L } of solids) {
+      if (!o.visible) continue;
+      INV.copy(o.matrixWorld).invert();
+      a.set(x0, y, z0).applyMatrix4(INV);
+      b.set(x1, S.py, z1).applyMatrix4(INV).sub(a);
+      const l = b.length();
+      if (l < 1e-5) continue;
+      RAY.origin.copy(a);
+      RAY.direction.copy(b).divideScalar(l);
+      {
+        // whole part first: cloth that moves is measured from a few of its points
+        BOX.makeEmpty();
+        const n = p.count,
+          e = L[0][3] == 9 ? 7 : 23;
+        for (let i = 0; i < n; i += e) BOX.expandByPoint(q.fromBufferAttribute(p, i));
+        BOX.getCenter(C);
+        const R = BOX.min.distanceTo(BOX.max) / 2 + 0.06;
+        if (q.copy(a).addScaledVector(RAY.direction, clamp(B.copy(C).sub(a).dot(RAY.direction), 0, l)).distanceToSquared(C) > R * R) continue;
+      }
+      for (const [i, e, c, r] of L) {
+        // nearest point of the puck's path to this patch
+        const t = clamp(q.copy(c).sub(a).dot(RAY.direction), 0, l);
+        if (r < 9 && q.copy(a).addScaledVector(RAY.direction, t).distanceToSquared(c) > r * r) continue;
+        for (let k = i; k < e; k += 3) {
+          A.fromBufferAttribute(p, I[k]);
+          B.fromBufferAttribute(p, I[k + 1]);
+          C.fromBufferAttribute(p, I[k + 2]);
+          if (RAY.intersectTriangle(A, B, C, true, q)) {
+            const d = q.distanceTo(a) / l;
+            if (d < best) {
+              best = d;
+              hit = q.clone().applyMatrix4(o.matrixWorld);
+            }
+          }
+        }
+      }
+    }
+    return hit && onTable(hit.x, hit.y, hit.z);
+  }
+  // Skate where you hold the puck. A deke passes through the edge of your reach and is gone; holding it out there, or pushing past the edge, leans you that way.
+  // Always at full speed: what goes sideways comes off what goes forward. Let the puck come back in and you head for the net from wherever you are.
+  function carve(dt) {
+    const w = Math.abs(S.tx),
+      side = Math.sign(S.tx) || S.hs || 1; // a thumb exactly on the middle counts for the side it came from, either hand
+    if (side != S.hs) {
+      S.hs = side;
+      S.hw = S.ov = 0;
+    }
+    // the further out, the harder the cut: a drift at first, a proper lean at full reach, everything he has beyond it
+    const past = S.ov / HOLD.past,
+      hard = HOLD.edge * Math.pow(clamp((w - HOLD.in) / (0.66 - HOLD.in), 0, 1), 1.25) + (1 - HOLD.edge) * past;
+    const back = S.lat * side < -0.8; // cutting back against the way you are going answers at once
+    S.hw = w > HOLD.in ? Math.min(S.hw + dt * (back ? 2.6 : 1 + 1.6 * past), HOLD.full + 0.1) : Math.max(0, S.hw - dt * 4);
+    const x = S.bz * arc.s * side, // how far out over the rink already
+      room = (1 - smooth(0.62, 0.92, arc.a * side)) * (1 - smooth(6.5, 9.5, x));
+    sp(S, 'lat', side * HOLD.v * smooth(HOLD.wait, HOLD.full, S.hw) * hard * room * smooth(3, 8, S.v), (back ? 5.6 : 4.4) + 1.2 * past, dt);
+    const d = (S.lat * dt) / Math.max(S.bz, 1.6);
+    turn(arc.a + d);
+    // he doesn't come round with you for free: he has to push across and turn to face you
+    gl.x = clamp(gl.x - gl.z * d * gl.slip, -0.88, 0.88);
+    gl.yl = clamp(gl.yl - d, -0.6, 0.6);
+    if (Math.abs(S.lat) > 4 && S.bz < 11) S.swung = true;
+  }
+  await breathe();
+  const HOLD = { in: 0.3, wait: 0.12, full: 0.36, v: 7.3, edge: 0.62, past: 0.42 };
+  function step(raw) {
+    {
+      const w = S.shot,
+        near =
+          S.mode == 'play' &&
+          ((S.phase == 'shot' && !(w?.w > 0) && S.pz < gl.z + 2) || ((S.phase == 'save' || S.phase == 'goal') && S.t - S.end + 2.1 < 0.1));
+      sp(S, 'ts', near ? 0.7 : 1, near ? 24 : 11, raw);
+    }
+    const dt = raw * S.ts;
+    let moved = false; // he only covers a frame's worth of ice once, even when the rush ends inside it
+    // What was just drawn: the puck's last stretch of flight against him as he stood in that picture. He is posed after the puck has moved, so a pad that closed
+    // over the stretch in the same frame was missed by the test in flight (about one goal in 150 went in through a pad). Before anything moves again, test that.
+    if (S.mode == 'play' && S.phase == 'shot' && S.shot && !(S.shot.w > 0) && S.shot.fz !== undefined && S.pz < gl.z + 1.1 && S.pz > gl.z - 1.3)
+      S.shot.late = solid(S.shot.fx, S.shot.fy, S.shot.fz);
+    S.t += dt;
+    if (S.mode == 'play' && !S.user) {
+      // the opening screen: nobody skating, just the goalie shifting about in his crease while the camera drifts
+      S.v = S.kick = 0;
+      S.bz = S.pz = 11.5;
+      S.bx = 0;
+      S.px = Math.sin(S.t * 0.55) * 1.1;
+      sp(gl, 'x', Math.sin(S.t * 0.55 - 0.5) * 0.26, 2.2, dt);
+      gl.v = gl._x || 0;
+      gl.eye = S.px;
+      gl.z += (1.15 - gl.z) * (1 - Math.exp(-dt * 2));
+      return;
+    }
+    if (S.phase == 'skate' && S.mode == 'play') {
+      S.v += (9 - S.v) * (1 - Math.exp(-dt * 2.6));
+      if (S.user) carve(dt);
+      S.bz -= Math.sqrt(S.v * S.v - S.lat * S.lat) * dt;
+      moved = true;
+    }
+    S.kick += ((S.phase == 'skate' && S.mode == 'play' ? smooth(4, 11, S.v) : 0) - S.kick) * (1 - Math.exp(-dt * 5));
+    if (S.kick > 0.2 && Math.random() < S.kick * 28 * dt)
+      spray(
+        S.bx + (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 1.3),
+        0.1 + Math.random() * 1.3,
+        S.bz - 3.5 - Math.random() * 2,
+        0,
+        0.2,
+        2,
+        1,
+        0.3,
+      );
+    // hands: springy follow of the thumb
+    if (S.phase == 'skate') {
+      dangle(dt);
+      if (S.mode == 'play') {
+        const l = trail[0],
+          wx = outX(S.px, S.pz),
+          wz = outZ(S.px, S.pz);
+        if (!l || Math.hypot(l[0] - wx, l[1] - wz) > 0.045) {
+          trail.unshift([wx, wz]);
+          trail.length = Math.min(trail.length, TN);
+        }
+      }
+      const gd = S.pz - gl.z,
+        dx = Math.abs(S.px - gl.x);
+      if (gd < (S.pokeTry ? 2 : 2.95) && gd > 0.9 && gl.bite <= 0 && gl.poke <= 0 && (S.pokeTry | 0) < 2 && S.mode == 'play') {
+        S.pokeTry = (S.pokeTry | 0) + 1;
+        if (Math.random() < 0.5) {
+          gl.poke = 1;
+          gl.pt = 0;
+        }
+      }
+      if (gl.poke > 0 && !gl.pt && gl.poke < 0.55) {
+        gl.pt = 1;
+        if (dx < 0.85 && gd < 2.05 && S.mode == 'play') {
+          S.kn = true;
+          finish('miss', say('poke'), '#8fd0ff');
+          gl.st = S.t;
+          S.spin = 8;
+          spray(S.px, 0, S.pz, S.px > gl.x ? 2 : -2, 1.4, 1, 16);
+          S.shot = { a: V(S.px, 0.02, S.pz), b: V(S.px + 3.2 * (S.px > gl.x ? 1 : -1), 0.02, S.pz + 2.6), T: 0.8, t: 0, done: true };
+        }
+      }
+      const wx = outX(S.px, S.pz);
+      if (S.mode == 'play' && outZ(S.px, S.pz) < 0.02 && Math.abs(wx) < 0.86) {
+        const x = S.px,
+          z = S.pz;
+        finish('goal', say('around'), '#ffb02e');
+        if (S.user) {
+          S.shots++;
+          score();
+        }
+        gl.st = S.t;
+        gl.side = Math.sign(x - gl.x) || 1;
+        S.bul = 0.7;
+        S.bx2 = wx;
+        S.by2 = 0.1;
+        S.shot = { a: V(x, 0.02, z), b: onTable(wx * 0.7, 0.02, -0.8), T: 0.22, t: 0, done: true, r: 1, k: 2, n: 0, v: 0, d0: 0, d1: 0.8 };
+      } else if ((S.pz < gl.z + 0.62 && dx < (gl.bite > 0 ? 0.72 : 0.98)) || S.pz < 0.02) {
+        if (S.pz < 0.02 && dx >= 0.72) finish('miss', say('wide'), '#8fd0ff');
+        else finish('miss', say('poke'), '#8fd0ff');
+        gl.st = S.t;
+        S.shot = { a: V(S.px, 0.02, S.pz), b: V(S.px + 3 * (S.px > gl.x ? 1 : -1), 0.02, S.pz + 4), T: 0.9, t: 0, done: true };
+      }
+    }
+    if (S.phase != 'skate' && dt) for (let n = Math.max(1, Math.ceil(dt * 240 - 0.01)), i = 0; i < n; i++) swap(S.face, 52, dt / n);
+    S.side = S.sd;
+    S.wob *= Math.exp(-dt * 5);
+    sp(gl, 'yl', 0, 5, dt);
+    sp(S, 'cy', 0, 7, dt);
+    sp(S, 'tilt', S.lat * 0.009, 7, dt); // the picture leans with you
+    // goalie brain: tracks late, and bites on a hard fake
+    const gap = S.pz - gl.z,
+      lv = sharp();
+    gl.cool -= dt;
+    gl.flinch = Math.max(0, gl.flinch - dt * 3.6);
+    gl.poke = Math.max(0, gl.poke - dt * 3);
+    if (S.mode == 'play') {
+      if (S.phase == 'skate' || S.phase == 'shot') gl.z += (clamp(0.42 + S.bz * 0.12, 0.75, 1.5) - gl.z) * dt * 2.4;
+      gl.eye += (S.px - gl.eye) * (1 - Math.exp(-dt * (gl.set > 0 ? 20 : gap < 4.5 ? 18 : 11)));
+      gl.set -= dt; // he sees the puck a beat late, so quick hands leave him behind
+      if (
+        S.phase == 'skate' &&
+        gap < 10 &&
+        gl.bite <= 0 &&
+        gl.cool <= 0 &&
+        Math.abs(S.vx) > 1.25 &&
+        Math.abs(S.px - S.ox0) > 0.32 &&
+        gl.seen != S.ox0
+      ) {
+        gl.seen = S.ox0;
+        sell(S.vx > 0 ? 'R' : 'L', Math.sign(S.vx), clamp((Math.abs(S.vx) - 1.25) / 2, 0, 1), gap, lv);
+      }
+      if (S.fk > 0) {
+        const was = S.fk;
+        S.fk = Math.max(0, S.fk - dt);
+        // the blade bites as he holds it back: a little snow off its edge, toward the net
+        if (was > FAKE - FN - 0.03 && S.fk <= FAKE - FN - 0.03 && S.phase == 'skate') spray(S.px, 0, S.pz - 0.12, S.pv - (S._bx || 0), 1.3, -3.2, 9, 0.6);
+        if (!S.fb && S.fk < FAKE - 0.16) {
+          SND && SND('fake');
+          S.fb = 1;
+          if (S.phase == 'skate' && gap < 11.5 && gl.bite <= 0 && gl.cool <= 0 && outZ(S.px, S.pz) < 17.6) believe(gap, lv);
+        }
+      }
+      if (S.phase == 'skate' && S.dm == 'drag' && !S.dg && gap < 10 && S.t - S.dt0 > 0.05) {
+        S.dg = 1;
+        const n = gl.mem.slice(-5).filter((m) => /[Dd]/.test(m)).length;
+        if (!S.sold && Math.abs(S.px) <= 0.28) S.moves += 'd';
+        if (n && Math.random() < 0.3 + n * 0.2) {
+          S.sold = true;
+          S.moves += 'd';
+          gl.bite = 0;
+          gl.set = 1.1;
+          gl.cool = 1;
+          gl.read = S.hand;
+        }
+      }
+      if (S.phase == 'skate' && S.dm == 'drag' && !S.sold && gap < 10 && gl.bite > 0 && gl.dir == Math.sign(S.px) && S.t - S.dt0 > 0.06) {
+        S.sold = true;
+        S.moves += 'D';
+        if (Math.random() < 0.5 - gl.mem.slice(-5).filter((m) => m.includes('D')).length * 0.15) ((gl.bite = Math.max(gl.bite, 0.62)), (gl.bt = 0.2), tell(gl.dir));
+      }
+      if (S.phase == 'skate' && S.dm == 'drag' && !S.sold && gap < 10 && gl.bite <= 0 && S.t - S.dt0 > 0.06) {
+        S.sold = true;
+        if (Math.abs(S.px) > 0.28) sell('D', Math.sign(S.px), 0.9, gap, lv);
+      }
+      const ang = clamp((gl.z / Math.max(S.pz, 0.5)) * 1.3, 0.16, 0.8);
+      let want;
+      const back = 1.2 + lv * 0.09;
+      if (gl.bite > 0) {
+        gl.bite -= dt;
+        want = gl.bite > gl.bt ? gl.dir * (S.dm == 'drag' ? 2.3 : 1.85) || gl.ba * LEAN.slide : clamp((gl.eye * ang - gl.x) * 4.2, -back, back);
+      } // sold, then scrambles back across on his knees
+      else if (S.phase == 'shot')
+        want = S.t - gl.st < Math.max(gl.set > 0 ? 0.06 : 0.14, gl.blind) ? gl.v : clamp((S.shot.b.x - gl.x) * 7, -2.3, 2.3); // reaction time
+      else if (S.phase == 'skate' && gap < 4) want = clamp((gl.eye * ang - gl.x) * 10, -3.2, 3.2);
+      else if (S.phase == 'skate')
+        want =
+          gl.set > 0
+            ? clamp((gl.eye * ang + gl.read * 0.1 - gl.x) * 8, -2.6, 2.6)
+            : clamp((gl.eye * Math.min(ang * 1.2, 0.6) + gl.lean * 0.1 - gl.x) * 4.5, -1.6, 1.6);
+      else want = 0;
+      gl.v += (want - gl.v) * (1 - Math.exp(-dt * (S.phase == 'shot' ? 16 : gap < 4 ? 11 : 7)));
+      gl.x = clamp(gl.x + gl.v * dt, -0.88, 0.88);
+      const D =
+        gl.bite > 0 ||
+        (S.phase == 'skate' && gap < 2.7) ||
+        (S.phase == 'shot' && S.t >= gl.st + gl.blind) ||
+        (S.phase == 'save' && S.t - gl.st < (gl.cover ? GUP.t + 0.3 : 0.7) && (gl.cover == 'C' || gl.d > 0.3)) || // (a save made on his feet is finished on his feet: he does not drop after the puck has already been stopped; a puck at his feet he still goes down to cover)
+        S.phase == 'goal'
+          ? 1
+          : 0;
+      gl.d += (D - gl.d) * (1 - Math.exp(-dt * (D ? (gl.set > 0 ? 15 : 9) : 4)));
+    }
+    {
+      const sh = (S.phase == 'shot' && S.t >= gl.st + gl.blind) || S.phase == 'goal' || S.phase == 'save',
+        tx = gl.sx || 0,
+        rq = gl.bite > 0 ? (gl.dir || gl.ba * LEAN.roll) * 0.75 : sh && S.t - gl.st < 1.1 ? clamp(tx * 1.6, -1, 1) : 0,
+        e = (k) => 1 - Math.exp(-dt * k);
+      if (S.mode == 'play') {
+        gl.reach += (rq - gl.reach) * e(9);
+        gl.kick += ((sh ? rq : gl.bite > 0 ? -gl.dir * 0.3 : 0) - gl.kick) * e(13);
+        gl.push += (clamp(gl.v * 0.75, -1, 1) - gl.push) * e(10);
+      }
+      gl.sad += ((S.phase == 'goal' && S.t - gl.st > 0.75 ? 1 : 0) - gl.sad) * e(3.5);
+      gl.yay += ((S.phase == 'save' && S.t - gl.st > 0.6 ? 1 : 0) - gl.yay) * e(5);
+    }
+    gl.hunch += ((S.phase == 'save' && gl.cover && S.t - gl.st < GUP.t ? 1 : 0) - gl.hunch) * (1 - Math.exp(-dt * (gl.cover ? 13 : 6)));
+    if (S.phase == 'save' && !gl.cover && S.t - gl.st > (gl.caught ? 0.3 : 0.55)) {
+      gl.tR = null;
+      gl.tL = gl.caught ? V(0.5, 0.98, 0.42) : null;
+    } else if (S.phase == 'save' && gl.cover && S.t - gl.st > GUP.t + 0.2) {
+      // the whistle has gone: he gathers it into the glove and gets up with it
+      gl.tR = null;
+      gl.tL = GUP.h;
+    } else if (S.phase == 'goal' && S.t - gl.st > 0.6) gl.tL = gl.tR = null;
+    else if (S.phase == 'miss' && S.t - gl.st > 0.45) gl.tL = gl.tR = null; // poked away or off the iron: his hands come back to the ready too (they stayed where they had reached)
+    if (S.phase == 'shot' && S.shot && gl.blind && S.t < gl.st + gl.blind) {
+      // hasn't picked it up: on a high one he starts to drop and his hands go with him
+      const h = S.shot.b.y > 0.62;
+      gl.tL = h ? V(0.37, 0.55, 0.36) : null;
+      gl.tR = h ? V(-0.4, 0.56, 0.34) : null;
+    }
+    else if (S.phase == 'shot' && S.shot) {
+      const s = S.shot,
+        k = clamp((s.a.z - gl.z - 0.2) / (s.a.z - s.b.z), 0, 1),
+        lx = mix(s.a.x, s.b.x, k) - gl.x,
+        y = clamp(mix(s.a.y, s.b.y, Math.sin(k * 1.57)), 0.25, 1.15);
+      if (lx > 0.03) gl.tL = V(clamp(lx, 0.14, 0.72), y - 0.05, 0.35);
+      else if (lx < -0.03) gl.tR = V(clamp(lx, -0.72, -0.14), y, 0.35);
+    }
+    for (const [h, w] of [
+      [gl.hL, gl.w0],
+      [gl.hR, gl.w1],
+    ])
+      if (w) h.lerp(w, 1 - Math.exp(-dt * (S.phase == 'shot' ? (gl.set > 0 ? 11 : gl.bite > 0 ? 5 : 7.5) : gl.cover ? (S.phase == 'save' && S.t - gl.st > GUP.t + 0.2 ? 4 : 17) : gl.tL || gl.tR ? 13 : 9)));
+    if (S.phase == 'skate' && S.mode == 'play') {
+      const r = S.px - gl.x,
+        w = gap < 3.4 && gl.bite <= 0;
+      gl.tL = w && r > 0.22 ? V(clamp(r, 0.36, 0.74), 0.52, 0.42) : null;
+      gl.tR = w && r < -0.22 ? V(clamp(r, -0.74, -0.36), 0.5, 0.42) : null;
+      if (gl.bite > 0 && !gl.dir) {
+        // down on a fake shot: his hands went down with him
+        gl.tL = V(0.4, 0.44, 0.38);
+        gl.tR = V(-0.42, 0.44, 0.36);
+      }
+    }
+    // flight
+    if (S.shot && !(S.shot.w > 0)) {
+      const s = S.shot,
+        x0 = S.px,
+        y0 = S.py,
+        z0 = S.pz;
+      s.t += dt;
+      const u = s.t / s.T;
+      if (S.phase == 'shot' || S.phase == 'miss') {
+        // in flight it holds its speed; knocked off the stick it slides away and slows on the ice, it doesn't stop dead
+        const v = Math.min(u * 0.5, 1),
+          q = S.phase == 'miss' ? v * (2 - v) : Math.min(u, 1);
+        S.px = mix(s.a.x, s.b.x, q);
+        S.pz = mix(s.a.z, s.b.z, q);
+        S.py = mix(s.a.y, s.b.y, Math.sin(q * 1.57));
+      }
+      const touch = S.phase == 'shot' && S.pz < gl.z + 1.1 && S.pz > gl.z - 1.3 ? // from a little further back: a pad that swung over the puck since the last frame still counts
+          s.late || solid(x0 - (S.px - x0) * 0.4, y0 - (S.py - y0) * 0.4, z0 - (S.pz - z0) * 0.4) : null;
+      s.late = null;
+      s.fx = x0;
+      s.fy = y0;
+      s.fz = z0;
+      if (touch) {
+        S.px = touch.x;
+        S.py = Math.max(0.02, touch.y);
+        S.pz = touch.z + 0.03;
+      }
+      if (S.phase == 'shot' && (touch || (!s.done && z0 >= (s.pl ??= Math.min(gl.z + 0.2, s.a.z - 0.05)) && S.pz < s.pl))) {
+        s.done = true;
+        const x = S.px - gl.x,
+          y = S.py,
+          a = Math.abs(x),
+          d = gl.d,
+          hit =
+            !!touch ||
+            (a < 0.33 && y < mix(1.5, 1.12, d) && !(a < 0.07 && y < 0.3 && d < 0.45)) ||
+            (y < 0.34 && a < mix(0.33, 0.95, d)) ||
+            Math.hypot(x - gl.hL.x, y - gl.hL.y - 0.05) < (gl.set > 0 ? 0.22 : 0.2) ||
+            Math.hypot(x - gl.hR.x, y - gl.hR.y) < (gl.set > 0 ? 0.22 : 0.2);
+        if (hit) {
+          const gv = y > 0.42 && x > 0.03,
+            bl = y > 0.42 && x < -0.03;
+          gl.st = S.t;
+          gl.caught = gv;
+          if (gv) {
+            gl.hL.lerp(V(x - 0.03, y - 0.12, 0.27), 0.85);
+            gl.tL = V(Math.max(x + 0.05, 0.24), y - 0.2, 0.27);
+          }
+          finish('save', say(gv ? 'glove' : bl ? 'blocker' : y < 0.36 && a > 0.06 ? 'pad' : 'chest'), '#8fd0ff');
+          const ch = !gv && !bl && !(y < 0.36 && a > 0.06),
+            pd = !gv && !bl && !ch;
+          gl.ks = pd ? Math.sign(x) || 1 : 0;
+          if (pd) $('call').lastChild.textContent = a > 0.3 ? 'Kick save' : 'Pad';
+          gl.cover = ch ? (y > 0.45 ? 'T' : 'C') : '';
+          if (ch) {
+            $('call').lastChild.textContent = gl.cover == 'T' ? 'Smothered it' : 'Covered up';
+          }
+          const o = a < 0.2 ? (x < 0 ? -1 : 1) * 0.8 : Math.sign(x) * 1.9;
+          S.shot = { a: V(S.px, S.py, gl.z + 0.32), b: V(S.px + o, 0.02, gl.z + 1.3), T: 0.5, t: 0, done: true, r: 1, hold: gv, k: gv ? 0 : 1, n: 0, v: 0 };
+          if (!pd) S.spin = clamp(S.spin + Math.sign(o) * 5, -9, 9); // it comes off him turning
+          if (ch) {
+            S.shot.k = 0;
+            S.shot.hold = gl.cover == 'T';
+            S.shot.b = V(gl.x + clamp(x * 0.7, -0.2, 0.24) + 0.06, 0.018, gl.z + 0.66);
+            S.shot.T = 0.26;
+            const p = V(gl.x + clamp(x * 0.6, -0.16, 0.18) + 0.02, 0.62, gl.z + 0.24).sub(G.position);
+            gl.chest = p;
+            gl.tR = V(-0.3, gl.cover == 'T' ? 0.5 : 0.3, 0.42);
+            gl.tL = gl.cover == 'T' ? p.clone().add(V(0.05, -0.1, 0.13)) : V(S.shot.b.x - gl.x + 0.0, 0.0, 0.54);
+          }
+          if (pd) {
+            const e = gl.ks;
+            S.shot.b = V(S.px + e * 3.6, 0.018, gl.z + 1.15);
+            S.shot.T = 0.6;
+            S.spin = e * 9;
+            gl.reach = e * 0.9;
+            spray(gl.x + e * 0.75, 0, gl.z + 0.2, e * 2.6, 1.9, 0.7, 26, 0.9);
+          }
+          if (bl) {
+            gl.hR.lerp(V(x + 0.03, y - 0.03, 0.3), 0.9);
+            gl.tR = V(x - 0.14, y + 0.06, 0.42);
+          }
+          spray(S.px, S.py, gl.z + 0.3, x * 2, 1, 1.5, gv ? 3 : 12);
+        }
+      }
+      if (S.phase == 'shot' && u >= 1 && s.iron) {
+        // off the frame, or past it
+        const k = s.iron,
+          e = Math.sign(s.nx) || 1,
+          x = s.nx,
+          y = s.b.y,
+          R = Math.random();
+        if (k == 'postin' || k == 'barin') {
+          finish('goal', say(k), '#ffb02e');
+          S.bul = 1;
+          S.bx2 = x * (k == 'postin' ? 0.55 : 0.8);
+          S.by2 = Math.min(y, 0.95);
+          S.shot = { a: s.b.clone(), b: onTable(x * (k == 'postin' ? 0.3 : 0.85), 0.02, k == 'postin' ? -0.6 : -0.45), T: 0.36, t: 0, done: true, r: 1, k: 2, n: 0, v: 0, d0: 0, d1: k == 'postin' ? 0.6 : 0.45 };
+        } else {
+          finish('miss', say(k), '#8fd0ff');
+          gl.st = S.t;
+          S.cheer = Math.max(S.cheer, 0.2); // the building gasps
+          S.shot =
+            k == 'post'
+              ? { a: s.b.clone(), b: onTable(e * (2.3 + R * 1.4), 0.018, 1.2 + R * 1.6), T: 0.7, t: 0, done: true, r: 1, k: 1, n: 0, v: 0 } // out to the corner
+              : k == 'bar'
+                ? { a: s.b.clone(), b: onTable(x * 0.5 + (R - 0.5) * 0.8, 0.018, 1.1 + R * 0.9), T: 0.55, t: 0, done: true, r: 1, k: 1, n: 0, v: 0 } // straight down and out through the crease
+                : k == 'side'
+                  ? { a: s.b.clone(), b: onTable(e * 1.13, 0.018, -0.7), T: 0.3, t: 0, done: true, r: 1, k: 1, n: 0, v: 0 } // along the outside of the net
+                  : { a: s.b.clone(), b: onTable(x * 1.15, 0.018, -2.7), T: 0.5, t: 0, done: true, r: 1, k: 1, n: 0, v: 0 }; // over everything, down behind the net
+          if (k == 'side') {
+            S.bul = 0.55;
+            S.bx2 = e * 0.93;
+            S.by2 = y;
+          }
+        }
+        S.spin = clamp(S.spin - e * 7, -9, 9);
+        if (k != 'side' && k != 'high') spray(s.b.x, s.b.y, s.b.z, -e * 0.8, 0.9, 1.3, 9, 0.5);
+        if (k[0] == 'b' && x * S.hand < -0.12) popBottle(x); // the bar rings and his water bottle jumps off
+      } else if (S.phase == 'shot' && u >= 1) {
+        finish('goal', say(s.b.y > 0.8 && s.nx * S.hand < -0.12 ? 'bottle' : S.moves == 'F' && S.py <= 0.75 ? 'wrong' : S.moves.length >= 2 || S.dragged ? (S.py > 0.75 && performance.now() % 2 < 1 ? 'top' : 'dangle') : S.py > 0.75 ? 'top' : gl.late > 0.3 ? 'snipe' : gl.x * s.b.x < -0.05 ? 'wrong' : S.moves.length ? 'dangle' : 'clean'), '#ffb02e');
+        S.bul = 1;
+        S.bx2 = s.nx;
+        S.by2 = s.b.y;
+        if (s.b.y > 0.8 && s.nx * S.hand < -0.12) popBottle(s.nx); // top shelf, where he keeps the water bottle
+        S.shot = { a: s.b.clone(), b: onTable(s.nx * 0.8, 0.02, -0.75), T: 0.4, t: 0, done: true, r: 1, k: 2, n: 0, v: 0, d0: 0.1, d1: 0.75 };
+      }
+      if (S.shot.hold) {
+      } else if (S.shot.r) {
+        const w = S.shot,
+          u = Math.min(w.t / w.T, 1),
+          n = w.n;
+        let q = u;
+        if (w.k == 1) {
+          // loose off the goalie: it drops as things drop, skips once or twice, and slides out to rest on the ice
+          const v = Math.min(w.t / (2 * w.T), 1);
+          q = v * (2 - v);
+          S.py = w.b.y + hop(w, w.t, w.a.y - w.b.y);
+        } else if (w.k == 2) {
+          // in the net: the mesh takes the speed out of it, then it drops down the back of the net
+          q = 1 - (1 - u) * (1 - u) * (1 - u);
+          S.py = w.b.y + hop(w, w.t - 0.07, w.a.y - w.b.y);
+          const x = outX(mix(w.a.x, w.b.x, q), mix(w.a.z, w.b.z, q)) / 0.96,
+            deep = mix(1.1, 0.56, clamp((S.py - 0.04) / 1.16, 0, 1)) * Math.pow(Math.max(0.02, 1 - x * x), 0.3) - 0.13; // how far back the net lets it go at this height
+          q = Math.min(q, (deep - w.d0) / (w.d1 - w.d0));
+        } else S.py = mix(w.a.y, w.b.y, q * q);
+        S.px = mix(w.a.x, w.b.x, q);
+        S.pz = mix(w.a.z, w.b.z, q);
+        if (w.n > n) S.wob = Math.min(1, S.wob + w.v * 0.22); // it lands on its edge and rattles flat
+        if (w.n > n) SND && SND('land', w.v);
+        if (w.n) S.spin *= Math.exp(-dt * (w.k == 2 ? 7 : 1.8)); // and the ice slowly takes the spin off it
+      }
+    }
+    if (!S.user && S.end && S.t > S.end - 0.4) $('call').classList.remove('on');
+    S.swing = Math.max(0, S.swing - dt * 2.6);
+    if (S.phase != 'skate' && S.mode == 'play') {
+      S.veer = S.veer || ((S.bx + (S._bx || 0) * 0.35 - gl.x) * S.hand >= 0 ? S.hand : -S.hand); // round him on the side he is already heading for; dead level, the side his body is on
+      // hockey stop: glide in at full speed, throw the feet sideways, dig in and scrape to a halt
+      const BR = 7.6,
+        on = S.bz < BR && S.v > 0;
+      if (on && !S.sk0) {
+        S.sk0 = S.bz;
+        // room to stop in: 3 m from out here, about 1.8 m right in tight
+        S.stopD = clamp(1.7 + (S.bz - 4.4) * 0.45, 1.5, 3.2);
+        S.stopZ = S.bz - S.stopD;
+        S.stopV = S.v;
+        S.skT = S.t;
+        S.dl = 0;
+        S.stopX = S.veer * Math.max(mix(2.2, 1.05, smooth(2.4, 4.3, S.stopZ)), S.veer * (S.bx + (S._bx || 0) * 0.3));
+        S.hard = 1 - smooth(1.5, 2.6, S.stopD); // no room left: dig in harder
+        SND && SND('stop', S.hard);
+      }
+      if (on) {
+        // speed follows the ground left to cover, so it bites hard, bleeds off and always ends on the mark
+        const left = Math.max(0, S.bz - S.stopZ) / S.stopD,
+          goal = S.stopV * Math.pow(1 - Math.pow(1 - Math.min(1, left), 1.72 - S.hard * 0.3), 0.66), // keeps gliding while the feet come round, then the edges bite
+          v0 = S.v;
+        S.dl += dt * 260; // the edges take hold over a tenth of a second, not all at once
+        S.v = goal < 0.1 ? 0 : Math.min(S.v, Math.max(goal, S.v - S.dl * dt));
+        if (dt) S.dc = clamp((v0 - S.v) / dt / 15, 0, 1.2);
+      } else S.dc = 0;
+      if (!moved) S.bz -= dt * S.v;
+      {
+        // the body hangs back against the pull of the edges, and rocks up over the feet when it lets go
+        const n = Math.max(1, Math.ceil(dt * 240)),
+          e = dt / n;
+        for (let i = 0; i < n; i++) {
+          S._ln = (S._ln || 0) + ((S.dc - S.ln) * 100 - 12.5 * (S._ln || 0)) * e;
+          S.ln += S._ln * e;
+        }
+      }
+      if (!moved && (S.v > 0.3 || Math.abs(S._bx || 0) > 0.02))
+        sp(S, 'bx', S.v > 0.3 ? S.stopX || S.veer * 1.6 : S.bx + (S._bx || 0) * 0.12, S.v > 0.3 ? (S.sk0 ? 5.2 : 2.6) : 9, dt);
+      const sq = !!S.sk0;
+      sp(S, 'by', sq ? clamp(S.ya || 0, -1.25, 1.25) * 0.9 + S.veer * 0.1 : 0, sq ? 15 : 7, dt);
+      sp(S, 'skid', sq ? smooth(-0.03, 0.1, S.t - S.skT) : 0, 19 + S.hard * 4, dt);
+      // light on the feet as they swing round, then sink into the edges. The sinking eases in as well as out: a body can't drop faster than it falls
+      sp(S, 'br0', on && S.skid > 0.3 ? 0.7 + 0.3 * smooth(0, 4, S.v) : 0, on ? 11 : 5, dt);
+      S.br = S.br0 * S.br0 * (3 - 2 * S.br0);
+      if (on && S.v > 0.25) {
+        // shaved ice off both blades, thrown the way we were going: it breaks off the lip of the plume, flies on ahead and lies where it lands
+        const w = S.v / 9,
+          bite = smooth(0.15, 0.6, S.br) * smooth(0, 0.5, S.dc),
+          fx = -Math.sin(S.hd),
+          fz = -Math.cos(S.hd);
+        S.spr = (S.spr || 0) + dt * (120 + w * (2600 + S.hard * 1200)) * bite;
+        const n = S.spr | 0;
+        S.spr -= n;
+        for (let q = 0; q < n; q++) {
+          const dust = q % 9 == 0 && w > 0.25,
+            { a } = legs[dust || q % 5 < 3 ? (S.veer > 0 ? 0 : 1) : S.veer > 0 ? 1 : 0],
+            l = Math.random() - 0.5,
+            tx = -Math.sin(a.rotation.y),
+            tz = -Math.cos(a.rotation.y),
+            x = a.position.x + tx * l * 0.34 + fx * 0.07,
+            z = a.position.z + tz * l * 0.34 + fz * 0.07,
+            f = Math.random(),
+            go = S.v * (1 + f * 0.22) + 0.3 + f * f * 1.6,
+            fan = l * (1.6 + w * 3.6);
+          if (dust) puff(x + fx * 0.12, z + fz * 0.12, fx * (S.v + 0.5 + f) + tx * fan, 0.3 + w * 1.5 * f, fz * (S.v + 0.5 + f) + tz * fan, 0.035 + w * 0.045);
+          else {
+            spray(x, 0, z, fx * go + tx * fan, 0.2 + w * 3 * f, fz * go + tz * fan, 1, f > 0.88 ? 2 : 0.7 + w * 0.6 * f, 1);
+          }
+        }
+      }
+      if (!on && S.v == 0 && !S.rest) S.rest = S.t;
+      sp(S, 'up', S.rest ? 1 : 0, 5, dt);
+      if (S.end && !S.wait && S.rest && S.t > S.rest + (S.user ? 0.35 : 1.1) && S.t > S.end - (S.user ? (S.phase == 'goal' ? 1.35 : 0.9) : 0)) {
+        if (S.user) {
+          S.wait = true;
+          screen('wait');
+        } else reset();
+      }
+    }
+    if (S.phase == 'shot' && S.shot.w > 0) windup(S.shot, dt);
+    if (bottle.live & 1) flyBottle(dt);
+    if (S.bul > 0) {
+      S.bul = Math.max(0, S.bul - dt * 1.7);
+      bulge(S.bx2, S.by2, Math.sin(S.bul * 9) * S.bul * S.bul * 0.3 + S.bul * 0.1);
+    }
+    S.cheer += (0.03 - S.cheer) * dt * 0.5;
+    S.lamp = Math.max(0, S.lamp - dt * 0.45);
+    fall(dt);
+  }
+  // ---------- first-person rig (solved in left-shot space, mirrored for right) ----------
+  const mx = new T.Matrix4();
+  // side: +1 right hand, -1 left hand. That sign decides which way the wrist lies, so each glove is always the correct hand.
+  // GS: glove size, top and low. The top glove sits nearer the eyes, so it is a touch smaller and leaves the shaft in view.
+  const BULK = { arm: 1.22, glove: 1.09, leg: 1.15 }; // how thick the skater's own sleeves, gloves and legs are drawn (1: as sculpted)
+  const GS = [1.2 * BULK.glove, 1.27 * BULK.glove],
+    gsv = V(),
+    put = (g, x, y, z, o, s) => {
+      mx.makeBasis(x, y, z)
+        .scale(gsv.set(s, s, s))
+        .setPosition(o);
+      g.matrix.copy(mx);
+      g.matrixWorldNeedsUpdate = true;
+    };
+  // One arm: the glove closes on the shaft, the elbow comes from two fixed bones, and the body leans the shoulder in when the hand is far.
+  const ARM_U = 0.34,
+    ARM_F = 0.36,
+    // the shaft lies diagonally across the palm, from the first finger to the heel of the hand: more in the top hand, which holds the butt end
+    GRIP = [0.9, 0.35],
+    // and it shifts a little in the palm (this far back, this far up) before the wrist has to bend
+    GRIPV = [
+      [0.3, 0.12],
+      [0.2, 0.2],
+    ],
+    TROLL = 0.65; // the top hand lies over the shaft, back of the hand up: turned this far round it from square to the forearm
+  const TOPG = 0.8,
+    TOPAT = [0.0112, 0.0127];
+  await breathe();
+  const gb = V(),
+    gw = V(),
+    hx = V(),
+    hy = V(),
+    gj = V(),
+    gS = V(),
+    gE = V(),
+    gf = V(),
+    gq = V(),
+    gat = V(),
+    gx = V(),
+    gz = V(),
+    gy = V();
+  await breathe();
+  let stride = 0;
+  function setGlove(g, sl, on, shaft, back, side, body, pole, dt, open) {
+    const b = gb.copy(back).addScaledVector(shaft, -back.dot(shaft)).normalize(),
+      w = gw,
+      j = gj,
+      S0 = gS,
+      E = gE,
+      f = gf,
+      q = gq,
+      hi = side > 0 ? 0 : 1,
+      gs = GS[hi];
+    // the shoulders and elbows trail the hands a touch, so a quick deke starts in the wrists and rolls up the arm
+    q.set(on.x - S.bx * S.hand, on.y, on.z - S.bz);
+    if (g.run !== S.run) {
+      g.run = S.run;
+      g.lag = q.clone();
+      g.roll = g.cz = undefined;
+      g.tilt = GRIP[hi];
+      g._tilt = 0;
+      g.slip = g._slip = 0;
+      g.v = S.ovx;
+    }
+    if (dt > 0) {
+      // a hard pull drags the hand a little way along the shaft, then the grip settles back
+      const hard = S.phase == 'skate' ? smooth(12, 90, Math.abs(S.ovx - g.v) / dt) : 0;
+      g.v = S.ovx;
+      sp(g, 'slip', hard * (side > 0 ? 0.006 : 0.022), hard > 0.3 ? 16 : 9, dt);
+    }
+    g.lag.lerp(q, 1 - Math.exp(-dt * 9));
+    f.copy(g.lag).sub(q);
+    f.multiplyScalar(0.4 / (1 + f.length() * 2));
+    body.add(f);
+    pole.addScaledVector(f, 2);
+    body.y += Math.sin(stride * 2 + side) * 0.012 * S.go;
+    body.x += Math.sin(stride) * 0.02 * S.go;
+    for (let n = 0; n < 2; n++) {
+      const ct = Math.cos(g.tilt),
+        st = Math.sin(g.tilt);
+      w.copy(shaft).cross(b).multiplyScalar(side);
+      hx.copy(w).multiplyScalar(ct).addScaledVector(shaft, st);
+      hy.copy(shaft).multiplyScalar(ct).addScaledVector(w, -st);
+      // the shaft runs through the middle of the fist; the top glove is sculpted with its fist turned TOPG on the heel of the hand, round the point TOPAT
+      if (side > 0)
+        gat
+          .copy(on)
+          .addScaledVector(shaft, g.slip)
+          .addScaledVector(hx, -TOPAT[0] * gs)
+          .addScaledVector(hy, -TOPAT[1] * gs);
+      else
+        gat
+          .copy(on)
+          .addScaledVector(shaft, g.slip);
+      put(g.h, hx, hy, b, gat, gs);
+      j.set(0.078, 0.02, 0.03).applyMatrix4(g.h.matrix);
+      // shoulder: where the body carries it, pulled in softly so the arm never runs out of length, and kept back so it never folds shut
+      q.copy(body).sub(j);
+      const d0 = q.length(),
+        k = d0 / (ARM_U + ARM_F),
+        d = open * (ARM_U + ARM_F) * (k > 0.8 ? 0.8 + 0.17 * (1 - Math.exp((0.8 - k) / 0.35)) : 0.57 + 0.23 * Math.pow(k / 0.8, 1.7));
+      q.multiplyScalar(1 / d0);
+      S0.copy(j).addScaledVector(q, d);
+      const a = (ARM_F * ARM_F - ARM_U * ARM_U + d * d) / (2 * d),
+        h = Math.sqrt(Math.max(0, ARM_F * ARM_F - a * a));
+      E.copy(pole).addScaledVector(q, -pole.dot(q)).normalize().multiplyScalar(h).addScaledVector(q, a).add(j);
+      f.copy(E).sub(j).normalize();
+      if (!n) {
+        // a wrist only folds so far: past that the whole hand rolls round the shaft
+        const fb = f.dot(b),
+          fw = f.dot(w),
+          flat = Math.hypot(fb, fw),
+          z = Math.atan2(fb, fw),
+          // measured from where that side of the grip never goes, so the roll never flips over
+          l = side > 0 ? 0.5 : 0, // the lower wrist stays straight: that hand turns round the shaft with the forearm
+          y = side < 0 && z < -1.9 ? z + 6.2832 : z,
+          roll = 1.45 * Math.tanh((Math.sign(y) * Math.max(0, Math.abs(y) - l) * smooth(side > 0 ? 0.3 : 0.15, side > 0 ? 0.65 : 0.6, flat)) / 1.45) * (side > 0 ? 1 - smooth(2.3, 3, Math.abs(y)) : 1), // a hand only turns so far round the stick (the top one lets go of the turn where it would have to flip right over, so it never snaps round)
+          tilt = GRIP[hi] + clamp((Math.atan2(f.dot(shaft), flat) - GRIP[hi]) * 0.8, -GRIPV[hi][0], GRIPV[hi][1]);
+        if (g.roll === undefined) ((g.roll = roll), (g._roll = 0));
+        else if (dt > 0) sp(g, 'roll', roll, 13, dt); // starts and stops softly
+        b.applyAxisAngle(shaft, hi ? g.roll : -TROLL - (g.roll < 0 ? g.roll * 0.4 : g.roll));
+        // and the shaft shifts in the palm to line the hand up with the forearm
+        if (dt > 0) sp(g, 'tilt', tilt, 14, dt);
+      }
+    }
+    const x = gx.copy(f).multiplyScalar(6).add(hx).normalize(),
+      z = gz.copy(b).addScaledVector(x, -b.dot(x)).normalize(),
+      cz = (g.cz ??= z.clone()),
+      sk = S.phase == 'skate';
+    if (dt > 0) {
+      // with the hand folded in, the cuff has no clear side to face: it turns there at an even pace, never in a flash
+      cz.addScaledVector(x, -cz.dot(x)).normalize();
+      const an = Math.atan2(gy.crossVectors(cz, z).dot(x), cz.dot(z));
+      z.copy(cz).applyAxisAngle(x, clamp(an * (1 - Math.exp(-dt * (sk ? 34 : 18))), (sk ? -8 : -4) * dt, (sk ? 8 : 4) * dt));
+    }
+    cz.copy(z);
+    put(g.c, x, gy.copy(z).cross(x).multiplyScalar(side), z, j, gs);
+    // the sleeve carries on past the shoulder to the player's own chest, out of sight below the eyes, so an outstretched arm never shows an end
+    // (on a shot the low arm reaches out: there it drops away steeply, so it leaves the picture at the bottom, not as one long tube across it)
+    const out = hi ? S.reach : 0;
+    q.set(S.bx * S.hand + side * 0.3, Math.min(1.2, S0.y - 0.05) - out * 0.4, Math.max(S.bz + 0.62, S0.z + 0.32));
+    armSkin(sl, q, S0, E, gat.copy(j).addScaledVector(x, 0.098 * gs), side * S.yw * 0.35);
+    const A = (g.arm ??= [V(), V(), V(), V()]); // read by the test tools
+    A[0].copy(S0);
+    A[1].copy(E);
+    A[2].copy(j);
+    A[3].copy(hx);
+  }
+  // A point (o = 1) or a direction (o = 0) given as across, up and ahead of the eyes, put into the skater's own frame (turned with the body in the stop, mirrored for the other hand)
+  function eyeOwn(v, x, y, z, o) {
+    const h = S.hand,
+      cy = Math.cos(S.ya),
+      sy = Math.sin(S.ya),
+      cp = Math.cos(S.nod),
+      sn = Math.sin(S.nod),
+      cb = Math.cos(S.by),
+      sb = Math.sin(S.by),
+      X = x * cy + y * sy * sn - z * sy * cp + o * h * S.cx,
+      Z = -x * sy + y * cy * sn - z * cy * cp + o * S.ln * 0.17;
+    return v.set((X * cb - Z * sb + o * S.bx) * h, (y * cp + z * sn + o * cam.position.y) / (o ? inner.scale.y : 1), X * sb + Z * cb + o * S.bz);
+  }
+  await breathe();
+  const STOPLEG = 0.7;
+  await breathe();
+  const CUP = 0.36; // how far the blade leans over the puck in a toe drag (rad)
+  let toeBit = 0; // (drawn only) whether the toe had already bitten the puck on the last frame
+  const DCUP = 0.24; // and while stickhandling, on either side of it
+  // where the blade's lower edge is measured to sit it on the ice (see poseGear): half way along and near the toe, each as how far it has curled across, how far up the face and how far along
+  const SEAT = { cm: CURVE * Math.pow(0.28 / 0.78, 1.75), zm: BLEN * 0.5, ct: CURVE * Math.pow(0.68 / 0.78, 1.75), bt: 0.0078, zt: BLEN * 0.9 },
+    seatQ = new T.Quaternion();
+  await breathe();
+  const LIE = 0.55, // angle between shaft and ice
+    BEND = 0.8; // angle between blade and shaft: it never changes, so rolling the wrists is what turns the blade
+  // Shaft flex, a springy bow with a forward (bf) and a sideways (bl) part: loaded by a shot or a hard pull, it whips back when let go
+  function bend(dt, h) {
+    if (!dt) return;
+    const s = S.shot,
+      load = S.phase == 'shot' && s?.w > 0 ? smooth(0.15, 0.85, 1 + s.t / s.w) : S.fk > 0 ? S.fw : 0,
+      sk = S.phase == 'skate',
+      tf = load * 0.3 - (sk ? S.td * clamp(-S.ovy * 0.04, 0, 0.09) : 0),
+      ax = sk ? clamp((S.ovx - (S.ovl ?? S.ovx)) / dt, -160, 160) * 0.0006 * h : 0,
+      n = Math.max(1, Math.ceil(dt * 240)),
+      e = dt / n,
+      w = S.phase == 'shot' && !load ? 70 : 46, // let go, it springs straight as the puck leaves and whips on past
+      z = load ? 1.4 : 0.55;
+    S.ovl = S.ovx;
+    for (let i = 0; i < n; i++) {
+      S.vf += ((tf - S.bf) * w * w - z * w * S.vf) * e;
+      S.bf += S.vf * e;
+      S.vl += ((ax - S.bl) * 900 - 48 * S.vl) * e;
+      S.bl += S.vl * e;
+    }
+  }
+  // How the feet are being used: go = striding (0 is a two-foot glide), cv = lean into the turn, hd = the way the body is really travelling
+  function skate(dt) {
+    const v = (S._bx || 0) + S.lat,
+      on = S.phase == 'skate' && S.mode == 'play';
+    if (S.crun != S.run) {
+      S.crun = S.run;
+      S.cvx = v;
+    }
+    const a = dt > 1e-4 ? (v - S.cvx) / dt : 0;
+    S.cvx = v;
+    sp(S, 'cv', S.mode == 'play' && !S.sk0 ? clamp(a * 0.034 + S.lat * 0.034, -0.4, 0.4) : 0, 11, dt);
+    if (S.v > 1.5) sp(S, 'hd', S.mode == 'play' ? clamp(Math.atan2(-v, Math.sqrt(Math.max(1, S.v * S.v - S.lat * S.lat))), -0.7, 0.7) : 0, 14, dt);
+    if (S.v > 0.6)
+      sp(S, 'lb', S.by, 20, dt), (S.lt = S.lb + (S._lb || 0) / 20);
+    else sp(S, 'lb', S.lt, 20, dt); // once stopped the feet are planted, whatever the head does
+    sp(S, 'busy', on ? clamp((Math.abs(v) - 0.5) / 1.6, 0, 1) : 0, 4, dt);
+    // gliding in, the hips open to the side the puck is carried on (a little to the forehand when it is in front of him): unhurried, so quick hands don't shuffle the feet
+    sp(S, 'opn', on ? clamp((S.px - S.bx) / GLD.w - GLD.fh * S.hand, -1, 1) : 0, on ? GLD.k : 2, dt); // (he shoots from the stance he was in: it is let go of slowly)
+    // long pushes up the ice, then feet apart and on the edges once there is a goalie to beat
+    sp(S, 'go', on ? smooth(6.5, 10.5, S.bz - gl.z) * (1 - S.busy * 0.35) : 0, on ? 6 : 9, dt);
+    stride += dt * mix(STR.fast, 5.7, smooth(4.2, 8.6, S.v)) * (S.go > 0.02 || legs[0].g + legs[1].g > 0.02 ? 1 : 0); // short quick strides off the mark, long ones at speed
+    // a push once begun is finished: each leg keeps the drive it set off with until it is back under him, and sets off again only from far enough out to be home before he is on the goalie (g0..g1 m);
+    // so the last stride into the glide is a whole one, not a row of smaller and smaller ones. (Under the hip nothing of the stride shows, so the drive can change there unseen.)
+    for (const o of legs) {
+      const c = (((stride / 6.28319 + (o.s > 0 ? 0 : 0.5)) % 1) + 1) % 1,
+        to = S.go * smooth(STR.g0, STR.g1, S.bz - gl.z);
+      if (!on) sp(o, 'g', 0, 9, dt); // (once the puck is gone the legs are let go of the way the striding is)
+      else (o.g = c < STR.p0 - 0.04 || c > STR.rz ? to : Math.max(o.g, Math.min(to, o.g + dt * 6))), (o._g = 0);
+    }
+    // ice off the edges: a flick out and back as each push finishes, a thin curl off the outside foot in a hard turn
+    if (on && dt > 1e-4)
+      for (const o of legs) {
+        const p = o.a.position,
+          carve = o.s * S.cv < 0 ? clamp(Math.abs(S.cv) * 5 - 0.7, 0, 1) * (1 - S.go) : 0;
+        if (Math.random() < 90 * dt * smooth(0.55, 0.95, o.push || 0)) spray(p.x + o.way * 0.03, 0, p.z, o.way * 1.9, 1.1, -S.v * 0.7, 1, 0.6); // off the edge that is pushing, the way it pushes
+        if (Math.random() < 110 * dt * carve) spray(p.x + o.s * 0.03, 0, p.z - 0.1, o.s * 2.2, 1.3, -S.v * 0.86, 1, 0.65);
+        if (Math.random() < 9 * dt * (carve + smooth(0.6, 1, o.push || 0))) puff(p.x + o.way * 0.06, p.z - 0.1, o.way * 1.7, 0.25, -S.v * 0.8, 0.045);
+      }
+  }
+  // The stride: when a leg starts to push (p0) and is right out (p1), when it leaves the ice (r0), is back in beside the other (rx) and forward under the hip again (rz);
+  // how far out and back it drives (m), how far the toe turns out (rad; q times that for the first quick strides), how much it rolls on to the inside edge,
+  // how high it comes home and how far the heel leads, how far the other foot and the hips move under him, how far he sits into the push;
+  // crossing over in a turn: how far the inside foot pushes under him (xu), where the outside foot lands across (xc) and ahead (fc), how far back it drives from there (zc), how much higher it steps (over)
+  const STR = { p0: 0.14, p1: 0.5, r0: 0.52, rx: 0.78, rz: 0.9, x: 0.4, z: 0.25, yaw: 0.5, q: 1.5, edge: 0.4, up: 0.06, heel: 0.36, in: 0.035, hip: 0.045, sit: 0.025, xu: -0.26, xc: 0.095, zc: 0.44, fc: 0.24, over: 0.05, fast: 8.8, short: 0.8, drive: 0.6, g0: 12.4, g1: 13.4 };
+  // The glide in on the goalie: how far across the puck must be for the hips to be right open to it (m), how far open they are with it in front of him, how quickly they come round;
+  // how far the foot on the puck's side trails and the other leads (m), how far both toes turn to the puck and how much further the trailing one turns out (rad)
+  const GLD = { w: 0.45, fh: 0.3, k: 5, z: 0.08, yaw: 0.12, out: 0.07 };
+  await breathe();
+  const bell = (a, b, t) => (t <= a || t >= b ? 0 : Math.sin(((t - a) / (b - a)) * Math.PI));
+  function poseLegs() {
+    const go = S.go,
+      k0 = S.skid,
+      cs = Math.cos(S.hd),
+      sn_ = Math.sin(S.hd),
+      // in the stop the feet kick out ahead, to the side the arms leave open
+      fd = 0.84 - S.hard * 0.14,
+      gx = Math.cos(S.lb) * S.hand * 0.33 - Math.sin(S.lb) * fd,
+      gz = -Math.sin(S.lb) * S.hand * 0.33 - Math.cos(S.lb) * fd,
+      // the edges grab and let go many times a second while they scrape
+      dig = S.br * smooth(0.2, 3, S.v) * (0.8 + S.hard * 0.5),
+      turnTo = S.lat < 0 ? -1 : 1,
+      turnIn = smooth(0.5, 3.4, Math.abs(S.lat)),
+      opn = S.opn * (1 - go);
+    legs.forEach((o) => {
+      const { s, a, hip, pole } = o,
+        // one full cycle per leg: ride it under the body, push out and back, lift and bring it home
+        // (the leg drives out to the side and back with the toe turned out, on its inside edge; it comes home in a loop, in first and low, then forward
+        // under the hip; meanwhile the other foot carries him, a little nearer the middle, and the hips ride over it)
+        c = (((stride / 6.28319 + (s > 0 ? 0 : 0.5)) % 1) + 1) % 1,
+        c2 = c < 0.5 ? c + 0.5 : c - 0.5,
+        ext = o.g * smooth(STR.p0, STR.p1, c),
+        out = ext * (1 - smooth(STR.r0, STR.rx, c)),
+        back = ext * (1 - smooth(STR.r0 + 0.07, STR.rz, c)),
+        other = legs[s > 0 ? 1 : 0].g * smooth(STR.p0, STR.p1, c2) * (1 - smooth(STR.r0, STR.rx, c2)),
+        air = o.g * bell(STR.r0 - 0.02, STR.rz - 0.01, c),
+        toe = o.g * smooth(STR.p0 - 0.04, STR.p0 + 0.16, c) * (1 - smooth(STR.r0 + 0.02, STR.rz - 0.06, c)),
+        push = o.g * smooth(STR.p0 + 0.14, STR.p1 - 0.02, c) * (1 - smooth(STR.r0 - 0.01, STR.r0 + 0.07, c)),
+        wide = 0.15 + S.td * 0.05 + Math.abs(S.cv) * 0.16,
+        lead = s * S.veer > 0 ? 1 : -1,
+        k = lead > 0 ? k0 : k0 * k0,
+        n = 1 - k;
+      // carving: the feet swing out from under the body, the inside foot leads, both blades lie over the same way and point down the path
+      // swinging wide with the legs still going he crosses over: the outside foot drives out, steps over in front and lands across the inside one, which then
+      // pushes back under him and comes home on the inside of the turn
+      const xo = go * turnIn,
+        ins = s * turnTo > 0 ? xo : 0,
+        ous = xo - ins,
+        reach = mix(STR.short, 1, smooth(4.2, 8.6, S.v));
+      let x = s * mix(wide, 0.075, go) + s * (out * reach * mix(STR.x, STR.xu, ins) - other * STR.in) + turnTo * (ous * STR.xc + ins * 0.025) * (1 - out) - S.cv * 0.62,
+        z = -0.76 + back * mix(STR.z, STR.zc, ous) + air * 0.03 - ous * STR.fc * (1 - back) + ins * 0.04 - s * S.cv * 0.34 * (1 - go) + s * opn * GLD.z;
+      const quick = mix(STR.q, 1, smooth(3, 8, S.v)),
+        yaw = S.hd * 0.9 - s * (0.05 + toe * STR.yaw * quick) - opn * GLD.yaw - s * Math.max(0, s * opn) * GLD.out,
+        edge = -S.cv * 1.1 + s * (out * STR.edge - (1 - out) * 0.03),
+        y = air * (STR.up + ous * STR.over) + 4 * k * (1 - k) * 0.03,
+        // stop: across the slide, a shoulder width apart, front foot a touch ahead, both leaning back on their uphill edges
+        along = lead * (0.19 + S.hard * 0.03),
+        ch = dig * (Math.sin(S.t * 91 + s) * 0.65 + Math.sin(S.t * 57 + s * 2) * 0.35),
+        across = S.veer * (lead > 0 ? 0.05 : -0.03);
+      x = mix(x, gx - sn_ * along - cs * across, k) + s * k * n * 0.4;
+      z = mix(z, gz - cs * along + sn_ * across, k);
+      // a forehand shot: one leg comes off the ice behind him
+      const kick = Math.max(0, S.kg * S.hand * s) * n,
+        low = s == -S.hand ? 1 : 0;
+      x += s * kick * mix(0.14, 0.26, low);
+      z += kick * mix(0.5, 0.66, low);
+      a.position.set(S.bx + S.hand * S.cx + x - sn_ * ch * 0.007, y + kick * mix(0.42, 0.13, low) + Math.abs(ch) * 0.003, S.bz + z - cs * ch * 0.007);
+      a.rotation.set(-air * STR.heel * n - kick * mix(0.95, 0.5, low), mix(yaw, S.hd + S.veer * (lead > 0 ? 1.5 : 1.42), k), mix(edge, S.veer * (0.1 + S.br * (0.4 + S.hard * 0.08) + ch * 0.02), k), 'YXZ');
+      a.scale.set(1.04 * BULK.leg, 1.04, 1.09); // the boot as wide as the leg above it is drawn thick, and a little longer
+      const h = lead * 0.13,
+        T = S.hd + S.veer * 1.35;
+      hip.set(
+        S.bx + S.hand * S.cx + mix(s * 0.13 - S.cv * 0.2 - s * (out - other) * STR.hip, gx * 0.55 - sn_ * h + Math.sin(T) * 0.1, k),
+        0.66 - (out + other) * STR.sit * n - k * 0.06 + k0 * (1 - S.br) * 0.1 - S.br * (0.1 + S.hard * 0.03), // up on the feet to swing them, down into the edges, then stand
+        S.bz + mix(0.03, -cs * h - 0.1 + S.ln * 0.1 + S.hard * 0.14, k),
+      );
+      pole.set(mix(s * 0.12 - Math.sin(yaw) * 0.6, -Math.sin(T) * 0.9, k), mix(0.9, 0.3, k), mix(-0.55, -Math.cos(T) * 0.9 - 0.25, k));
+      pole.y -= kick * mix(1.25, 0.5, low);
+      pole.z += kick * 0.3;
+      hip.z += kick * 0.1;
+      o.push = push * n;
+      o.way = s * (1 - 2 * ins); // (crossing over, the inside foot pushes under him: its snow goes that way)
+      o.long = 1 + k0 * STOPLEG; // in the stop he looks down at his own legs: the pants carry on up to the body, so no leg ends in the picture
+      poseLeg(o);
+    });
+    boots.pose();
+    socks.pose();
+    if (S.br < 0.4 && S.v > 1) {
+      // the edges haven't bitten yet: the scrape will start from here
+      const p = legs[0].a.position,
+        q = legs[1].a.position;
+      S.mark[0] = (p.x + q.x) / 2;
+      S.mark[1] = (p.z + q.z) / 2;
+    }
+  }
+  await breathe();
+  const KO = { o: [torso, pads[0], pads[1], mitt, block], r: [0.46, 0.4, 0.4, 0.2, 0.2], y: [0.1, 0, 0, 0, 0] },
+    KOI = new T.Matrix4(),
+    KOV = new T.Vector3(),
+    KOO = new T.Vector3(),
+    KOC = new T.Vector3(),
+    KOP = new T.Vector3();
+  function poseGear(dt) {
+    tvi = 0;
+    const h = S.hand,
+      sk = S.phase == 'skate',
+      p_ = S.px - S.bx;
+    if (S.vrun != S.run) {
+      S.vrun = S.run;
+      S.vo = S.ox - p_;
+      S.vy = S.oy;
+      S.go = legs[0].g = legs[1].g = 1;
+      S._vo = S._vy = S._go = 0;
+    }
+    if (dt > 0) {
+      const up = S.fk > 0 ? smooth(0.02, 0.16, S.fk) : S.phase == 'shot' || ((S.phase == 'goal' || S.phase == 'save') && S.tw) ? 1 - smooth(0.2, 0.42, S.t - S.tw) : 0;
+      sp(S, 'kg', S.kk * up, up > 0.5 ? 17 : 10, dt);
+      const shot = !sk && S.tw && S.shot ? 1 : 0; // a real one: he sinks into it as it loads and his weight goes through with it, as in the fake
+      if (S.fk > 0 || S.fv || S.fu || shot) {
+        const e = FAKE - S.fk,
+          on = S.fk > 0 && sk ? S.fq : 0,
+          r = S.t - S.tw;
+        // (bringing a fake home he comes back up and on to his heels, a little past where he was, and settles: the weight he threw at the net has to go somewhere)
+        const back = on * SH.back * bell(FH + 0.04, FAKE + 0.06, e);
+        sp(S, 'fv', shot ? SH.dip * (1 - smooth(0, 0.14, r)) : on * smooth(0, FL, e) * (1 - smooth(FN, FH + 0.1, e)) - back, 26, dt);
+        sp(S, 'fu', shot ? SH.go * smooth(-0.05, 0.03, r) * (1 - smooth(0.12, 0.42, r)) : on * smooth(FL, FN, e) * (1 - smooth(FH, FAKE - 0.08, e)) - back, 26, dt);
+        if (!on && Math.abs(S.fv) + Math.abs(S.fu) < 2e-3 && Math.abs(S._fv) + Math.abs(S._fu) < 0.02) S.fv = S.fu = S._fv = S._fu = 0;
+      }
+      if (sk) {
+        sp(S, 'vo', S.ox - p_, 62, dt);
+        // (closing on the puck with the blade down it runs the whole way ahead of its easing, so it is at the puck when the play's blade is: it used to turn the puck back from 4 to 6 cm short of it)
+        S.gx = p_ + S.vo + (S._vo || 0) * (KEEP + (SICK.meet - KEEP) * (S.vo * (S._vo || 0) < 0 ? smooth(0.5, 0.9, Math.abs(S.sd)) : 0));
+        sp(S, 'vy', S.oy, 30, dt);
+      }
+    }
+    gear.scale.x = h;
+    numF.value = h; // the sleeve number is turned back over for the mirrored hand
+    inner.scale.y = 1 - 0.16 * S.foc * (1 - smooth(0.3, 3.5, S.v)); // stopped: hands drop out of the way of the result
+    rig.position.set(S.bx, 0, S.bz);
+    rig.rotation.set(0, S.by, S.veer * S.br * 0.1, 'YXZ');
+    inner.position.set(-S.bx, 0, -S.bz);
+    gear.position.x = 0;
+    // Holding it far out on the forehand he leans out over it, unhurried, so quick hands don't rock the view; a thumb thrown right out there from the middle
+    // gets a quicker give, just enough to keep the puck in the picture on a narrow phone. Once it is gone he comes back over his feet.
+    if (dt > 0) {
+      sp(S, 'cw', sk || S.shot?.w > 0 ? CARRY * (1 - smooth(0.05, 0.5, -S.tx * h)) : 0, sk ? 4 : 5, dt);
+      const e = sk ? (S.cw * 5) / 6 - S.tx * h - 0.7 : 0;
+      S.cx = S.cw - sp(S, 'cg', e > 0 ? (e * e) / (e + 0.08) : 0, 14, dt);
+    }
+    const bx = S.bx * h + S.cx,
+      bz = S.bz,
+      skating = S.phase == 'skate';
+    if (skating) {
+      S.fx = mix(S.gx ?? S.ox, p_ + clamp(S.ox - p_, -0.03, 0.03), S.td);
+      S.fy = mix(S.vy, S.pf + clamp(S.oy - S.pf, -0.03, 0.03), S.td);
+      if (S.fq > 0) {
+        // a fake: the blade is on the puck all the way, as in a real shot
+        S.ft = S.fq * smooth(0, 0.05, FAKE - S.fk);
+        S.fy = mix(S.fy, S.pf - 0.01, S.ft);
+      } else S.ft = 0;
+      S.vw = S.fy - S.pf;
+      S.fr = 0;
+    }
+    let ox = S.fx * h,
+      oy = S.fy,
+      lift = 0,
+      sw = S.swing;
+    let load = 0,
+      thru = 0;
+    if (S.fq > 0 && skating) {
+      // a fake shot is drawn as the real one: the blade stays on the puck (see S.ft), the shaft loads, the wrists turn the blade square and roll it over the puck as he holds it back
+      const e = FAKE - S.fk;
+      if (dt > 0) sp(S, 'fq', S.fk > 0 && (e < FN || S.idle < 1.4) ? 1 : 0, 20, dt);
+      if (S.fk <= 0 && S.fq < 0.01) S.fq = 0;
+      load = smooth(0, FL, e) * (1 - smooth(FL, FN - 0.02, e)) * S.fq;
+      thru = smooth(FL, FN, e) * (1 - smooth(FH, FAKE, e)) * S.fq;
+      S.fw = load;
+      S.fo = 0;
+      S.fl = 0.05 * smooth(FN - 0.03, FN + 0.04, e) * (1 - smooth(FH, FH + 0.15, e)) * S.fq;
+      S._fo = S._fl = 0;
+      oy += S.fo;
+      lift = S.fl;
+    } else if (S.fl > 1e-3) {
+      // he shot while it was still going on: what was left of it flows into the real one
+      sp(S, 'fo', 0, 30, dt);
+      sp(S, 'fl', 0, 30, dt);
+    }
+    if (dt > 0 && (S.fs || (S.fa && thru > 0))) {
+      // thrown at a side of the net: the snap, the hands and the eyes go that way
+      sp(S, 'fs', skating ? S.fa * thru : 0, BK.w, dt);
+      if (!(thru > 0) && Math.abs(S.fs) < 1e-3 && Math.abs(S._fs) < 0.01) S.fs = S._fs = 0;
+    }
+    if (dt > 0 && (S.fc || S.fd || (S.bh && load + thru > 0))) {
+      // on the backhand side the swing runs along the view, so it is told by what crosses the picture (see BK)
+      const on = skating && S.bh ? 1 : 0;
+      sp(S, 'fc', on * load, BK.w, dt);
+      sp(S, 'fd', on * thru, BK.w, dt);
+      if (!on && Math.abs(S.fc) + Math.abs(S.fd) < 2e-3 && Math.abs(S._fc) + Math.abs(S._fd) < 0.02) S.fc = S.fd = S._fc = S._fd = 0;
+    }
+    if (S.pre > 0) {
+      // skating on to the puck: the stick is carried just off the ice, then he sets the blade down and reaches for it, and gives as it arrives
+      const r = smooth(0, 0.42, S.pre) * (1 - smooth(0.2, 0.5, S.pre));
+      lift = 0.075 * smooth(0.22, 0.52, S.pre);
+      oy += 0.16 * r * r;
+    }
+    if (!skating) {
+      const r = S.t - S.tw,
+        tuck = S.shot && S.tw ? S.foc * smooth(0.16, 0.5, r) : S.foc;
+      if (S.tw && S.shot) {
+        if (!S.fr) {
+          S.fr = 1;
+          S.sy = clamp(S.shot.b.y * 0.95, 0, 1);
+          S.vo = S.fx - p_;
+          S._vw = ((S._vy || 0) - S.fz) * (1 - S.ft) + S.fz * S.ft * 0.5; // (out of a fake the blade is already going with the puck, and has weight: it doesn't stop dead the moment the puck is gathered)
+          S.qx = p_;
+          S.qy = S.pf;
+        }
+        // the blade closes on the puck, or, with no time to load, sweeps through where it was
+        const w = S.w0 > 0.11 ? 34 : 46;
+        sp(S, 'vo', 0, w, dt);
+        sp(S, 'vw', 0, w, dt);
+        if (S.shot.w > 0) {
+          S.qx = p_;
+          S.qy = S.pf;
+        } else if (S.shot.r0) {
+          // the blade was moving with the puck when it let go: it carries on through and slows, it doesn't stop dead where the puck left it
+          S.qx = S.shot.r0.x - S.bx;
+          if (S.fr < 2) {
+            const e = Math.exp(-clamp(S.t - S.tw, 0, dt) * 28);
+            S.fr = 2;
+            puff(S.shot.r0.x, S.shot.r0.z + 0.06, (S.shot.b.x - S.shot.r0.x) * 0.4, 0.45, -2.4, 0.11); // a breath of snow where the blade swept through
+            S.qy = S.shot.r0.y + (3.6 * (1 - e)) / 28;
+            S.qv = 3.6 * e;
+          } else {
+            const e = Math.exp(-dt * 28);
+            S.qy += (S.qv * (1 - e)) / 28;
+            S.qv *= e;
+          }
+        }
+        S.fx = S.qx + S.vo;
+        S.fy = S.qy + S.vw;
+      }
+      ox = S.fx * h;
+      oy = S.fy + S.fo;
+      // follow through: up and at the target, blade still square, then bring it back
+      const g_ = clamp(r / 0.2, 0, 1),
+        f = S.tw ? mix(smooth(0, 1, g_), 1 - (1 - g_) * (1 - g_), clamp(S.w0 * 10, 0, 1)) : 0,
+        hi = S.sy, // along the ice .. under the bar
+        up = S.tw ? smooth(0, SH.t, r) - 0.12 * smooth(0.2, 0.5, r) : 0,
+        aim = S.tw ? (S.aim_ = S.shot?.r0 ? clamp((S.shot.b.x - S.shot.r0.x) / Math.max(1, S.shot.r0.z), -0.4, 0.4) : S.aim_ || 0) * h : 0; // held through the save or goal, so the stick finishes its swing
+      ox = mix(ox + f * (0.4 * aim - 0.05 * (S.bh ? 0 : 1)) + (S.tw ? smooth(0, 1, g_) : 0) * ((SH.aim - 0.4) * aim + (S.bh ? SH.bx : 0)), -0.46, tuck); // (a backhand sweeps on out to its own side)
+      oy = mix(oy - f * 0.03, -0.42, tuck); // a short, firm finish, then the hands come home beside the hip, clear of the feet: reaching further makes the arm look long
+      lift = Math.max(S.fl, up * (1 - tuck) * mix(SH.lo, SH.hi, hi) * (S.bh ? 0.9 : 1));
+    }
+    {
+      const sq = !skating && S.tw && S.t - S.tw < 0.3,
+        fh = S.face * h < 0;
+      const d_ = skating && S.dm == 'drag',
+        // square to the net until it's gone, then the wrists roll over and the toe points where it went
+        over = sq ? smooth(0.03, 0.12, S.t - S.tw) : 0,
+        // the wrists snap as it leaves: rolled right over a low one (the toe ends pointing at it), held open under a high one
+        snap = sq ? smooth(-0.025, 0.06, S.t - S.tw) : 0,
+        hi = S.sy;
+      sp(S, 'cl', sq ? snap * (S.bh ? mix(-0.15, SH.bo, hi) : mix(SH.shut, SH.open, hi)) : thru * SH.shut * 0.8, 30, dt); // (a backhand is scooped: the blade only ever opens under it)
+      sp(
+        S,
+        'yw',
+        sq ? mix(1.28, mix(SH.ylo, SH.yhi, hi), snap) * (S.bh ? -1 : 1) : load + thru > 0.02 ? mix(1.28, 0.5, smooth(FN - 0.02, FN + 0.09, FAKE - S.fk)) * (S.bh ? -1 : 1) + BK.ay * S.fa * h * thru : d_ ? -2.02 - SICK.bite * (1 - smooth(0.06, 0.2, S.t - S.dt0)) + SICK.lay * smooth(0.16, 0.4, S.t - S.dt0) : skating ? (fh ? 0.62 : -0.56 - clamp(ox, 0, 0.6) * 0.25) - S.ld * h : 0.2,
+        sq ? mix(40, 30, snap) : load + thru > 0.02 ? 36 : 26,
+        dt,
+      );
+      sp(S, 'reach', sq ? 1 - over * 0.5 : Math.min(1, load + thru) * (S.fk > 0 ? 1 - SH.lead * smooth(FH + 0.02, FAKE - 0.08, FAKE - S.fk) : 1), sq || load + thru > 0.02 ? 26 : 9, dt); // (bringing a fake home the shoulder and the low hand come back first and the blade follows them)
+      if (!skating && S.shot?.w > 0) sp(S, 'al', mix(0.15, 0.28, smooth(0.3, 0.75, 1 + S.shot.t / S.shot.w)), 42, dt);
+      bend(dt, h);
+    }
+    const side = S.sd * h,
+      bob = Math.sin(stride * 2) * (0.012 + S.kick * 0.012),
+      hop = (1 - side * side) * 0.062;
+    // One rigid stick. The hands pick the line of the shaft and roll it; the blade can only go where that takes it.
+    // (The top hand stays by its own hip while the blade is out on the forehand side, so the shaft crosses in front of him: only a little of the carry is taken up by the hands.)
+    if (dt > 0) {
+      sp(S, 'rch', skating ? smooth(0.22, 0.72, -ox) : 0, 12, dt); // (to the forehand only: across the body the low arm would sink and take the sleeve number out of the picture)
+      sp(S, 'shl', skating ? clamp(ox, -0.7, 0) / 0.7 : 0, 9, dt);
+    }
+    const pull = smooth(0.05, 0.6, -oy),
+      td = S.td,
+      sh_ = S.reach,
+      b0 = bx - S.cw / 6, // the line the stick is aimed from, so the blade lies where it always has; the body rides a little further to the side of it
+      t0 = tv(b0 - (S.cx - S.cw / 6) * 0.3 + (cam.aspect < 0.8 ? 0.33 : 0.4) + (ox > 0 ? -ox * 0.1 : ox * 0.38), 0, bz - 0.6);
+    if (!skating) t0.lerp(tv(b0 + 0.46 - S.skid * 0.3, 0, bz - 0.6), S.foc);
+    t0.lerp(tv(b0 + 0.4 + ox * 0.1, 0, bz - 0.36), pull);
+    const near_ = skating ? 0 : S.skid * 0.1 - S.up * 0.3; // elbows in against the ribs through the stop, then the stick eases out in front again
+    t0.z += near_;
+    // (which side the swing is on can change while it is under way, a fake dragged across and then shot: the hands go over to the other swing, they don't jump to it)
+    if (Math.abs(sh_) < 0.03 || !dt) ((S.bq = S.bh ? 1 : 0), (S._bq = 0));
+    else sp(S, 'bq', S.bh ? 1 : 0, 22, dt);
+    t0.x += sh_ * mix(0.1, -0.27, S.bq) + BK.out * S.fc - BK.in * S.fd - BK.ah * S.fs * h * mix(1, 0.4, S.bq);
+    t0.z -= Math.abs(sh_) * 0.1;
+    const pk = tv(bx - S.cx + ox, 0, bz - 1.82 - oy + near_),
+      fw = tc(pk).sub(t0).setY(0).normalize(),
+      rt = tv(-fw.z, 0, fw.x),
+      el = LIE - td * 0.05 - lift * 0.7 - hop * 0.75 - BK.dl * S.fc + BK.dt * S.fd - SICK.flat * S.rch,
+      ce = Math.cos(el),
+      se = Math.sin(el),
+      dir = tc(fw).multiplyScalar(-ce);
+    dir.y = se;
+    // A goal: the stick goes up in the air ("a more standard goal celebration is stick up in the air"). The top hand takes it up beside the head, the blade high out in front,
+    // it is held there, and comes back down. Placed from where the eyes are, like the fist. A matter of time since the goal only.
+    const CEL = CELS[celK],
+      cup_ = celUp(),
+      cev = cup_ * cup_ * (3 - 2 * cup_),
+      ce_ = CEL.st ? cev : 0,
+      crt = S.t - S.end + 2.1 - CEL.t,
+      csk = cev > 0 ? CEL.sk * cev * Math.sin(Math.max(0, crt - CEL.up * 0.7) * 13) : 0;
+    if (ce_ > 0) {
+      // the stick swings to where the celebration holds it by way of pointing out in front: going straight there, a stick raised blade-up passed through nothing
+      // half way (the two directions are nearly opposite) and whipped round in a frame or two
+      const to = eyeOwn(tv(), CEL.dx * h, CEL.dy, CEL.dz, 0).normalize(),
+        by = eyeOwn(tv(), 0, 0.25, -1, 0).normalize();
+      dir.multiplyScalar(1 - ce_).addScaledVector(to, ce_).addScaledVector(by, 2.4 * ce_ * (1 - ce_)).normalize();
+    } // (dir runs from the blade to the knob: here down and back to the hand)
+    const f = tc(dir)
+      .multiplyScalar(-Math.cos(BEND))
+      .addScaledVector(fw, Math.sin(BEND) * Math.cos(S.yw) * se)
+      .addScaledVector(Y, Math.sin(BEND) * Math.cos(S.yw) * ce)
+      .addScaledVector(rt, -Math.sin(BEND) * Math.sin(S.yw));
+    f.y = f.y * 0.5 - td * 0.13; // in a drag he goes up on the toe: the heel comes off the ice
+    f.normalize();
+    // loaded: the shaft bows toward the net and the blade turns with the end of it, so the two stay one piece
+    const l1 = L - 0.6 - oy * 0.05 + (skating ? 0 : sh_ * 0.05 * smooth(0, 0.1, S.t - S.tw + S.w0)) + Math.min(0.6, Math.abs(ox)) * 0.06 + side * 0.008 - td * 0.045, // (in a toe drag the low hand slides a little way down the shaft)
+      bow = tv(rt.x * S.bl, 0, rt.z * S.bl - S.bf);
+    bow.addScaledVector(dir, -bow.dot(dir));
+    const tw = tc(dir).cross(bow).multiplyScalar(0.5 / l1);
+    f.add(tv().crossVectors(tw, f)).normalize();
+    const yb = tc(dir)
+      .addScaledVector(f, -dir.dot(f))
+      .normalize()
+      .lerp(tv(0, 1, 0), mix(0.45, 0.88, td));
+    yb.addScaledVector(f, -yb.dot(f)).normalize();
+    const zb = tc(f).negate(),
+      sx = tc(yb).cross(zb),
+      at_ = (S.al * BLEN) / 0.36,
+      heel = tc(pk)
+        .addScaledVector(f, -at_)
+        .addScaledVector(sx, side * 0.066 - CURVE * Math.pow(clamp((at_ / BLEN - 0.22) / 0.78, 0, 1), 1.75));
+    heel.y = 0.004 + lift + hop + Math.max(0, -f.y) * 0.35;
+    // blade and puck are both solid: if the puck has slid into the blade, the blade gives way to its own side
+    if (skating || (S.phase == 'shot' && S.shot?.w > 0)) {
+      const X = S.px * h - heel.x,
+        Z = S.pz - heel.z,
+        u = (X * f.x + Z * f.z) / BLEN,
+        c = CURVE * Math.pow(clamp((u - 0.22) / 0.78, 0, 1), 1.75),
+        g = side < 0 ? -1 : 1,
+        d = 0.06 + (X * sx.x + (0.016 - heel.y) * sx.y + Z * sx.z - c) * g;
+      const q = d > 0 ? g * d * smooth(0.35, 0.85, Math.abs(side)) * smooth(-0.2, -0.08, u) * (1 - smooth(1.02, 1.12, u)) * (1 - Math.min(1, (load + thru + S.fl * 2.5) * 6)) : 0,
+        o = S._gw || 0;
+      S._gw = Math.abs(q) > Math.abs(o) ? q : q + (o - q) * Math.exp(-dt * 26); // shoved aside at once, eased back
+    } else S._gw = (S._gw || 0) * Math.exp(-dt * 26); // and eased back once the puck has gone, too: letting go of it at once made the blade jump at the release
+    if (Math.abs(S._gw) > 1e-4) {
+      heel.addScaledVector(sx, S._gw);
+      dir.addScaledVector(sx, -S._gw * 0.7).normalize(); // the hands hardly move, the shaft leans
+    }
+    if (ce_ > 0) heel.lerp(eyeOwn(tv(), CEL.x * h, CEL.y + csk, CEL.z, 1).addScaledVector(dir, -(L - 0.075)), ce_); // the blade end, a stick's length from where the top hand is held
+    // Once the puck has gone the stick is kept out of the goalie: it used to pass straight through him when you finished in tight. He is taken as a few balls
+    // (body, pads, hands); whichever the blade or shaft is deepest inside pushes the whole stick out, eased so it never jumps. In a rush the blade stays where the play has it
+    {
+      let dep = 0;
+      const out = KOO.set(0, 0, 0); // (its own vectors: the frame's shared ones are few, and the stick's are still in use)
+      if (S.phase != 'skate' && S.mode == 'play' && gl.vis !== false) {
+        KOI.copy(gear.matrixWorld).invert();
+        for (let i = 0; i < KO.o.length; i++) {
+          const c = KO.o[i].getWorldPosition(KOC).applyMatrix4(KOI),
+            r = KO.r[i];
+          c.y += KO.y[i];
+          for (let k = 0; k < 5; k++) {
+            const p = k == 0 ? KOP.copy(heel).addScaledVector(f, BLEN * 0.9) : KOP.copy(heel).addScaledVector(dir, (k - 1) * 0.3),
+              d = p.distanceTo(c);
+            if (d < r && r - d > dep) {
+              dep = r - d;
+              out.copy(p).sub(c).multiplyScalar(dep / Math.max(d, 1e-3));
+            }
+          }
+        }
+      }
+      KOV.lerp(out, 1 - Math.exp(-(S.dt || 0.0167) * 14));
+      if (KOV.lengthSq() > 1e-6) heel.add(KOV);
+    }
+    blade.position.copy(heel);
+    // stickhandling, the wrists roll the blade over the puck on whichever side of it the blade is: closed over it on the forehand, closed the other way on the
+    // backhand, upright for the moment it crosses over the top; quick hands roll it further. (Eased, so it lets go softly when a shot or a fake takes over.)
+    if (dt > 0) sp(S, 'cu', skating && !(S.pre > 0) ? DCUP * (1 - S.fq) * mix(0.7, 1.25, smooth(0.6, 3.5, Math.abs(S.ovx))) : 0, 30, dt);
+    if (td > 1e-3 || S.cu > 1e-3) {
+      // in a drag the wrists roll the blade over the puck: its top edge leans across it, cupping it, while the edge on the ice stays where the play has it
+      const cup = -mix(S.cu, CUP, td) * side;
+      yb.multiplyScalar(Math.cos(cup)).addScaledVector(sx, Math.sin(cup));
+      blade.quaternion.setFromRotationMatrix(mx.makeBasis(tv().crossVectors(yb, zb), yb, zb)); // (only the blade: the hands hold the shaft as they did)
+    } else if (Math.abs(S.cl) > 1e-3) {
+      // the same wrists close the face over the puck or lay it open (only the blade is turned: its lower edge stays where the play has it)
+      const c = S.cl * clamp(-sx.z * 3, -1, 1);
+      const y2 = tc(yb).multiplyScalar(Math.cos(c)).addScaledVector(sx, Math.sin(c));
+      blade.quaternion.setFromRotationMatrix(mx.makeBasis(tv().crossVectors(y2, zb), y2, zb));
+    } else blade.quaternion.setFromRotationMatrix(mx.makeBasis(sx, yb, zb));
+    // The blade rests on the ice. Its lower edge is curved and the wrists roll and pitch it, so where that edge really is has to be worked out from the blade as drawn:
+    // at the heel, half way and near the toe. Carried on the heel with the toe in the air (it rode 4 to 5 cm up, higher than the puck is thick) it is laid down flat;
+    // and whatever is lowest is put on the ice (up on its toe in a drag the toe was drawn 3 cm under it). Fades out as the stick is lifted. Drawn only.
+    let seH = heel.y - 0.004 - Math.max(0, -f.y) * 0.35,
+      seT = f.y * BLEN;
+    {
+      const e = mx.elements,
+        k = (1 - smooth(0.1, 0.7, heel.y)) * (1 - ce_), // (heel.y: the lift of a follow-through, and the stick going up after a goal)
+        rx = e[0] * SEAT.ct + e[4] * SEAT.bt - e[8] * SEAT.zt,
+        rz = e[2] * SEAT.ct + e[6] * SEAT.bt - e[10] * SEAT.zt,
+        rl = Math.hypot(rx, rz) || 1,
+        up = e[1] * SEAT.ct + e[5] * SEAT.bt - e[9] * SEAT.zt; // the toe's lower edge above the heel's
+      if (k > 0 && up > 0) {
+        blade.quaternion.premultiply(seatQ.setFromAxisAngle(tv(rz / rl, 0, -rx / rl), k * Math.atan2(up, rl)));
+        mx.makeRotationFromQuaternion(blade.quaternion);
+      }
+      const yM = e[1] * SEAT.cm - e[9] * SEAT.zm,
+        yT = e[1] * SEAT.ct + e[5] * SEAT.bt - e[9] * SEAT.zt,
+        lo = Math.min(0, yM, yT);
+      heel.y -= k * (lo + Math.max(0, -f.y) * 0.35); // (in place of the rise that was guessed from the blade's pitch alone)
+      blade.position.y = heel.y;
+      seH = heel.y - 0.004;
+      seT = yT / 0.9;
+    }
+    const hos = tc(heel).addScaledVector(yb, 0.045);
+    // the blade is where the play puts it; the hands carry the other end of the shaft a little higher and further across, so the top hand, its wrist and cuff are in the picture
+    dir.applyAxisAngle(Y, 0.045 + S.cw * 0.1);
+    dir.y += 0.045 - 0.09 * Math.max(smooth(0, 0.34, oy), smooth(0, 0.5, sh_)); // (not when he reaches far out: there it lies flatter, or the hands would cover the blade)
+    dir.normalize();
+    sx.addScaledVector(dir, -sx.dot(dir)).normalize();
+    {
+      // the hands hold the straight part, so when the shaft bows they lean with it
+      poseStick(hos, dir, sx, bow, l1);
+      hos.addScaledVector(dir, l1);
+      dir.addScaledVector(bow, -1 / l1).normalize();
+      hos.addScaledVector(dir, -l1);
+    }
+    const a = tc(hos).addScaledVector(dir, L - 0.075),
+      b = tc(hos).addScaledVector(dir, l1),
+      cross = Math.max(smooth(0, 0.6, ox), sh_, skating ? 0 : S.foc); // reaching across to the backhand, or following through, the top elbow drops
+    const rollW = (v, k = 0.5) => v.applyAxisAngle(dir, -k * S.yw);
+    const ext = smooth(0.05, 0.4, oy); // reaching out ahead, the top elbow swings out to its own side
+    const thr = skating ? (S.fq > 0 ? sh_ * (0.75 + BK.at * S.fs * h) * S.fq : 0) : Math.max(sh_, 0) * (1 - S.foc * 0.5) * mix(0.75 + BK.at * S.fs * h, 1, smooth(0, 0.1, S.t - S.tw + S.w0)); // (eased up from what a fake had of it)
+    const over = skating ? 0 : S.foc * clamp(b.x - bx + 0.12, 0, 0.7); // in the stop the chest turns with the stick, so the lower shoulder comes round and that arm stays short
+    setGlove(gTop, sTop, a, dir, rollW(tv(0.4, 0.9, 0.1), 0.25).applyAxisAngle(dir, 1.96), 1, tv(bx + 0.25 + ext * 0.08 + pull * 0.1 + SICK.lean * S.shl, 1.35 - pull * 0.3 - SICK.dip * Math.abs(S.shl), bz + 0.1 + pull * 0.4 + near_ * 1.2), tv(0.45 + ext * 0.2, 0.2 - 0.3 * cross - 0.5 * pull, 1 + 0.2 * cross), dt, 1 - 0.08 * ext);
+    // A goal: the low hand lets go of the stick for one short pump of the fist, low in the picture on its own side, clear of the net and the puck, then goes back to the stick.
+    // (Placed from where the eyes are, so it sits in the same corner of the picture however he has turned in the stop. A matter of time since the goal only: nothing is kept.)
+    const cr = crt,
+      cel = CEL.fist ? cup_ : 0,
+      lowSh = tc(dir),
+      lowBk = rollW(tv(-0.7, -0.6, 0), 0.08),
+      lowBody = tv(bx - 0.9 + SICK.lean * S.shl, 1 - SICK.dip * Math.abs(S.shl), bz + 0.9), // the low arm comes from his own shoulder, behind the bottom of the picture on the stick's side, as the top arm does on the other (it was aimed at a point out beside his knee, so it lay across the picture like someone else's arm)
+      lowPole = tv(-1, -0.5 - over, 0.3 + over * 0.5); // the elbow is out to the stick side and low, in the bottom corner: what shows is the forearm; through the stop it drops under the hand
+    {
+      // through the stop he sinks over his hands: the low shoulder drops in behind the low hand and the elbow bends under it, where the sleeve filled the corner of the picture
+      const tk = skating ? 0 : S.br;
+      lowBody.z -= TUCK.z * tk;
+      lowBody.x += (b.x - lowBody.x) * TUCK.x * tk;
+      lowBody.y -= TUCK.y * tk;
+    }
+    if (cel > 0) {
+      const own = eyeOwn,
+        // the punch: up as it leaves the stick, the elbow drives it down once, hard, and it eases part of the way back
+        pu = cr - CEL.up,
+        dn = CEL.fd * (smooth(-0.02, 0.1, pu) * (1 - smooth(0.14, 0.4, pu)) + smooth(0.43, 0.55, pu) * (1 - 0.6 * smooth(0.59, 0.95, pu))) - csk,
+        at = own(tv(), -CEL.fx * h, CEL.fy - dn, CEL.fz - dn * 0.3, 1),
+        e = cel * cel * (3 - 2 * cel);
+      b.lerp(at, e);
+      lowSh.lerp(own(tv(), h * 0.92, 0.3, 0.25, 0), e).normalize(); // the fist lies across the picture, knuckles up and away
+      // (the wrist turns over round the line of the fist, always the same way: a plain blend of the two would flip through in a frame)
+      const to = own(tv(), -h * 0.25, 0.35, 0.9, 0);
+      lowBk.addScaledVector(lowSh, -lowBk.dot(lowSh)).normalize();
+      to.addScaledVector(lowSh, -to.dot(lowSh)).normalize();
+      let an = Math.atan2(tv().crossVectors(lowBk, to).dot(lowSh), lowBk.dot(to));
+      if (an < PUMP.cut) an += 6.2832;
+      lowBk.applyAxisAngle(lowSh, an * e);
+      lowBody.lerp(tv(at.x + PUMP.el, at.y - 0.62, at.z + 0.42), e); // elbow under it and back by the ribs: the forearm comes up out of the bottom of the picture
+      lowPole.lerp(tv(PUMP.el * 3, -1, 0.3), e);
+    } else if (CEL.el && cev > 0) {
+      lowBody.lerp(tv(b.x - 0.5, b.y - 0.36, b.z + 0.36), cev); // the low arm comes in from its own side of the picture, short (from underneath it was one long arm up the screen)
+      lowPole.lerp(tv(PUMP.el * 3, -1, 0.3), cev);
+    }
+    setGlove(
+      gLow,
+      sLow,
+      b,
+      lowSh,
+      lowBk,
+      -1,
+      lowBody,
+      lowPole,
+      dt,
+      0.89, // and it is always bent
+    );
+    // skates
+    if (dt > 0) skate(dt * S.ts);
+    poseLegs();
+    if (dt > 0 && skating && S.dm == 'drag' && !S.free) {
+      // the toe scrapes a little snow off the ice as it pulls (drawn only: the play's own dice are left alone)
+      // (crumbs big enough to be seen on white ice, and now and then a wisp of fine snow, which is shaded and so shows; a small burst as the toe first bites)
+      const u = S.pv - (S._bx || 0),
+        s = smooth(0.7, 2.6, Math.hypot(u, S.fz)),
+        bite = S.hk && !toeBit;
+      if (bite || Math.random() < dt * 120 * s) spray(S.px, 0, S.pz - 0.04, -u * 0.5, 0.9, S.fz * 0.3 - S.v * 0.6, bite ? 5 : 1, 0.72);
+      if (bite || Math.random() < dt * 26 * s) puff(S.px - h * 0.03, S.pz - 0.05, -u * 0.35, 0.22, S.fz * 0.25 - S.v * 0.78, bite ? 0.034 : 0.025);
+    }
+    toeBit = skating && S.dm == 'drag' && S.hk;
+
+    const sh = S.mode != 'gear';
+    sleeves.visible = socks.visible = sh;
+    for (let i = 0; i < legs.length; i++) legs[i].c.visible = sh;
+    mitts.pose();
+    const off = S.t - S.tw; // just off the blade it still rides ahead of it, until its own speed takes over
+    const away = S.phase == 'shot' && S.shot?.r0 && off < 0.05;
+    // (and it is already climbing: on the frame it leaves, the part of the frame after the release shows too)
+    const fl = away ? Math.min(1, off / S.shot.T) : 0;
+    puck.position.set(away ? mix(S.shot.a.x, S.shot.b.x, fl) : S.px, away ? Math.max(S.py, mix(S.shot.a.y, S.shot.b.y, Math.sin(fl * 1.57))) : S.py, away ? Math.min(S.pz, bz - 1.82 - S.shot.r0.y - off * 7) : S.pz);
+    S.pr += S.spin * dt * 3;
+    // a tap sets the puck rattling: the rattle swells over a couple of frames instead of starting at full size (it used to hop 1.4 cm and tip over in one frame)
+    const wb = sp(S, 'wv', S.wob, 55, dt) * (S.phase == 'skate' ? 1 : S.shot?.k == 1 ? 0.8 : 0.3),
+      // flat on the blade, tilted once it is in the air; off a pad or in the net it stays tilted until it comes down, so it never snaps over
+      tip = S.phase == 'shot' ? (S.shot.w > 0 ? 0 : 0.3 * Math.min(1, S.shot.t * 25)) : S.shot?.k ? 0.3 * clamp((S.py - 0.03) * 8, 0, 1) : 0;
+    puck.rotation.set(tip + Math.sin(S.t * 41) * wb * 0.2, S.pr, Math.cos(S.t * 37) * wb * 0.24);
+    puck.position.y += wb * 0.014;
+    contact.pose(heel, f.x, f.z, seH, seT);
+  }
+  await breathe();
+  let roll = 0,
+    yaw = 0;
+  // The opening screen's camera: a slow drift round the end of the rink, with the goalie low in the picture, under the logo and the switches.
+  // (a0: which side it sits on, rad, 0 straight up the ice; aw, as: how far and how fast it swings; r, rw: how far off and how much that breathes;
+  // y, yw: how high; f: the lens on a phone, degrees; up: how far below the middle of the picture the goalie sits.) The game uses d, the tour; the others can still be seen with #cam-a, #cam-b, #cam-c, #cam-e
+  const HOMES = {
+      a: { a0: 0, aw: 0.62, as: 0.1, r: 10.4, rw: 2, y: 2.1, yw: 0.95, f: 62, up: 0.31 },
+      b: { a0: 0, aw: 0.5, as: 0.1, r: 7.5, rw: 1, y: 0.45, yw: 0.12, f: 62, up: 0.33 }, // down at ice level
+      c: { a0: 0, aw: 0.35, as: 0.08, r: 17, rw: 1.5, y: 6.5, yw: 0.8, f: 50, up: 0.2 }, // up in the stands
+      // a tour: close on the goalie, down along the ice in front of him, out to the wing, up into the stands, back down the middle, and in on him again.
+      // One smooth curve through these views (leg: seconds from one to the next), never stopping
+      d: {
+        leg: 2.2,
+        tour: [
+          { a: -0.55, r: 4.3, y: 1.55, f: 58, up: 0.3, aim: 1.25 },
+          { a: 0.25, r: 7.2, y: 0.45, f: 62, up: 0.33, aim: 0.9 },
+          { a: 0.95, r: 8.5, y: 1.7, f: 60, up: 0.31, aim: 0.9 },
+          { a: 0.3, r: 16.5, y: 6.3, f: 50, up: 0.2, aim: 0.9 },
+          { a: -0.5, r: 10.4, y: 2.3, f: 62, up: 0.31, aim: 0.9 },
+        ],
+      },
+      e: { a0: 0.95, aw: 0.25, as: 0.1, r: 8.5, rw: 1, y: 1.6, yw: 0.4, f: 60, up: 0.31 }, // from the side, off the wing
+    },
+    HOME = HOMES[['a', 'b', 'c', 'e'].find((k) => link('cam-' + k)) || 'd']; // the tour is the opening screen's camera (the owner's choice); the others stay behind their words
+  const tourAt = (T, k, i, f) => {
+    // (a Catmull-Rom curve through the views, round and round)
+    const n = T.length,
+      p0 = T[(i + n - 1) % n][k],
+      p1 = T[i][k],
+      p2 = T[(i + 1) % n][k],
+      p3 = T[(i + 2) % n][k];
+    return 0.5 * (2 * p1 + (p2 - p0) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (3 * p1 - p0 - 3 * p2 + p3) * f * f * f);
+  };
+  function drift(z = gl.z, t = S.t) {
+    const A = cam.aspect;
+    if (HOME.tour) {
+      const T_ = HOME.tour,
+        u = (t / HOME.leg) % T_.length,
+        i = Math.floor(u),
+        f = u - i,
+        a = tourAt(T_, 'a', i, f),
+        r = tourAt(T_, 'r', i, f),
+        y = Math.max(0.3, tourAt(T_, 'y', i, f)),
+        up = tourAt(T_, 'up', i, f);
+      cam.fov = tourAt(T_, 'f', i, f) - (A < 0.8 ? 0 : 14);
+      cam.position.set(Math.sin(a) * r, y, z + Math.cos(a) * r);
+      cam.rotation.set(-Math.atan2(y - tourAt(T_, 'aim', i, f), r) + (A < 0.8 ? up : up - 0.18), a, 0, 'YXZ');
+      return;
+    }
+    const a = HOME.a0 + HOME.aw * Math.sin(t * HOME.as + 0.5),
+      r = HOME.r + HOME.rw * Math.sin(t * 0.073 + 4.4),
+      y = HOME.y + HOME.yw * Math.sin(t * 0.087 + 4);
+    cam.fov = A < 0.8 ? HOME.f : HOME.f - 14;
+    cam.position.set(Math.sin(a) * r, y, z + Math.cos(a) * r);
+    cam.rotation.set(-Math.atan2(y - 0.9, r) + (A < 0.8 ? HOME.up : HOME.up - 0.18), a, 0, 'YXZ');
+  }
+  // From the opening screen the camera travels back up the ice and down into your own eyes at centre, and out again on the way home: no cut.
+  // Between shots it whips back up the ice from beside the goalie the same way, in under half a second, with the next rush already going.
+  // Only the picture travels: a rush is never held up for it.
+  const cut = { k: 1, d: 0.8, t: -0, t0: -0, f: -0, z: -0, w: -0, live: false, p: V(), q: new T.Quaternion(), v: V(), p1: V(), q1: new T.Quaternion() };
+  function travel() {
+    const dt = S.dt || 0.0167,
+      k = (cut.k = Math.min(1, cut.k + dt / cut.d)),
+      e = cut.live ? 1 - (1 - k) ** 3 * (1 + 3 * k) : 1 - (1 - k) ** 4 * (1 + 4 * k), // away at once, a long soft landing, and no speed of its own at either end
+      // (the way in from the opening screen sets off a little less sharply: its camera can be right down at the goalie, 20 m from your eyes)
+      f = cam.fov;
+    cut.p1.copy(cam.position);
+    cut.q1.copy(cam.quaternion);
+    if (cut.live) {
+      // leaving the opening screen: measured from where the opening camera is, which coasts to a stop over the first moments (it tours the rink at some speed:
+      // left running, its own motion showed in the way in as a lurch)
+      drift(cut.z, cut.t0 + (1 - Math.exp(-cut.t * 6)) / 6);
+      cut.t += dt;
+      cut.p.copy(cam.position);
+      cut.q.copy(cam.quaternion);
+      cut.f = cam.fov;
+    } else {
+      // going home, or back to centre for the next shot: from where the camera stood, carried on for a moment by any speed it had
+      cut.p.addScaledVector(cut.v, Math.exp(-cut.t * 6) * dt);
+      cut.t += dt;
+    }
+    cam.position.lerpVectors(cut.p, cut.p1, e);
+    cam.quaternion.slerpQuaternions(cut.q, cut.q1, e);
+    cam.fov = mix(cut.f, f, e) + cut.w * 4 * k * (1 - k); // the whip back to centre opens the view a little on the way
+  }
+  function poseCam() {
+    const ez = (k) => 1 - Math.exp(-(S.dt || 0.0167) * k);
+    if (S.mode == 'play' && !S.user) drift();
+    else if (S.mode == 'play') {
+      const A = cam.aspect;
+      cam.fov = S.kick * 7 + (A < 0.8 ? 81 : A < 1.3 ? 76 : 72);
+      roll += (clamp(-S.vx * 0.012, -0.045, 0.045) + S.td * 0.05 * S.hand - roll) * ez(7.7);
+      yaw += (clamp((gl.x * 0.3 + S.px * 0.4 - S.bx) * -0.16, -0.16, 0.16) - S.lat * 0.013 - yaw) * ez(5);
+      const grind = S.br * smooth(0, 3, S.v),
+        jit = grind * (0.0011 + S.hard * 0.0005),
+        up_ = 4 * S.skid * (1 - S.skid) * (1 - S.br), // light on the feet for a moment while they swing round
+        g_ = S.go * Math.max(S.kick, STR.drive * (1 - smooth(4.6, 8.2, S.v))), // the head rides over the gliding leg, sinks as it loads and lifts as it pushes; the first hard strides move it as much as full speed does
+        sway = Math.sin(stride + 0.35);
+      cam.position.set(
+        S.bx + S.hand * (S.cx + BK.cx * S.fc) + BK.ax * S.fs + sway * 0.045 * g_ + S.cv * 0.13 + (Math.sin(S.t * 53) + Math.sin(S.t * 87 + 2) * 0.6) * jit,
+        1.76 -
+          S.td * 0.07 -
+          Math.abs(S.cv) * 0.1 -
+          S.br * (0.27 + S.hard * 0.04) -
+          S.skid * 0.03 +
+          up_ * 0.03 +
+          Math.sin(S.t * 71 + 1) * jit +
+          Math.sin(stride * 2 - 0.5) * 0.028 * g_ -
+          S.fv * 0.03 -
+          CELS[celK].kn * smooth(0, 1, celUp()),
+        S.bz + S.ln * 0.17 - S.fu * 0.06,
+      );
+      // head down over the puck when it's pulled in tight, so your hands never leave the picture
+      const near__ = sp(S, 'dwn', S.phase == 'skate' ? smooth(-0.08, -0.5, S.pf) : 0, 9, S.dt || 0.0167);
+      const live = S.phase != 'skate' && !(S.shot?.w > 0),
+        foc = live ? sp(S, 'foc', 1, 14, S.dt || 0.0167) : ((S._foc = 0), (S.foc = 0)),
+        F = S.eye;
+      // on a goal look at the puck in the net; on a save split the view between the puck and the goalie
+      // (once a goal has sunk in, he comes back into the picture beside it)
+      const in_ = S.phase == 'goal' ? smooth(0.35, 1.3, S.t - S.end + 2.1) : 1,
+        w = S.phase == 'save' || S.phase == 'miss' ? (gl.ks ? 0.76 : 0.5) : S.phase == 'goal' ? in_ * 0.4 : 0,
+        fy = mix(S.py + 0.12, (S.phase == 'save' && A < 0.8 ? 1.36 : 1.08) - S.br * 0.45, w);
+      let fx = S.px,
+        fz = S.pz;
+      if (w) {
+        // lean toward a rebound, but never so far that the goalie leaves the picture
+        const X = cam.position.x,
+          Z = cam.position.z,
+          gx = gl.x - X,
+          gz = gl.z - Z,
+          r = Math.hypot(gx, gz),
+          g = Math.atan2(-gx, -gz);
+        let d = Math.atan2(X - S.px, Z - S.pz) - g;
+        d = Math.atan2(Math.sin(d), Math.cos(d));
+        const half = Math.atan(Math.tan(cam.fov * 0.00873) * A),
+          m = Math.max(0, half - Math.atan(0.62 / r)),
+          y = g + mix(d, clamp(d * 0.62, -m, m), in_);
+        fx = X - Math.sin(y) * r;
+        fz = Z - Math.cos(y) * r;
+      }
+      if (!live || !F.set3) {
+        F.x = fx;
+        F.y = fy;
+        F.z = fz;
+        F._x = F._y = F._z = 0;
+        F.set3 = true;
+      } else {
+        // the head turns with some weight: no snap when a save changes what there is to look at
+        const e = S.dt || 0.0167,
+          q = S.phase == 'shot' ? 42 : mix(24, 34, smooth(0.1, 0.5, S.t - S.end + 2.1)); // sharp on the flying puck, softer as the result changes what to look at
+        sp(F, 'x', fx, q, e);
+        sp(F, 'y', fy, q, e);
+        sp(F, 'z', fz, q, e);
+      }
+      const dx = F.x - cam.position.x,
+        dz = F.z - cam.position.z,
+        ya = Math.atan2(-dx, -dz),
+        up = Math.atan2(F.y - cam.position.y, Math.hypot(dx, dz)) - (A < 0.8 ? 0.05 : 0.04);
+      let pi = up;
+      S.ya = live ? ya : 0;
+      // through the stop look down enough to see the feet and the snow, but never lose the goalie's mask off the top
+      const gd = Math.hypot(gl.x - cam.position.x, gl.z - cam.position.z),
+        dn = S.br * smooth(1.5, 2.8, gd), // right on top of him there is no room to look down
+        low = Math.min(pi, Math.max(-0.56, Math.atan2(1.92 - dn * 0.3 - cam.position.y, gd) + 0.24 - dn * 0.14 - cam.fov * 0.00873));
+      pi = mix(pi, low, 0.55 * S.skid + 0.35 * S.br);
+      pi = Math.max(pi, mix(-0.56, -0.36, S.skid * (1 - S.br))); // head up again once the feet are still
+      pi += CELS[celK].nd * smooth(0, 1, celUp()) - SAD.nd * sadUp();
+      if (live) pi = sp(S, 'nod', pi, 38, S.dt || 0.0167);
+      else ((S.nod = pi), (S._nod = 0));
+      if (foc) cam.fov -= foc * (S.won ? 8 : 4) * smooth(0, 0.5, S.t - gl.st) * (1 - S.br);
+      cam.rotation.set(
+        mix((A < 0.8 ? -0.49 : -0.5) - 0.15 * near__ + S.fu * 0.035, pi + Math.sin(S.t * 64) * jit * 0.5, foc),
+        mix(yaw + S.hand * (BK.yt * S.fd - BK.yl * S.fc) - BK.av * S.fs, ya, foc) + SAD.shake * sadUp() * Math.sin((S.t - S.end) * SAD.w),
+        (roll - S.cv * 0.19 - S.tilt - sway * 0.017 * g_ + S.hand * (BK.rl * S.fc - BK.rt * S.fd)) * (1 - foc) + S.veer * S.ln * (0.1 + S.hard * 0.03),
+        'YXZ',
+      );
+    } else {
+      const [a, b] = S.orb,
+        g = S.mode == 'goalie',
+        c = g ? V(gl.x, 0.74, gl.z + 0.1) : V(S.bx + 0.04 * S.hand, 0.38, S.bz - 1.12),
+        r = (g ? 2.95 : 2.15) * (cam.aspect < 0.8 ? (g ? 1.18 : 1.6) : 1);
+      cam.fov = 45;
+      const e = clamp(b, 0.03, 1.35);
+      cam.position.set(c.x + Math.sin(a) * Math.cos(e) * r, c.y + Math.sin(e) * r, c.z + Math.cos(a) * Math.cos(e) * r);
+      cam.lookAt(c);
+    }
+    if (cut.k < 1) travel();
+    if (arc.a || S.cy) {
+      // all of the above is on the table; now turn the head with it
+      const { x, z } = cam.position;
+      cam.position.set(outX(x, z), cam.position.y, outZ(x, z));
+      cam.rotation.y += arc.a + S.cy;
+    }
+    cam.updateProjectionMatrix();
+    const gz = S.mode == 'goalie';
+    // the shadow box moves in whole shadow-map texels, so the edges of shadows don't crawl as you skate
+    const sx = S.bx * 0.5,
+      sz = gz ? gl.z : S.bz - 2;
+    const at = sun.target.position.set(outX(sx, sz), 0, outZ(sx, sz)),
+      tx = 6 / 1024,
+      ty = 10 / 2048;
+    shade.position.set(at.x, 0, at.z);
+    shade.rotation.y = arc.a;
+    sunM ??= new T.Matrix4().lookAt(V(-1.6, 8, 1.8), V(0, 0, 0), sun.up);
+    const u = tv(0, 0, 0).setFromMatrixColumn(sunM, 0),
+      w = tv(0, 0, 0).setFromMatrixColumn(sunM, 1),
+      a = at.dot(u),
+      b = at.dot(w);
+    at.addScaledVector(u, Math.round(a / tx) * tx - a).addScaledVector(w, Math.round(b / ty) * ty - b);
+    sun.position.copy(at).add(tv(-1.6, 8, 1.8));
+  }
+  await breathe();
+  let ct = 0;
+  await breathe();
+  let q0 = {};
+  try {
+    q0 = JSON.parse(localStorage.getItem('dangle-q3') || '{}');
+  } catch {}
+  const Q = { dpr: Math.min(devicePixelRatio || 1, (Date.now() - (q0.t || 0) < 864e5 && q0.d && Math.min(1.8, q0.d + 0.25)) || (link('sharp2') ? 2 : 1.8)), refl: true, deep: false, floor: false, n: -45, sum: 0, base: 16.7, q: 0, e: 0, off: 0, gaps: [], half: 0, fast: 0, tap: -1e4, seen: 0, miss: 0, held: 0, full: 0, cut: false, back: false, was: 0, slow: 0, hi: 0, twice: false, bad: false }; // the first moments after loading don't count; a slow day is forgotten the next
+  R.setPixelRatio(Q.dpr);
+  // If the phone falls behind, give up sharpness at once, even mid-play: one resize is felt far less than a stutter. Never flips back mid-game.
+  function pace(ms) {
+    // Until the page has been touched for the first time the phone itself holds it to 30 a second (an embedded page nobody has touched yet: his reports show a steady 33 ms on
+    // the opening screen however long he waits, and 60 the moment he taps). That says nothing about the picture, so nothing is judged before the first touch.
+    if (!Q.met) return;
+    if (ms < 90 && performance.now() - Q.tap < 130) return; // an iPhone drops a frame or two as a thumb lands, however light the picture is: not the picture's fault, so it doesn't count
+    if (ms > 120) return void (Q.n = Math.min(Q.n, -3)); // came back from another app, or a one-off hiccup (a longer grace already given stands)
+    if (Q.n < 0) return void (Q.n = Math.min(0, Q.n + ms / 16.7)); // a grace is a stretch of time (counted in sixtieths): not twice as long on a phone that runs at half the pace, nor half as long on a fast screen
+    Q.n++;
+    if (Q.n == 1) Q.sum = Q.slow = Q.hi = 0;
+    Q.sum += ms;
+    Q.hi = Math.max(Q.hi, ms);
+    if (ms > 22) Q.slow++;
+    if (Q.n < 30) return;
+    const a = Q.sum / Q.n;
+    Q.n = 0;
+    if (Q.slow < 2) Q.twice = false;
+    // At 1.3 and about 60 a second the judge used to be content. On a screen that ticks faster than 60 (a 90 tablet making two frames in three) that is an
+    // uneven picture, 11 ms then 22: there it goes on giving up sharpness, and only sharpness (reflections and shadows stay), as long as a quarter of the
+    // frames are late. If a step down buys nothing it is taken back and not tried again (Q.floor).
+    const deep = Q.dpr <= 1.3 && a < 20 && Q.q > 0 && Q.q < 14 && Q.slow >= 8 && !Q.floor;
+    if (Q.slow < 4 || (Q.dpr <= 1.3 && a < 20 && !deep)) return;
+    // A handful of late frames in half a second may be one hiccup (letters, a change of screen): it has to happen again in the next half second. Where every third frame is late there is no doubt
+    if (Q.slow < 10 && !Q.twice) return void (Q.twice = true);
+    Q.twice = false;
+    if (Q.deep && a > Q.was * 0.93) {
+      Q.deep = false;
+      Q.floor = true;
+      Q.cut = false;
+      Q.dpr = Q.full;
+      R.setPixelRatio(Q.dpr);
+      size();
+      Q.n = -6;
+      return;
+    }
+    if (Q.held && Math.abs(a - Q.held) < 0.06 * a && Q.hi < a * 1.35) return; // still the steady beat the phone itself keeps: nothing to give up for
+    if (Q.cut && Math.abs(a - Q.was) < 0.06 * a && Q.hi < a * 1.35) {
+      // the last cut changed nothing and the frames come evenly: the phone itself holds it at 30 or 45 (battery saver, or a 30 Hz screen). Less sharpness
+      // won't help, so it goes back to what it was, and it's no reason to start the next visit with less
+      Q.held = a;
+      Q.cut = false;
+      if (Q.back) return; // once a visit: a phone whose own pace changes from screen to screen must not see the picture go soft and sharp by turns
+      Q.back = true;
+      Q.dpr = Q.full;
+      R.setPixelRatio(Q.dpr);
+      size();
+      Q.n = -6;
+      try {
+        localStorage.removeItem('dangle-q3');
+      } catch {}
+      return;
+    }
+    if (Q.refl && Q.dpr <= 1.3 && a > 21) {
+      Q.refl = false;
+      return;
+    }
+    // how low sharpness may go: 1 as a rule. On a screen faster than 60 a second that still cannot be held, down to 0.75 (the golf game's finding on the
+    // same slow tablet: fewer pixels is what buys frame rate, by a wide margin; from 1 to 0.75 took its late frames from about 30% to under 10%)
+    const low = Q.q > 0 && Q.q < 14 ? 0.75 : 1;
+    if (Q.dpr <= low) return;
+    Q.deep = Q.dpr <= 1.3;
+    Q.cut = true;
+    Q.was = a;
+    Q.full = Q.dpr;
+    Q.dpr = Math.max(low, Math.round(Math.min(Q.dpr - 0.2, Q.dpr * Math.sqrt(15 / a)) * 20) / 20);
+    R.setPixelRatio(Q.dpr);
+    size();
+    Q.n = -6;
+    if (!S.user) return; // only what happens in play counts for the next visit (which then tries a step sharper: a bad moment mustn't last)
+    try {
+      localStorage.setItem('dangle-q3', JSON.stringify({ d: Q.dpr, t: Date.now() }));
+    } catch {}
+  }
+  // Screens tick at a fixed beat and a frame is on show for whole beats, so motion steps by whole beats too. The clock's own reading wobbles:
+  // what it is ahead or behind is carried over, so a frame noted late and the next one early still move the same distance. The beat is measured, not assumed.
+  const beat = (gap) => {
+    const raw = clamp(gap / 1000 || 0.0167, 0.004, 0.05),
+      L = Q.gaps;
+    if (gap > 100) return (Q.e = 0), raw;
+    L.push(gap);
+    if (L.length > 40) {
+      L.sort((a, b) => a - b);
+      // the slowest beat that nearly every gap is a whole number of: a fast screen that misses now and then shows short gaps and long ones side by side
+      const N = L.filter((g) => Math.abs(g - L[20]) < 2);
+      Q.q =
+        [16.6667, 11.1111, 8.3333, 6.9444].find((c) => {
+          const E = L.map((g) => g - Math.max(1, Math.round(g / c)) * c).filter((e) => Math.abs(e) < 0.3 * c);
+          return E.length > 36 && Math.abs(E.reduce((a, b) => a + b) / E.length) < 0.5;
+        }) || N.reduce((a, b) => a + b) / N.length;
+      if (Q.q < 9 && L[20] > 14) Q.q = 16.6667; // sixty with a burst of 120 in it (iPhones do that when the thumb lands): it is still a screen of 60
+      L.length = Q.off = 0;
+    }
+    if (!Q.q) return raw;
+    const k = Math.max(1, Math.floor((gap + Q.e) / Q.q + 0.4)),
+      e = (Q.e + gap - k * Q.q) * 0.97;
+    Q.e = e;
+    // A 120 Hz screen this phone can only keep up with some of the time: steady 60 looks smoother than hopping between 120 and 60, so from then on it draws every other beat.
+    if (Q.q < 8.5 && Q.n > 0 && !Q.half) {
+      if (k > 1) Q.miss++;
+      if (++Q.seen > 119) {
+        if (Q.miss > 30 && Q.bad) {
+          // (two seconds running, not one busy moment: there is no way back from this)
+          Q.half = Q.q;
+          Q.q = L.length = 0;
+        }
+        Q.bad = Q.miss > 30;
+        Q.seen = Q.miss = 0;
+      }
+    }
+    if (Math.abs(e) > 0.8 * Q.q) {
+      Q.e = 0;
+      if (++Q.off > 2) Q.q = L.length = 0; // the screen changed its beat: listen again
+      return raw;
+    }
+    return clamp((k * Q.q) / 1000, 0.004, 0.05);
+  };
+  // plain painted surfaces of the building, joined into one so the phone draws them in a single go
+  function merge(group, order) {
+    const L = group.children.filter((o) => {
+        const m = o.material;
+        return o.isMesh && !o.isInstancedMesh && m.isMeshBasicMaterial && !m.map && !m.transparent && o.visible && o.renderOrder == order && m !== lampM && !o.children.length;
+      }),
+      P = [],
+      C = [],
+      I = [],
+      v = V();
+    if (L.length < 2) return;
+    for (const o of L) {
+      const g = o.geometry,
+        p = g.attributes.position,
+        c = o.material.vertexColors && g.attributes.color,
+        k = o.material.color,
+        b = P.length / 3;
+      o.updateMatrix();
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i).applyMatrix4(o.matrix);
+        P.push(v.x, v.y, v.z);
+        C.push(k.r * (c ? c.getX(i) : 1), k.g * (c ? c.getY(i) : 1), k.b * (c ? c.getZ(i) : 1));
+      }
+      if (g.index) for (const i of g.index.array) I.push(i + b);
+      else for (let i = 0; i < p.count; i++) I.push(i + b);
+      group.remove(o);
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
+    g.setAttribute('color', new T.Float32BufferAttribute(C, 3));
+    g.setIndex(I);
+    const m = new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide, forceSinglePass: true }));
+    m.frustumCulled = false;
+    m.renderOrder = order;
+    group.add(m);
+  }
+  // The shadow and the reflection don't need every triangle: a lighter set over the same points, so whatever moves or folds still moves together.
+  // Points closer than `c` metres, facing the same way, are gathered onto the one nearest their middle.
+  function thin(g, c) {
+    const p = g.attributes.position.array,
+      n = g.attributes.normal.array,
+      I = g.index.array,
+      N = p.length / 3,
+      J = g.attributes.aB?.array, // which part, on a jointed mesh
+      M = new Map(),
+      id = new Uint32Array(N),
+      Q = [];
+    for (let i = 0; i < N; i++) {
+      const x = p[i * 3],
+        y = p[i * 3 + 1],
+        z = p[i * 3 + 2],
+        a = n[i * 3],
+        b = n[i * 3 + 1],
+        d = n[i * 3 + 2],
+        A = Math.abs(a),
+        B = Math.abs(b),
+        D = Math.abs(d),
+        k =
+          J && g.keep[i]
+            ? -1 - i
+            : (((J ? J[i] * 1024 : 0) + Math.floor(x / c) + 512) * 1048576 + (Math.floor(y / c) + 512) * 1024 + Math.floor(z / c) + 512) * 6 +
+              (A >= B && A >= D ? (a < 0 ? 0 : 1) : B >= D ? (b < 0 ? 2 : 3) : d < 0 ? 4 : 5);
+      let q = M.get(k);
+      if (q === undefined) {
+        M.set(k, (q = Q.length));
+        Q.push([0, 0, 0, 0, 0, 1e9]);
+      }
+      id[i] = q;
+      const o = Q[q];
+      o[0] += x;
+      o[1] += y;
+      o[2] += z;
+      o[3]++;
+    }
+    for (let i = 0; i < N; i++) {
+      const o = Q[id[i]],
+        e = Math.hypot(p[i * 3] - o[0] / o[3], p[i * 3 + 1] - o[1] / o[3], p[i * 3 + 2] - o[2] / o[3]);
+      if (e < o[5]) {
+        o[5] = e;
+        o[4] = i;
+      }
+    }
+    const L = [];
+    for (let i = 0; i < I.length; i += 3) {
+      const a = id[I[i]],
+        b = id[I[i + 1]],
+        d = id[I[i + 2]];
+      if (a != b && b != d && a != d) L.push(Q[a][4], Q[b][4], Q[d][4]);
+    }
+    return new T.BufferAttribute(new Uint16Array(L), 1);
+  }
+  await breathe();
+  const light = []; // [mesh, its geometry, the lighter one over the same points]
+  function lighten() {
+    const seen = new Map();
+    world.traverse((o) => {
+      const g = o.geometry;
+      if (!o.isMesh || o.layers.mask == 1 << UNSEEN || !o.material.isMeshToonMaterial || !g.index || g.index.count < 7500 || g.attributes.position.count > 65535) return;
+      let e = seen.get(g);
+      if (!e) {
+        e = new T.BufferGeometry();
+        e.attributes = g.attributes;
+        e.setIndex(thin(g, 0.017));
+        e.boundingSphere = g.boundingSphere;
+        seen.set(g, e);
+      }
+      light.push([o, g, e]);
+      const all = g.index,
+        few = e.index;
+      o.onBeforeShadow = () => (g.index = few);
+      o.onAfterShadow = () => (g.index = all);
+    });
+  }
+  // The ice only shows a reflection within 8 m of the camera (rf in its shader), so only the part of the mirror picture that such ice can read is drawn: everything
+  // below the line where the ice is 8 m deep in the picture. How many rows of the mirror that is, the few the blur reaches over included.
+  const mirrorRows = () => {
+    cam.updateMatrixWorld();
+    const e = cam.matrixWorld.elements,
+      p = cam.projectionMatrix.elements,
+      D = 8;
+    if (e[5] < 0.2) return MIR.height; // looking nearly straight up or down: no such line
+    const y = (D * e[9] - e[13]) / e[5] + (Math.abs(e[1] / e[5]) * D) / p[0]; // its height in the camera's own space, at whichever edge of the picture it is higher
+    return clamp(Math.ceil((((y * p[5]) / D + 1) / 2) * MIR.height) + 5, 0, MIR.height);
+  };
+  // Is he wholly above those rows? (He is from about 18 m on.) A box round him, stick and all, upside down as the mirror shows him.
+  const MB = V();
+  await breathe();
+  const mirrorMisses = (rows) => {
+    const least = ((rows + 2) / MIR.height) * 2 - 1,
+      { x, z } = G.position,
+      X = outX(x, z),
+      Z = outZ(x, z);
+    for (let i = 0; i < 8; i++) {
+      MB.set(X + (i & 1 ? 2.2 : -2.2), i & 2 ? -2.8 : 0.1, Z + (i & 4 ? 2.2 : -2.2)).applyMatrix4(cam.matrixWorldInverse);
+      if (MB.z > -0.3 || MB.applyMatrix4(cam.projectionMatrix).y < least) return false;
+    }
+    return true;
+  };
+  await breathe();
+  const mirC = new T.Color('#7d9fc8'),
+    inkC = new T.Color(INK),
+    ownAll = [mitts, sleeves, G, suit],
+    ownHands = [mitts, sleeves],
+    ownWas = [false, false, false, false];
+  await breathe();
+  const far = [],
+    farInk = ink.clone(), // his outline has a thickness of its own; fine work on him (laces, stitches) carries short normals and gets that share of the line
+    casts = [];
+  function draw() {
+    if (!far.length) {
+      for (const g of [G, suit])
+        g.traverse((o) => {
+          if (o.isMesh && (o.material === ink || o.at)) far.push(o);
+          if (o.castShadow) casts.push(o);
+        });
+      solid(99, 0, 99); // sort his shape into patches now, not on the first shot
+      farInk.vertexShader = ink.vertexShader.replace('void main(){', 'void main(){float fine=min(1.,length(normal)*1.03);').replace('clamp(-m.z*k,.0016,.022)', 'clamp(-m.z*k,.0016,.022)*fine');
+      for (const o of far) o.material = o.at ? bony(farInk, o.at) : farInk;
+      merge(stands, 6);
+      merge(world, 0);
+      // the building doesn't move, so its placement is worked out once
+      for (const o of world.children)
+        if (![sim, glow].includes(o))
+          o.traverse((c) => {
+            c.updateMatrix();
+            c.matrixAutoUpdate = false;
+          });
+      bottle.matrixAutoUpdate = true; // the one thing on the net that can leave it
+    }
+    {
+      const d0 = S.mode == 'play' ? S.bz - gl.z : 0,
+        d = cut.k < 1 ? Math.min(d0, Math.hypot(cam.position.x, cam.position.z - gl.z)) : d0, // while the camera travels, his fine lines go by where it is
+        v = d0 < 9; // before that his shadow falls outside the box
+      farInk.uniforms.k.value = ink.uniforms.k.value * smooth(20, 11, d); // the line thickens as you close in, it doesn't switch on
+      for (let i = 0; i < far.length; i++) far[i].visible = d < 20;
+      for (let i = 0; i < casts.length; i++) casts[i].castShadow = v;
+    }
+    rig.visible = lower.visible = puck.visible = S.mode != 'play' || S.user; // no skater on the opening screen
+    skidM.visible = S.mode == 'play' && S.sk0 > 0;
+    if (skidM.visible) {
+      // from where the blades bit to where they are now, deepening as the weight comes down
+      const p = legs[0].a.position,
+        q = legs[1].a.position,
+        x1 = (p.x + q.x) / 2,
+        z1 = (p.z + q.z) / 2,
+        m = S.mark;
+      const l = Math.hypot(m[0] - x1, m[1] - z1);
+      skidM.position.set((m[0] + x1) / 2, 0.004, (m[1] + z1) / 2);
+      skidM.rotation.y = Math.atan2(m[0] - x1, m[1] - z1);
+      skidM.scale.set(0.4, 1, l + 0.3);
+      skidM.material.map.repeat.y = (l + 0.3) / 3.4; // the scratches stay where they were cut
+      skidM.material.opacity = smooth(0.02, 0.6, l);
+    }
+    if ((crumb.visible = S.mode == 'play')) {
+      const v = (S._bx || 0) + S.lat,
+        w = -Math.sqrt(Math.max(0, S.v * S.v - S.lat * S.lat));
+      crumb.material.uniforms.v.value.set(outX(v, w), outZ(v, w), 0);
+    }
+    bank.visible = skidM.visible;
+    if (bank.visible) {
+      // shavings pile up ahead of the front blade while it scrapes
+      const { a } = legs[S.veer > 0 ? 0 : 1],
+        k = smooth(0.3, 1, (S.sk0 - S.bz) / S.stopD);
+      bank.position.set(a.position.x - Math.sin(S.hd) * 0.1, 0.004, a.position.z - Math.cos(S.hd) * 0.1);
+      bank.rotation.y = a.rotation.y + 1.5708;
+      bank.scale.set(0.28 + k * 0.28, 0.001 + k * 0.07, 0.06 + k * 0.17);
+      bank.material.opacity = smooth(0, 0.35, k);
+    }
+    for (let i = 0; i < plumes.length; i++) {
+      const m = plumes[i],
+        { a } = legs[i],
+        k = clamp(S.dc * 0.75 + 0.1, 0, 1) * smooth(0.25, 0.8, S.br) * smooth(0.1, 4.5, S.v) * ((i == 0) == S.veer > 0 ? 1 : 0.36), // the back foot's snow runs into the front boot
+        u = m.material.uniforms;
+      if (!(m.visible = S.mode == 'play' && S.sk0 > 0 && k > 0.02)) continue;
+      m.position.set(a.position.x - Math.sin(S.hd) * 0.05, 0.005, a.position.z - Math.cos(S.hd) * 0.05);
+      m.rotation.y = S.hd;
+      u.k.value = k;
+      u.t.value = (S.sk0 - S.bz) * 2.6 + S.t * 3;
+    }
+    poseGoalie(S.t);
+    pocket();
+    drawTrail();
+    trM.visible = S.mode == 'play' && S.user;
+    // the goal light comes up, holds steady and fades: nothing near the net blinks
+    const f = S.lamp > 0 ? smooth(0, 0.35, (1 - S.lamp) / 0.45) * smooth(0, 0.55, S.lamp) : 0;
+    lampM.color.copy(lampOff).lerp(lampOn, f);
+    // The band of light. Its colour is the last thing that happened: warm white before your first shot, red after a goal, blue after a save or a miss.
+    // It glows while you skate up to the puck, and once the blade is on the puck it fades to almost nothing within half a second (the band a dull strip, no
+    // glow on the glass) so nothing pulls the eye from the play. A goal brings it up red, swelling four times; a save brings it up blue, swelling twice.
+    // All of it eases: never off and on, never a blink.
+    const ledD = S.dt || 0.016;
+    if (S.phase != ledPh) {
+      if (S.user && (S.phase == 'goal' || S.phase == 'save' || S.phase == 'miss')) ledNew = false;
+      if (S.user && S.phase == 'goal' && S.won) ledTo.copy(ledRed);
+      else if (S.user && (S.phase == 'save' || S.phase == 'miss')) {
+        ledTo.copy(ledBlue);
+        ledSv = 1;
+      }
+      ledPh = S.phase;
+    }
+    ledSv = Math.max(0, ledSv - ledD / 1.7);
+    ledRest.lerp(ledTo, Math.min(1, ledD * 5));
+    const ledR = S.user && S.mode == 'play' && (S.phase == 'skate' || S.phase == 'shot'),
+      ledUp = ledR && S.pre > 0, // skating up to the puck
+      ledS = ledSv > 0 ? (0.5 - 0.5 * Math.cos(6.2832 * 2 * (1 - ledSv))) * Math.sqrt(ledSv) : 0,
+      ledP = 1 - 0.62 * f * (0.5 + 0.5 * Math.cos(6.2832 * 4 * (1 - S.lamp)));
+    // (on your first shot there is no result to show yet, so the band stays down the whole way in)
+    const ledQ = ledR && (!ledUp || ledNew);
+    ledIn += ((ledQ ? 1 : 0) - ledIn) * Math.min(1, ledD * (ledQ ? 7 : 4));
+    if (ledNew && S.mode == 'play') ledIn = 1; // at once, not eased: no fading glow as the first rush sets off
+    ledM.color.copy(ledRest).lerp(lampOn, f).multiplyScalar(ledP * (mix(ledUp && !ledNew ? 1.4 : 1, ledNew ? 0.14 : 0.26, ledIn) * (1 - f) + f + 0.35 * ledS));
+    ledG.color.copy(ledRest).lerp(lampOn, f).multiplyScalar(ledP * (mix(ledUp && !ledNew ? 1.6 : 0.8, 0, ledIn) * (1 - f) + 1.2 * f + 1.1 * ledS));
+    ledX -= ledD * (0.22 + 0.7 * f + 0.4 * ledS + (ledUp ? 0.4 : 0));
+    ledT.offset.x = ledH.offset.x = ledX - Math.floor(ledX);
+    glow.material.opacity = f * 0.6;
+    tracer(S.dt || 0.016);
+    lights(S.t, f * 0.55);
+    LU.uNear.value = 1 - smooth(5, 19, Math.hypot(cam.position.x, cam.position.z));
+    aimLights();
+    board.lean();
+    board.show(S.goals, S.shots, tally);
+    board.slide(!S.user ? 0 : S.phase == 'goal' && S.won ? 1 : S.phase == 'save' ? 2 : S.phase == 'miss' ? 3 : 0);
+    cheer(S.t, S.cheer);
+    if (!Q.refl && iceU.uR.value) iceU.uR.value = Math.max(0, iceU.uR.value - (S.dt || 0.016) * 1.5); // given up: it fades off the ice, it doesn't blink off
+    const rows = iceU.uR.value ? mirrorRows() : 0;
+    if (rows) {
+      R.info.render.frame++; // the shadow pass marks skinned meshes as current; without this the reflection lags a frame
+      MIR.scissorTest = false;
+      R.setRenderTarget(MIR);
+      R.setClearColor(mirC);
+      R.clear(); // all of it: wiping a whole picture is the one thing cheaper than wiping part of it
+      MIR.scissorTest = true;
+      MIR.scissor.set(0, 0, MIR.width, rows);
+      R.setRenderTarget(MIR);
+      if (!light.length) lighten();
+      for (let i = 0; i < light.length; i++) light[i][0].geometry = light[i][2];
+      world.scale.y = -1;
+      ice.visible =
+        shade.visible =
+        trM.visible =
+        snowM.visible =
+        crowd.visible =
+        stands.visible =
+        glow.visible =
+        TR.visible =
+        halo.visible =
+        skidM.visible =
+        bank.visible =
+        crumb.visible =
+          false;
+      const own = mirrorMisses(rows) ? ownAll : ownHands;
+      for (let i = 0; i < own.length; i++) {
+        ownWas[i] = own[i].visible;
+        own[i].visible = false; // your own gloves always cover their reflection
+      }
+      cam.layers.disable(1);
+      R.render(scene, cam);
+      for (let i = 0; i < light.length; i++) light[i][0].geometry = light[i][1];
+      for (let i = 0; i < own.length; i++) own[i].visible = ownWas[i];
+      R.setRenderTarget(null);
+      skidM.visible = bank.visible = S.mode == 'play' && S.sk0 > 0;
+      crumb.visible = S.mode == 'play';
+    }
+    R.setClearColor(inkC);
+    R.clear();
+    cam.layers.enable(1);
+    world.scale.y = 1;
+    ice.visible = shade.visible = snowM.visible = crowd.visible = stands.visible = true;
+    glow.visible = f > 0;
+    TR.visible = TR.material.opacity > 0;
+    halo.visible = halo.material.opacity > 0;
+    trM.visible = S.mode == 'play' && S.user;
+    R.shadowMap.needsUpdate = true;
+    R.render(scene, cam);
+  }
+  // From the opening screen it starts like a penalty shot: the puck lies alone on the centre line and you skate on to it from your own half, at the speed
+  // every rush starts with. Until the blade gets there the rush itself has not begun: nothing in it moves but the clock, and you are simply drawn that far back
+  // up the ice, legs going. The frame the blade arrives is the usual first frame of a rush, to the last number (tin.py).
+  const PRE = { t: 1.25, v: 4.2, S: {}, gl: {}, vis: {} },
+    keep = (from, to) => {
+      for (const k in from) if (typeof from[k] == 'number' && k != 't' && k != 'pre' && k != 'n') to[k] = from[k]; // all but the clocks (S.t, the goalie's frame count)
+    };
+  // The thumb already counts on the way to the puck, sideways only: he drifts to that side as in a rush and the stick goes out to where the puck lies, so
+  // it is taken on the fly, to his left or his right. What the rush is handed is what it would have made of that thumb itself: body and its speed, a blade
+  // at rest on the puck and behind it for the pull to the thumb, how long it has been held wide. The swing round itself only starts once he has the puck.
+  // Untouched (S.pa 0), none of this runs and the pickup is the one it always was.
+  const NEAR = { back: 0.5 }, // how far past the puck's line he may get on the side that leaves it on his backhand (m): a backhand reaches less
+    LK = ['tx', 'ov', 'hs', 'hw', 'bx', '_bx', 'ox', 'hx', 'sd', 'sv', 'sa', 'face', 'side', 'dd', 'txo', 'txp', 'tx1', 'cx', 'cw', '_cw', 'cg', '_cg', 'yw', '_yw', 'cv', '_cv', 'hd', '_hd', 'busy', '_busy'],
+    LV = new Float64Array(LK.length);
+  function nearing(dt) {
+    const h = S.hand,
+      dir = Math.abs(S.tx) > 0.02 ? Math.sign(S.tx) : h,
+      w = Math.abs(S.tx),
+      side = Math.sign(S.tx) || S.hs || 1,
+      n = Math.max(1, Math.ceil(dt * 240 - 0.01));
+    sp(S, 'bx', h * Math.max(S.tx * 1.05 * h, -NEAR.back), 7.5, dt);
+    // the blade comes down behind the puck, on the side the pull to the thumb will start from
+    S.dd = dir;
+    S.face = -dir;
+    for (let i = 0; i < n; i++) swap(S.face, 44, dt / n);
+    S.side = S.sd;
+    S.ox = S.hx = -S.bx * smooth(0.5, 0.1, S.pre); // and out to where the puck lies, over the last strides
+    // held wide: the clock for the swing is already running, as carve() keeps it
+    if (side != S.hs) {
+      S.hs = side;
+      S.hw = S.ov = 0;
+    }
+    S.hw = w > HOLD.in ? Math.min(S.hw + dt * (1 + (1.6 * S.ov) / HOLD.past), HOLD.full + 0.1) : Math.max(0, S.hw - dt * 4);
+    S.txo = S.txp = S.tx1 = S.tx; // a thumb held there, not one flicked there
+  }
+  // for the device report (#prof) only: what each flick of the thumb measured and what became of it, so a fake that would not come can be explained
+  const FLK = (window.DANGLE && window.DANGLE.prof && window.DANGLE.prof.flick) || null;
+  function frame(dt) {
+    S.dt = dt;
+    // a fake is a flick that STOPS: the thumb has to be all but still (or silent) when the wait is over; one still on the move gets a little longer to settle, then it was no fake
+    if (P && P.jab && performance.now() - P.jab > 320) {
+      FLK && FLK(`  no fake: never still within 320 ms (thumb speed at the end ${P.sp.toFixed(2)} px/ms, needs under 0.4)`);
+      P.jab = 0;
+    }
+    // (still at the end of the wait, and still again a moment later: a dangle only passes through stillness as it turns round)
+    if (P && P.jab && performance.now() - P.jab > 55 && !(P.sp < 0.4 || performance.now() - P.t > 25)) P.calm = 0;
+    else if (P && P.jab && performance.now() - P.jab > 55 && !P.calm) P.calm = performance.now();
+    else if (P && P.jab && P.calm && performance.now() - P.calm > 26) {
+      FLK && FLK(`  FAKE, ${(performance.now() - P.jab).toFixed(0)} ms after the flick`);
+      P.jab = P.up = P.calm = 0;
+      const was = S.fk;
+      fake(P.lean);
+      // it began: the sideways part of that flick was the aim, so the puck goes back to where it was being held instead of sliding off to that side as a dangle
+      if (S.fk > was) ((S.tx = P.sx), (S.ov = 0));
+    }
+    if (S.pre > 0) {
+      const bz = S.bz,
+        pz = S.pz,
+        back = (S.pre = Math.max(0, S.pre - dt)) * PRE.v;
+      S.t += dt;
+      if (S.pa) nearing(dt);
+      S.bz += back;
+      if (!S.pa) S.pz += back; // (off his line the puck is drawn and felt where it really lies: still ahead)
+      poseGear(dt);
+      poseCam();
+      S.bz = bz;
+      S.pz = pz;
+      puck.position.z = pz; // the puck stays where it lies
+      draw();
+      if (!S.pre) {
+        // on it: whatever settled while skating up (a spring here and there) goes back to how a rush begins
+        const pa = S.pa;
+        if (pa) for (let i = 0; i < LK.length; i++) LV[i] = S[LK[i]];
+        keep(PRE.S, S);
+        keep(PRE.gl, gl);
+        if (gl.vis) keep(PRE.vis, gl.vis);
+        if (pa) {
+          // all but where the thumb has taken him
+          for (let i = 0; i < LK.length; i++) S[LK[i]] = LV[i];
+          S.ovx = -S._bx; // the blade is still on the ice beside the puck while he moves across
+        }
+      }
+      return;
+    }
+    step(dt);
+    poseGear(dt);
+    poseCam();
+    draw();
+  }
+  // Before anyone plays, two rushes are run through out of sight: one saved, one scored, each with its stop. The engine compiles as it goes and the graphics
+  // chip prepares each kind of drawing the first time it meets it. Done here, the first real rush is as smooth as the tenth. It stops for breath after each frame.
+  function* rehearsal() {
+    const show = R.render,
+      { t, goals, shots, cheer: ch, lamp } = S,
+      { mem, spots, lean, high } = gl,
+      hands = [gl.hL.clone(), gl.hR.clone()],
+      run = (seen) => {
+        if (!seen) R.render = () => {};
+        frame(1 / 40);
+        R.render = show;
+      };
+    trying = true;
+    const most = IRON.most;
+    try {
+      IRON.most = 0; // the save is a save and the goal a goal: left to chance, one load in ten rang the second off the post instead and the goal's own show went unrehearsed
+      for (const goal of [false, true]) {
+        gl.mem = [];
+        gl.spots = [];
+        S.user = true;
+        reset();
+        S.hold = true;
+        S.v = 9;
+        S.bz = 15;
+        for (let n = 0; S.phase == 'skate' && n < 60 && S.pz - gl.z > (goal ? 5 : 3.5); n++) {
+          S.tx = (goal ? 0.65 : 0.55) * Math.sin(n * (goal ? 0.12 : 0.33));
+          S.ty = goal && n > 20 ? -0.5 : 0;
+          run(!goal && n == 30);
+          yield;
+        }
+        shoot(goal ? 0.75 : 0.4, goal ? 0.84 : 0);
+        for (let n = 0; n < 62; n++) {
+          if (goal && n < 16) gl.x = -0.88;
+          run(n == 18);
+          yield;
+        }
+      }
+      // and a third, shorter one for what the other two never meet: a fake shot held and let go, then a shot off the crossbar that knocks his bottle off
+      // (the ring off the iron, the net, the bottle in the air and its squirt of water). The first fake or post in play then runs code that has run before.
+      {
+        gl.mem = [];
+        gl.spots = [];
+        S.user = true;
+        reset();
+        S.hold = true;
+        S.v = 9;
+        S.bz = 15;
+        for (let n = 0; S.phase == 'skate' && n < 44 && S.pz - gl.z > 4.5; n++) {
+          S.tx = 0.5 * Math.sin(n * 0.2);
+          if (n == 8) fake();
+          run(false);
+          yield;
+        }
+        IRON.force = 'bar';
+        shoot(0.85, -0.84 * S.hand);
+        IRON.force = '';
+        for (let n = 0; n < 40; n++) {
+          if (n < 14) gl.x = 0.88 * S.hand; // (he is kept out of its way)
+          run(false);
+          yield;
+        }
+      }
+    } finally {
+      IRON.force = '';
+      IRON.most = most;
+      // everything back as it was, also when it is cut short
+      R.render = show;
+      trying = false;
+      Object.assign(S, { t, goals, shots, cheer: ch, lamp, bul: 0, user: false, hold: false });
+      Object.assign(gl, { mem, spots, lean, high });
+      gl.hL.copy(hands[0]);
+      gl.hR.copy(hands[1]);
+      crowdU.uA.value = ch;
+      bulge(0, 0, 0);
+      stride = roll = yaw = 0;
+      reset();
+      score();
+      $('call').textContent = '';
+    }
+  }
+  function size() {
+    const w = innerWidth,
+      h = innerHeight;
+    {
+      const p = R.getPixelRatio(),
+        c = R.domElement;
+      if (c.width != Math.floor(w * p) || c.height != Math.floor(h * p)) R.setSize(w, h, false); // the same size again would only wipe the picture
+      snowM.material.uniforms.uH.value = h * p;
+      MIR.setSize(Math.max(2, Math.round(w * p * 0.5)), Math.max(2, Math.round(h * p * 0.5)));
+      iceU.uS.value.set(1 / Math.floor(w * p), 1 / Math.floor(h * p));
+    }
+    cam.aspect = w / h;
+  }
+  await breathe();
+  addEventListener('resize', size);
+  await breathe();
+  size();
+
+  // ---------- input ----------
+  let P = null;
+  await breathe();
+  const cv = $('c');
+  function takeOver() {
+    if (!S.user) {
+      cut.z = gl.z;
+      cut.t0 = S.t;
+      S.user = true;
+      reset();
+      if (S.t != cut.t0) cut.t0 = S.t;
+      if (still) cv.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 420, easing: 'ease-out' }); // from the arena to centre ice
+      else {
+        cut.k = 0; // the camera comes back up the ice and down into your eyes while the opening screen clears
+        cut.d = 0.9; // in your eyes with a good 0.35 s left to watch the blade reach the puck
+        cut.w = 0;
+        cut.t = 0;
+        cut.live = true;
+        S.pre = PRE.t; // and you skate on to the puck
+        keep(S, PRE.S);
+        keep(gl, PRE.gl);
+        if (gl.vis) keep(gl.vis, PRE.vis);
+        S.cheer = Math.max(S.cheer, 0.2); // and the building stirs
+      }
+    } else if (S.wait) {
+      const whip = !still && S.mode == 'play';
+      if (whip) {
+        cut.p.copy(cam.position);
+        cut.q.copy(cam.quaternion);
+        cut.f = cam.fov;
+      }
+      reset();
+      if (whip) {
+        // the next rush is already under way; the camera whips back up the ice to it from beside the goalie
+        cut.v.set(0, 0, 0);
+        cut.t = 0;
+        cut.k = 0;
+        cut.d = 0.42;
+        cut.w = 9;
+        cut.live = false;
+        S.pre = 0.72; // and here too the puck lies at centre and you skate on to it, only shorter
+        keep(S, PRE.S);
+        keep(gl, PRE.gl);
+        if (gl.vis) keep(gl.vis, PRE.vis);
+      } else cv.animate?.([{ opacity: 0.2 }, { opacity: 1 }], { duration: 300, easing: 'ease-out' }); // a soft cut to the next rush
+    }
+    SND && SND('go');
+  }
+  await breathe();
+  addEventListener('pointerdown', () => ((Q.tap = performance.now()), Q.met || ((Q.met = true), (Q.n = Math.min(Q.n, -90)))), true); // (the first touch: the phone lets the pace go from 30 to 60 over the next moments, a grace of a second and a half)
+  cv.addEventListener('pointerdown', (e) => {
+    if (P) return;
+    try {
+      cv.setPointerCapture(e.pointerId);
+    } catch {}
+    P = { id: e.pointerId, x: e.clientX, y: e.clientY, vy: 0, vx: 0, t: e.timeStamp, far: 0, up: 0, jab: 0, sx: 0, lean: 0, sp: 0, calm: 0, cold: 0, bs: 0, bu: 0, ne: 0 };
+    if (S.mode == 'play') {
+      // The very first tap of a visit also wakes the phone's sound, which only a lifted thumb may do, and waking it stalls the page for a moment (90 ms measured
+      // on an iPhone, in the middle of the title's flight to the corner). So that one start waits for the thumb to lift and the sound to be awake: the stall
+      // comes before anything moves. A thumb held down starts it anyway after a quarter second.
+      const a = window.DANGLE && window.DANGLE.audio;
+      if (!S.user && a && a.state != 'running' && !window.DANGLE.soundOff)
+        P.cold = setTimeout(() => {
+          if (P && P.cold) {
+            P.cold = 0;
+            takeOver();
+            S.hold = true;
+          }
+        }, 260);
+      else {
+        takeOver();
+        S.hold = true;
+      }
+    }
+  });
+  await breathe();
+  cv.addEventListener('pointermove', (e) => {
+    if (!P || e.pointerId != P.id) return;
+    const dx = e.clientX - P.x,
+      dy = e.clientY - P.y,
+      d = Math.max(1, e.timeStamp - P.t);
+    P.far += Math.abs(dx) + Math.abs(dy);
+    P.vy = mix(P.vy, -dy / d, 0.5);
+    P.vx = mix(P.vx, dx / d, 0.5);
+    P.x = e.clientX;
+    P.y = e.clientY;
+    P.t = e.timeStamp;
+    if (S.mode != 'play') {
+      S.orb[0] -= dx * 0.008;
+      S.orb[1] = clamp(S.orb[1] + dy * 0.006, 0.03, 1.35);
+      return;
+    }
+    // Thumb travel is measured against a phone's width on every screen (400 px at most): a tablet asks for the same sweep of the thumb as a phone, not a wider
+    // one. (It was up to 560, so on a tablet a fake needed 40% more travel than on a phone, and a dangle more reach.)
+    const w = Math.min(innerWidth, 400);
+    if (dy < 0 && !P.up) P.sx = S.tx; // a run upward begins: where the puck was being held (a fake that leans to one side is aimed there, it is not stickhandling: see frame)
+    const to = S.tx + (dx / w) * 2.7;
+    S.tx = clamp(to, -0.66, 0.66);
+    // the puck is out as far as it goes: any further leans you harder. Coming back lets go of that twice as fast, and the puck comes with the thumb at once
+    S.ov = to != S.tx ? Math.min(HOLD.past, S.ov + Math.abs(to - S.tx)) : dx * S.tx < 0 ? Math.max(0, S.ov - (Math.abs(dx) / w) * 5.4) : S.ov;
+    // a sharp flick straight up: a shot if the thumb lifts, a fake if it stays (see frame)
+    P.up = dy < 0 ? P.up + Math.hypot(dx, dy) : 0; // (how far the thumb has gone on this run upward, along its own line: a flick at a corner goes as far as one straight up)
+    // (a big one: fast, a good stretch of the screen, and well up rather than across, so stickhandling never sets it off)
+    // (up to about 29 degrees off straight up: a thumb reaching from one side of the phone flicks on a slant, more so on its own side: Neil's fakes on the right kept turning into dangles)
+    // A flick to a corner leans well over (a shot aims with it: see `up`), and a fake at that corner must be the same flick held: so the lean may be as much as the shot's,
+    // while still more up than across. (Neil, a left shot: fakes to the right side of the net kept turning into dangles.)
+    // (so: fast along its own line, a good stretch of the screen, and upward within about 40 degrees of straight up (flatter than that and held is a swing wide). What tells it from a dangle is that it STOPS: see frame)
+    // The more it leans, the more it looks like a dangle pushed out and held ("I still fake shot a bit too often when trying to dangle"): so a leaning one has to be faster and longer
+    // than a straight one (half as fast again and a third longer at 40 degrees), and past about 40 degrees it is never a fake.
+    // (Neil: "make it a bit easier to do a fake shot": the flick may be a seventh slower (1.2 px/ms, was 1.4) and a sixth shorter (a fifth of the width, was 0.24), and the thumb
+    // has longer to stop and need not be quite as still: see frame. What a leaning or backhand-side flick needs on top of that is as it was.)
+    const k_ = Math.abs(P.vx) / Math.max(0.01, P.vy);
+    // With the puck on the backhand side a fake is rarely what was meant and a dangle usually is, so there it takes a bigger flick still: a third faster and a good deal longer.
+    const bk_ = (S.px - S.bx) * S.hand > 0.3 || P.sx * S.hand > 0.3 ? 1 : 0;
+    if (FLK) {
+      P.ne++;
+      if (P.vy > 0) ((P.bs = Math.max(P.bs, Math.hypot(P.vx, P.vy))), (P.bu = Math.max(P.bu, P.up)));
+    }
+    if (P.vy > 0 && k_ < 0.84 && Math.hypot(P.vx, P.vy) > 1.2 * (1 + 0.5 * k_) * (1 + 0.35 * bk_) && P.up > w * (0.2 + 0.1 * k_ + 0.09 * bk_)) {
+      FLK && !P.jab && FLK(`flick counted: speed ${Math.hypot(P.vx, P.vy).toFixed(2)} px/ms, travel ${P.up.toFixed(0)} px, lean ${k_.toFixed(2)}${bk_ ? ', backhand side' : ''}`);
+      ((P.jab = e.timeStamp), (P.lean = clamp(P.vx / Math.max(0.01, P.vy), -1, 1)));
+    } else if (P.jab && ((Math.abs(dx) / d > 0.35 && Math.abs(dx) > 1.7 * Math.abs(dy)) || dy / d > 0.3)) {
+      FLK && FLK(`  no fake: the thumb went on ${dy / d > 0.3 ? 'back down' : 'sideways'} (${(dx / d).toFixed(2)} across, ${(dy / d).toFixed(2)} down px/ms) ${(e.timeStamp - P.jab).toFixed(0)} ms after the flick`);
+      P.jab = P.calm = 0;
+    } // it didn't stop: it went on sideways (not just the tail of a slanted flick) or came straight back down. That is a dangle
+    P.sp = Math.hypot(dx, dy) / d; // how fast the thumb is going now
+    if (S.pre > 0) return void (S.pa = 1); // not on the puck yet: sideways already counts, pulling and pushing waits for the puck
+    S.ty = clamp(S.ty - (dy / w) * (dy > 0 ? 2.5 : 1.5), -0.7, 0.42);
+  });
+  await breathe();
+  const up = (e) => {
+    if (!P || e.pointerId != P.id) return;
+    const live = e.timeStamp - P.t < 90,
+      side = Math.abs(P.vx),
+      lift = P.vy / Math.max(0.01, side), // how steep the flick is
+      // from further out a flick along the ice, mostly sideways, is a low shot to that corner. In tight it's the end of a deke
+      flat = live && S.pz - gl.z > 5.2 && side > 0.4 && lift > -0.35 && lift < 0.85,
+      f = live ? clamp(P.vy * 0.75, 0, 1) * (flat ? smooth(0.5, 0.85, lift) : 1) : 0,
+      // up and to one side picks that corner. A sweep across with hardly any lift is still a deke, and straight up goes where the puck is
+      k = side / Math.max(0.01, P.vy),
+      aim = flat ? Math.sign(P.vx) * 0.8 : live && P.vy > 0.25 && k > 0.3 && k < 2.6 ? Math.sign(P.vx) * mix(0.6, 0.84, smooth(0.3, 0.75, k)) : 0,
+      far = P.far,
+      cold = P.cold;
+    FLK && S.user && S.mode == 'play' && FLK(`thumb up (${e.type == 'pointerup' ? 'lifted' : 'CANCELLED BY THE DEVICE'}): held ${(e.timeStamp - P.t).toFixed(0)} ms since its last move, ${P.ne} moves, moved ${far.toFixed(0)} px in all; best upward speed ${P.bs.toFixed(2)} (a fake needs 1.2), longest upward run ${P.bu.toFixed(0)} px (needs ${(Math.min(innerWidth, 400) * 0.2).toFixed(0)}); ${S.mode == 'play' && e.type == 'pointerup' && far > 24 ? 'shot with power ' + f.toFixed(2) : 'no shot'}`);
+    P = null;
+    S.hold = false;
+    if (cold) {
+      clearTimeout(cold);
+      if (S.mode == 'play' && e.type == 'pointerup') {
+        const a = window.DANGLE.audio;
+        let did = 0;
+        const go = () => did++ || requestAnimationFrame(takeOver);
+        if (a.state == 'running') go();
+        else {
+          a.addEventListener('statechange', go, { once: true });
+          setTimeout(go, 350);
+        }
+      }
+    }
+    if (S.mode == 'play' && e.type == 'pointerup' && far > 24) shoot(f, aim);
+  };
+  await breathe();
+  cv.addEventListener('pointerup', up);
+  await breathe();
+  cv.addEventListener('pointercancel', up);
+  await breathe();
+  const keys = { ArrowLeft: [-0.66, 0], ArrowRight: [0.66, 0], ArrowUp: [null, 0.4], ArrowDown: [null, -0.7] };
+  await breathe();
+  addEventListener('keydown', (e) => {
+    if (e.target.tagName == 'BUTTON' && e.key == ' ') return;
+    if (S.mode != 'play') return;
+    const k = keys[e.key];
+    if (k) {
+      e.preventDefault();
+      takeOver();
+      S.hold = true;
+      if (k[0] != null) ((S.tx = k[0]), (S.ov = e.repeat ? HOLD.past : 0), S.pre > 0 && (S.pa = 1));
+      else if (!(S.pre > 0)) S.ty = k[1]; // not on the puck yet
+    } else if (e.key == ' ' && S.user) {
+      e.preventDefault();
+      shoot(0.6);
+    }
+  });
+  function view(m) {
+    S.mode = m;
+    P = null;
+    S.hold = false;
+    reset();
+    S.orb = m == 'gear' ? [2.55, 0.5] : [0.45, 0.14];
+    if (m == 'gear') {
+      S.bz = 9;
+      S.pz = 7.18;
+    }
+    if (m == 'goalie') {
+      S.bz = 12;
+      S.pz = 10.4;
+    }
+    S.swing = 0;
+  } // goalie and gear are model views, used when working on the art
+  function screen(n) {
+    if (screen.now != n && !trying) {
+      // the words fade out as a rush starts: until they're gone they stay what they were, no jump back to the opening screen
+      $('ui').classList.toggle('again', n == 'wait' || (n == 'play' && screen.now == 'wait'));
+      if (n == 'title' && screen.now) {
+        // home again: the pieces of the opening screen come back in the way they left
+        $('ui').classList.add('back');
+        setTimeout(() => $('ui').classList.remove('back'), 480);
+      }
+      if (n != 'play') $('go').textContent = n == 'wait' ? 'Tap for next shot' : 'Tap to start';
+      screen.now = n;
+      root.className = 'look ' + n;
+    }
+  }
+  function setHand(h) {
+    S.hand = h;
+    if (!bottle.live) seatBottle();
+    stickH = h; // nothing to repaint: the other hand's stick is the same picture with its two rows changed over (poseStick picks the row)
+    $('hL').setAttribute('aria-pressed', h > 0);
+    $('hR').setAttribute('aria-pressed', h < 0);
+    try {
+      localStorage.setItem('dangle-hand', h);
+    } catch {}
+  }
+  // between shots, picking a side also starts the next rush: no second tap
+  // a tap anywhere on the toggle flips it; between shots it also starts the next rush, no second tap
+  $('hL').onclick = $('hR').onclick = () => (setHand(-S.hand), S.wait && takeOver());
+  // Back to the opening screen is a fresh start: the count of goals and shots goes back to nothing and the goalie forgets what he has seen of you (in both rinks: each hears of it)
+  addEventListener('dangle-home', () => {
+    S.goals = S.shots = 0;
+    ledTo.copy(ledWarm);
+    ledNew = true;
+    tally.length = form.length = 0;
+    gl.mem = [];
+    gl.spots = [];
+    gl.lean = gl.high = 0;
+    score();
+    dots();
+  });
+  await breathe();
+  $('home').onclick = () => {
+    dispatchEvent(new Event('dangle-home'));
+    const v = S.phase == 'skate' && S.user ? S.v : 0,
+      { s: vs, c: vc } = arc;
+    S.user = false;
+    P = null;
+    S.hold = false;
+    reset();
+    if (!still && S.mode == 'play') {
+      // the way home: from where you stood out to the drifting view, quicker than the way in
+      cut.p.copy(cam.position);
+      cut.q.copy(cam.quaternion);
+      cut.f = cam.fov;
+      cut.v.set(-vs * v, 0, -vc * v);
+      cut.t = 0;
+      cut.k = 0;
+      cut.d = 0.55;
+      cut.w = 0;
+      cut.live = false;
+    }
+  };
+  try {
+    if (localStorage.getItem('dangle-hand') == '-1') setHand(-1);
+  } catch {}
+
+  const boot = (d) => {
+    if (d?.n) {
+      S.goals = d.g;
+      S.shots = d.n;
+      score();
+    }
+    if (d?.h == -1) setHand(-1);
+  };
+  await breathe();
+  boot(state);
+  // solid things draw near to far, so pixels hidden behind your arms or the goalie are never shaded
+  {
+    const ord = (g, n) =>
+      g.traverse((o) => {
+        if (o.isMesh && !o.material.transparent) o.renderOrder = n;
+      });
+    ord(stands, 6);
+    ord(crowd, 5);
+    ord(net, -1);
+    ord(G, -2);
+    ord(suit, -2);
+    ord(rig, -3);
+    ord(lower, -3);
+  }
+  await breathe();
+  scene.traverse((o) => {
+    if (o.material) o.material.forceSinglePass = true;
+  }); // glass and netting in one pass: the default draws them twice and rebuilds the material each time
+  {
+    const hid = [],
+      cull = []; // whatever is behind the camera or off to the side gets drawn once too: its picture and its points are handed over now, not the first time you look that way
+    scene.traverse((o) => {
+      if (!o.visible) {
+        hid.push(o);
+        o.visible = true;
+      }
+      if (o.frustumCulled && (o.isMesh || o.isPoints)) {
+        cull.push(o);
+        o.frustumCulled = false;
+      }
+    });
+    snowM.geometry.setDrawRange(0, 1);
+    cam.layers.enable(1);
+    cam.position.set(0, 1.6, 9);
+    cam.updateMatrixWorld();
+    for (const t of [iceTex, skidM.material.map, board.t]) R.initTexture(t);
+    R.shadowMap.needsUpdate = true;
+    {
+      const seen = new Set();
+      scene.traverse((o) => {
+        for (const k in o.material || {}) if (o.material[k]?.isTexture && o.material[k].image) seen.add(o.material[k]);
+      });
+      for (const t of seen) {
+        await breathe();
+        R.initTexture(t);
+      }
+    }
+    await breathe();
+    if (host.quick()) R.compile(scene, cam);
+    else {
+      // behind the scenes: one material at a time with a breath between (all at once is the longest single stretch of the whole build), then the wait for the graphics chip
+      const first = [],
+        had = new Set();
+      scene.traverse((o) => {
+        if (o.material && !had.has(o.material)) {
+          had.add(o.material);
+          first.push(o);
+        }
+      });
+      for (const target of [null, MIR]) {
+        R.setRenderTarget(target);
+        for (const o of first) {
+          await breathe();
+          if (host.quick()) break;
+          R.compile(o, cam, scene);
+        }
+        await R.compileAsync(scene, cam);
+      }
+      R.setRenderTarget(null);
+      await breathe();
+    }
+    R.render(scene, cam);
+    hid.forEach((o) => (o.visible = false));
+    cull.forEach((o) => (o.frustumCulled = true));
+  }
+  await breathe();
+  if (!calm && $('home').animate) glints();
+  await breathe();
+  $('msg').remove();
+  await breathe();
+  await breathe();
+  reset();
+  await breathe();
+  if (/#still/.test(location.hash)) {
+    // prettier-ignore
+    window.G={S,gl,IRON,LEAN,SHARP,fake,step,frame,view,reset,shoot,R,rehearsal};
+  } else {
+    document.fonts?.load('40px Bowl').catch(() => {}); // the big letters are ready before the first save
+    const first = host.quick();
+    host.warm = true; // everything is built; what is left is the run-through, which can be cut short
+    for (const _ of rehearsal()) {
+      if (!first && host.quick()) break; // someone has flipped to this rink and is waiting
+      await breathe();
+    }
+    frame(1e-5); // one whole frame now, mirror and shadows included: the first one you see is like all the others
+    let last = 0,
+      sm = 0.0167;
+    requestAnimationFrame(function loop(t) {
+      if (Q.half && t - last < Q.half * 1.5) return void requestAnimationFrame(loop);
+      // the same burst while playing: the extra frames are passed over, so the picture keeps its even 60. If they keep coming for most of a second the screen really has changed
+      if (Q.q > 15 && t - last < 11) {
+        if (++Q.fast < 34) return void requestAnimationFrame(loop);
+        Q.q = Q.fast = Q.gaps.length = 0;
+      } else if (Q.fast > 0) Q.fast -= 0.25;
+      const gap = t - last;
+      last = t;
+      pace(gap);
+      sm = beat(gap);
+      const dt = sm;
+      if (!(still && !S.user && S.mode == 'play' && t > 400)) frame(dt);
+      requestAnimationFrame(loop);
+    });
+  }
+  // what the switch needs: where things stand, carry on from there, stop, and give memory back
+  host.state = () => ({ g: S.goals, n: S.shots, h: S.hand, y: [...tally], t: S.t, x: gl.x, q: Q.dpr, r: Q.refl, k: [Q.held, Q.cut, Q.was, Q.full, Q.back], w: !!S.wait });
+  await breathe();
+  host.calm = (n) => (Q.n = Math.min(Q.n, -n)); // the next n frames are no reason to drop sharpness: an entrance or a wipe is on
+  host.resume = (s) => {
+    const r0 = performance.now();
+    let r1 = r0;
+    P = null;
+    ledNew = true; // coming to this rink is a fresh start for the light band: nothing to show until the first result here
+    ledTo.copy(ledWarm);
+    S.hold = false;
+    S.goals = s.g;
+    S.shots = s.n;
+    tally.splice(0, 9, ...(s.y || []));
+    dots();
+    $('score').classList.remove('hit');
+    if (s.h && s.h != S.hand) setHand(s.h);
+    Q.dpr = s.q; // one phone, one judgement: the rink that was on screen knows best, also that the phone itself holds the pace (k)
+    if (s.k) [Q.held, Q.cut, Q.was, Q.full, Q.back] = s.k;
+    Q.twice = false;
+    if (s.r === false) Q.refl = false;
+    R.setPixelRatio(Q.dpr);
+    size();
+    r1 = performance.now();
+    $('call').classList.remove('on');
+    S.t = s.t;
+    S.user = !!s.w; // flipped between shots: straight into a rush from centre ice with this rink's goalie
+    if (s.w) screen('wait');
+    reset();
+    gl.x = s.w ? 0 : s.x;
+    if (s.w) {
+      S.pre = 0.72; // in the new rink too the puck lies at centre and you skate on to it
+      keep(S, PRE.S);
+      keep(gl, PRE.gl);
+      if (gl.vis) keep(gl.vis, PRE.vis);
+    }
+    score();
+    Q.n = -80; // a rink just switched to needs a second to get going
+    host.on = true;
+    host.next?.();
+    host.next = null;
+    frame(1 / 60);
+    DANGLE.prof?.event?.(`shown: buffers ${(r1 - r0).toFixed(0)} ms, first picture ${(performance.now() - r1).toFixed(0)} ms`);
+  };
+  // a thumb is coming down on the switch: grow the picture buffers back and draw one picture out of sight now, so the switch itself has nothing left to wait for
+  host.wake = (q) => {
+    if (host.on) return;
+    const t = performance.now();
+    R.setPixelRatio(q || Q.dpr);
+    size();
+    frame(1 / 60);
+    DANGLE.prof?.event?.(`woken early: ${(performance.now() - t).toFixed(0)} ms`);
+  };
+  await breathe();
+  host.rest = () => {
+    // out of sight: keep everything built, but let go of the big picture buffers
+    R.setPixelRatio(1);
+    R.setSize(8, 8, false);
+    MIR.setSize(2, 2);
+  };
+  await breathe();
+  host.eye = () => [cam.position.x, cam.position.y, cam.position.z, cam.rotation.x, cam.rotation.y, cam.fov, S.bz, S.px, S.pz, S.pre]; // for the checks: where the camera is
+  DANGLE.prof?.rink(host, { Q, R, S });
+  await breathe();
+  host.kill = () => {
+    host.on = false;
+    R.dispose();
+    R.forceContextLoss();
+  };
+}
+};

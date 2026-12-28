@@ -1,0 +1,8 @@
+{
+  "name": "dangle",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Dangle: first-person hockey penalty shot game (static site and a small server)",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}
