@@ -9075,7 +9075,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
         $('ui').classList.add('back');
         setTimeout(() => $('ui').classList.remove('back'), 480);
       }
-      if (n != 'play') $('go').textContent = n == 'wait' ? 'Tap for next shot' : 'Tap to start';
+      if (n != 'play') $('go').textContent = (matchMedia('(hover:hover) and (pointer:fine)').matches ? 'Click' : 'Tap') + (n == 'wait' ? ' for next shot' : ' to start'); // a mouse clicks
       screen.now = n;
       document.body.className = n;
     }

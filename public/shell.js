@@ -367,6 +367,12 @@
     '<div id="ld" role="progressbar" aria-label="Loading"><div class="lb"><svg viewBox="0 0 768 768" aria-hidden="true"><circle cx="384" cy="384" r="370" fill="var(--o1)"/><circle cx="384" cy="384" r="340" fill="var(--o4)"/><circle cx="384" cy="384" r="322" fill="var(--o2)"/><circle cx="384" cy="384" r="300" fill="var(--o3)"/><path d="M194 169Q264 234 384 226Q504 234 574 169Q619 414 504 549Q384 634 264 549Q149 414 194 169Z" fill="var(--o4)"/><circle cx="300" cy="354" r="82" fill="var(--o2)"/><circle cx="304" cy="354" r="42" fill="var(--o5)"/><circle cx="468" cy="354" r="82" fill="var(--o2)"/><circle cx="464" cy="354" r="42" fill="var(--o5)"/><path d="M356 296L219 246M412 296L549 246" stroke="var(--o5)" stroke-width="22" stroke-linecap="round"/><path d="M360 400L408 400L384 462Z" fill="var(--o5)"/><path d="M310 480l24 22l24-22M360 480l24 22l24-22M410 480l24 22l24-22M335 520l24 22l24-22M385 520l24 22l24-22" fill="none" stroke="var(--o1)" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/></svg><b>WARMING UP</b><em>0%</em><i><u></u></i></div></div>',
   );
   if (document.documentElement.dataset.era == 'vintage') document.getElementById('ld').classList.add('v');
+  // a desktop window: the opening screen's column is laid out 820 high and scaled to fit (see the style sheet), so it is spaced the same at every window size
+  {
+    const dk = () => document.documentElement.style.setProperty('--dk', Math.max(0.55, Math.min(1.35, innerHeight / 820)).toFixed(4));
+    dk();
+    addEventListener('resize', dk);
+  }
   const LD = document.getElementById('ld'),
     ldN = LD.querySelector('em'),
     ldB = LD.querySelector('u');
