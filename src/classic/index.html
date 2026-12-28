@@ -2590,9 +2590,9 @@ else{float h=vH<.5?vH*.72:.36+(vH-.5)*1.28,y=vP.y,ax=abs(vP.x),arm=step(.205,ax)
     p.needsUpdate = true;
   }
   // goal lamp
-  const lampM = new T.MeshBasicMaterial({ color: '#8a1f24' }),
+  const lampM = new T.MeshBasicMaterial({ color: '#6b161b' }),
     lampOn = new T.Color('#ff6450'),
-    lampOff = new T.Color('#8a1f24'); // (ready made: a colour given by name is read letter by letter each time)
+    lampOff = new T.Color('#6b161b'); // (ready made: a colour given by name is read letter by letter each time)
   // The goal lamp (present-day rink only): a proper beacon up on a post just behind the glass, straight behind the net, its top near the top of the glass.
   // A stepped black foot, a bright collar, a ribbed red lens with a glint on it, a cap. The lens is one painted ball: lit or not is only its colour.
   const LAMPY = 2.5,
@@ -2605,52 +2605,74 @@ else{float h=vH<.5?vH*.72:.36+(vH-.5)*1.28,y=vP.y,ax=abs(vP.x),arm=step(.205,ax)
     q.add(cyl(0.028, 0.028, Y - 1.1), '#1a2633', [0, (Y + 1.1) / 2, Z]); // the post, up from the top of the boards
     q.add(new T.BoxGeometry(0.3, 0.05, 0.2), '#1a2633', [0, 1.16, Z]);
     const K = LAMPK;
-    q.add(cyl(0.17 * K, 0.25 * K, 0.1 * K), H, [0, Y + 0.05 * K, Z]); // the foot, flaring up to the collar
-    q.add(cyl(0.265 * K, 0.265 * K, 0.045 * K), '#b9c7d6', [0, Y + 0.122 * K, Z]); // the collar
-    q.add(cyl(0.235 * K, 0.245 * K, 0.04 * K), H, [0, Y + 0.165 * K, Z]);
-    q.add(cyl(0.06 * K, 0.1 * K, 0.05 * K), H, [0, Y + 0.5 * K, Z]); // the cap
+    // a slim domed beacon: a small black foot, a bright collar, a gasket, and a tall glass dome with the reflector showing inside it
+    q.add(cyl(0.1 * K, 0.17 * K, 0.07 * K), H, [0, Y + 0.035 * K, Z]);
+    q.add(cyl(0.215 * K, 0.215 * K, 0.05 * K), '#c9d6e2', [0, Y + 0.095 * K, Z]);
+    q.add(cyl(0.19 * K, 0.2 * K, 0.025 * K), H, [0, Y + 0.132 * K, Z]);
     const o = q.build(false);
     o.children[0].castShadow = false;
     world.add(o);
     lampM.map = canvasTex(64, 64, (x) => {
-      // the lens: ridges round it like a lighthouse glass, darker toward the top and the foot, a soft glint down one side
+      // the glass, unrolled: left to right is round the dome, bottom to top is foot to crown. Darker at the rim and toward the crown (depth),
+      // the reflector inside as a bright upright with its shaded side beside it, a soft glint
       const g = x.createLinearGradient(0, 0, 0, 64);
-      g.addColorStop(0, '#6e6e6e');
-      g.addColorStop(0.42, '#ffffff');
-      g.addColorStop(0.7, '#d6d6d6');
-      g.addColorStop(1, '#5c5c5c');
+      g.addColorStop(0, '#8a8a8a');
+      g.addColorStop(0.3, '#e2e2e2');
+      g.addColorStop(0.8, '#bdbdbd');
+      g.addColorStop(1, '#6a6a6a');
       x.fillStyle = g;
       x.fillRect(0, 0, 64, 64);
-      for (let i = 0; i < 5; i++) {
-        const y = 12 + i * 9,
-          r = x.createLinearGradient(0, y, 0, y + 9);
-        r.addColorStop(0, 'rgba(0,0,0,.26)');
-        r.addColorStop(0.45, 'rgba(0,0,0,0)');
+      for (const [cx, w, c] of [
+        [32, 26, 'rgba(0,0,0,.4)'],
+        [31, 11, 'rgba(255,255,255,1)'],
+      ]) {
+        const r = x.createLinearGradient(cx - w / 2, 0, cx + w / 2, 0);
+        r.addColorStop(0, 'rgba(0,0,0,0)');
+        r.addColorStop(0.5, c);
+        r.addColorStop(1, 'rgba(0,0,0,0)');
         x.fillStyle = r;
-        x.fillRect(0, y, 64, 9);
+        x.fillRect(cx - w / 2, 14, w, 40);
       }
       x.save();
-      x.translate(48, 25);
-      x.scale(0.5, 1.5);
+      x.translate(22, 30);
+      x.scale(0.3, 1.7);
       const k = x.createRadialGradient(0, 0, 0, 0, 0, 10);
-      k.addColorStop(0, 'rgba(255,255,255,.85)');
+      k.addColorStop(0, 'rgba(255,255,255,.9)');
       k.addColorStop(1, 'rgba(255,255,255,0)');
       x.fillStyle = k;
       x.fillRect(-10, -10, 20, 20);
       x.restore();
     });
-    const l = new T.Mesh(new T.SphereGeometry(0.215, 20, 12), lampM);
-    l.position.set(0, Y + 0.3 * K, Z);
-    l.scale.set(K, 1.22 * K, K);
-    l.rotation.y = -1.9; // the glint toward the ice
+    const l = new T.Mesh(
+      new T.LatheGeometry(
+        [
+          [0.172, 0],
+          [0.178, 0.06],
+          [0.176, 0.24],
+          [0.16, 0.33],
+          [0.125, 0.4],
+          [0.07, 0.445],
+          [0.001, 0.46],
+        ].map(([r, y]) => new T.Vector2(r, y)),
+        20,
+      ),
+      lampM,
+    );
+    l.position.set(0, Y + 0.14 * K, Z);
+    l.scale.setScalar(K);
+    l.rotation.y = 3.1416; // the reflector toward the ice
     world.add(l);
   }
   const glow = new T.Mesh(
     new T.PlaneGeometry(7, 7),
     new T.MeshBasicMaterial({
       map: canvasTex(128, 128, (x) => {
+        // a small hot core over the lens, then a wide soft red halo on the glass
         const g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
-        g.addColorStop(0, '#ff4038');
+        g.addColorStop(0, '#ffd2b0cc');
+        g.addColorStop(0.025, '#ff7a5c88');
+        g.addColorStop(0.08, '#ff4a3c70');
+        g.addColorStop(0.3, '#ff403840');
         g.addColorStop(1, '#ff403800');
         x.fillStyle = g;
         x.fillRect(0, 0, 128, 128);
