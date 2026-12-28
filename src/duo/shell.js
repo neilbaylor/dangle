@@ -187,6 +187,9 @@
     h.start = () =>
       (h.done ??= load(era, h)
         .then(() => window.DANGLESND?.up) // sound asked for (#sound-N): its worker gets going first, so it works beside the build, not after it
+        // with the loading board up, two pictures are let through before the build takes the page over: the board's slide in from the top starts in the first
+        // and then runs by itself beside the build (started in the same breath as the build, it stayed out of sight until the build's first pause)
+        .then(() => (document.getElementById('ld') ? Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), wait(150)]) : 0))
         .then(() => ((h.last = performance.now()), D[era].game(h, D[era])))
         .then(() => {
           h.ready = true;
@@ -367,6 +370,41 @@
     '<div id="ld" role="progressbar" aria-label="Loading"><div class="lb"><svg viewBox="0 0 768 768" aria-hidden="true"><circle cx="384" cy="384" r="370" fill="var(--o1)"/><circle cx="384" cy="384" r="340" fill="var(--o4)"/><circle cx="384" cy="384" r="322" fill="var(--o2)"/><circle cx="384" cy="384" r="300" fill="var(--o3)"/><path d="M194 169Q264 234 384 226Q504 234 574 169Q619 414 504 549Q384 634 264 549Q149 414 194 169Z" fill="var(--o4)"/><circle cx="300" cy="354" r="82" fill="var(--o2)"/><circle cx="304" cy="354" r="42" fill="var(--o5)"/><circle cx="468" cy="354" r="82" fill="var(--o2)"/><circle cx="464" cy="354" r="42" fill="var(--o5)"/><path d="M356 296L219 246M412 296L549 246" stroke="var(--o5)" stroke-width="22" stroke-linecap="round"/><path d="M360 400L408 400L384 462Z" fill="var(--o5)"/><path d="M310 480l24 22l24-22M360 480l24 22l24-22M410 480l24 22l24-22M335 520l24 22l24-22M385 520l24 22l24-22" fill="none" stroke="var(--o1)" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/></svg><b>WARMING UP</b><em>0%</em><i><u></u></i></div></div>',
   );
   if (document.documentElement.dataset.era == 'vintage') document.getElementById('ld').classList.add('v');
+  // Android (and desktop Chrome) say when the game can be installed: only then is there an Install button, top left on the opening screen, the twin of the
+  // sound button. It asks the browser's own question, goes away once answered or once installed, and never shows on an iPhone (Safari has no such event:
+  // there the game is added from the share menu) or inside a frame.
+  {
+    let ask = null,
+      b = null;
+    addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      ask = e;
+      if (!b) {
+        b = document.createElement('button');
+        b.id = 'inst';
+        b.type = 'button';
+        b.setAttribute('aria-label', 'Install Dangle on this device');
+        b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m0 0l-4.5-4.5M12 14l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Install</span>';
+        for (const t of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click']) b.addEventListener(t, (ev) => ev.stopPropagation()); // a tap on it is not a tap to start
+        b.addEventListener('click', async () => {
+          const q = ask;
+          if (!q) return;
+          ask = null;
+          b.classList.remove('can');
+          try {
+            q.prompt();
+            await q.userChoice;
+          } catch {}
+        });
+        document.body.appendChild(b);
+      }
+      b.classList.add('can');
+    });
+    addEventListener('appinstalled', () => {
+      ask = null;
+      b && b.classList.remove('can');
+    });
+  }
   // a desktop window: the opening screen's column is laid out 820 high and scaled to fit (see the style sheet), so it is spaced the same at every window size
   {
     const dk = () => document.documentElement.style.setProperty('--dk', Math.max(0.55, Math.min(1.35, innerHeight / 820)).toFixed(4));
