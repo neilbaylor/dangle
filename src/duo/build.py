@@ -277,6 +277,14 @@ for(const f of five)get('script',other+'/'+f+'.js',true);get('image',other+'/sti
 /* vintage colours */
 {ex}
 </style>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#14202b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Dangle">
 </head>
 <body>
 <template id="t-modern">{m[1]}</template>
@@ -340,6 +348,11 @@ for f in sorted(glob.glob('/home/claude/duo/music/*/*.mp3')):
     k='/'.join(f[:-4].split('/')[-2:]);os.makedirs(O+'music/'+k.split('/')[0],exist_ok=True)
     open(O+'music/'+k+'.js','w').write('(window.DANGLEMUSIC||(window.DANGLEMUSIC={}))["'+k+'"]="'+base64.b64encode(open(f,'rb').read()).decode()+'";')
 subprocess.run([sys.executable,'/home/claude/duo/lamps/gen.py'],check=True)
+# on a phone's home screen: the icons (icons/make.py) and what the phone needs to know to open the game as an app, upright and full screen
+os.makedirs(O+'icons',exist_ok=True)
+for _f in ('icon-192.png','icon-512.png','icon-maskable-512.png','apple-touch-icon.png'): shutil.copyfile('/home/claude/duo/icons/'+_f,O+'icons/'+_f)
+import json as _json
+open(O+'manifest.webmanifest','w').write(_json.dumps({'name':'Dangle','short_name':'Dangle','description':'A first-person hockey penalty shot: dangle, fake and shoot with one thumb.','start_url':'./','scope':'./','display':'standalone','orientation':'portrait','background_color':'#0f1924','theme_color':'#14202b','icons':[{'src':'icons/icon-192.png','sizes':'192x192','type':'image/png','purpose':'any'},{'src':'icons/icon-512.png','sizes':'512x512','type':'image/png','purpose':'any'},{'src':'icons/icon-maskable-512.png','sizes':'512x512','type':'image/png','purpose':'maskable'}]},indent=1))
 # the build's name (a fingerprint of every file), the list the offline copy is made from, and the two files the update check reads
 import hashlib,json
 _F=sorted(os.path.relpath(os.path.join(d,f),O) for d,_,fs in os.walk(O) for f in fs if f not in('sw.js','version.json') and not f.startswith('.'))
