@@ -579,7 +579,7 @@ diffuseColor.rgb=c;}`,
       // "LET'S GO OWLS" painted in the ice just inside the blue line, read as you come in: gold with a navy edge, slanted like the board ads, the letters set well apart
       // (Neil chose this from four; wider than the phone shows close up, which he is fine with). Stretched in depth, because it is seen from low and far.
       const t = 'LET\u2019S GO OWLS',
-        gap = 46, // between letters, on a 200 px letter
+        gap = 62, // between letters, on a 200 px letter
         ky = (1.4 * s) / 150;
       x.save();
       x.font = 'italic 900 200px system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
@@ -588,7 +588,7 @@ diffuseColor.rgb=c;}`,
       x.lineJoin = 'round';
       const w = [...t].map((c) => x.measureText(c).width + gap),
         all = w.reduce((a, b) => a + b, 0) - gap,
-        kx = (9.4 * s) / all;
+        kx = (11 * s) / all; // (letters and gaps both a touch wider than they were: "a touch more letter spacing ... the font itself a touch wider")
       x.translate(X(0), Z(16.3));
       x.scale(kx, ky);
       x.globalAlpha = 0.95;
