@@ -419,6 +419,18 @@
     ldTo = 0,
     ldT0 = 0,
     ldMs = 1;
+  // The page has just reloaded itself into a newer build: the board was already up, so it is simply there again (no second entrance) and the count
+  // carries on from where it was ("I saw the loader come in and then leave and then come in again").
+  try {
+    const n = +sessionStorage.getItem('dangle-ld');
+    sessionStorage.removeItem('dangle-ld');
+    if (n > 0) {
+      LD.classList.add('held');
+      ldShown = ldAt = ldTo = Math.min(96, n);
+      ldN.textContent = ldShown + '%';
+      ldB.style.transform = `scaleX(${ldShown / 100})`;
+    }
+  } catch {}
   // on to the next milestone: the bar glides there over `ms`, the number counts up with it
   const prog = (to, ms) => {
     // (from where the number really is: it is eased, and this used to take the uneased place, which is behind it, so the count stepped back at each milestone)
@@ -428,7 +440,7 @@
     ldT0 = performance.now();
     ldMs = ms;
     ldB.style.transition = `transform ${ms}ms cubic-bezier(.2,.6,.3,1)`;
-    ldB.style.transform = `scaleX(${to / 100})`;
+    ldB.style.transform = `scaleX(${ldTo / 100})`;
   };
   (function count() {
     if (!LD.isConnected) return;

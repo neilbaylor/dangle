@@ -25,7 +25,7 @@ FRESH = """(()=>{const B='__DANGLE_BUILD__';window.DANGLEBUILD=B;let done;window
 const sw=navigator.serviceWorker,ok=sw&&window.top===window&&(location.protocol=='https:'||/^(localhost|127[.]0[.]0[.]1)$/.test(location.hostname))&&!/\\bnosw\\b/.test(location.hash);
 if(!ok)return done('off');
 let tried=null,want=false;try{tried=sessionStorage.getItem('dangle-fresh')}catch(e){}
-sw.addEventListener('controllerchange',()=>{if(want&&!window.DANGLEUP)location.reload()});
+sw.addEventListener('controllerchange',()=>{if(want&&!window.DANGLEUP){try{sessionStorage.setItem('dangle-ld',parseInt(document.querySelector('#ld em').textContent)||1)}catch(e){}location.reload()}});
 const take=w=>{if(window.DANGLEUP)return done('later');want=true;try{sessionStorage.setItem('dangle-fresh',B)}catch(e){}w.postMessage('go');setTimeout(()=>done('slow'),20000)};
 sw.register('sw.js').then(async reg=>{
 if(!sw.controller)return done('first');

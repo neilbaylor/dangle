@@ -40,6 +40,7 @@
     left = 0, // when the opening screen was last left
     heard = false,
     seen = null,
+    tries = 0,
     vt = 0,
     shown = 0, // when the opening screen came up
     mine0 = 99; // where in the order the other rink's pieces begin
@@ -115,13 +116,20 @@
       const e = document.querySelector('.look[data-on][data-era="' + era() + '"] #call.on'),
         b = e?.firstElementChild || null;
       if (b == seen) return;
+      if (b && want && at() == 'play' && ctx && ctx.state != 'running' && tries++ < 10) {
+        // the phone's sound is not running this instant (it was interrupted, or is just waking): ask it to, and try again in a moment instead of dropping the sting
+        window.DANGLE.prof?.event('sting waits: sound ' + ctx.state);
+        wake();
+        return void setTimeout(result, 90);
+      }
+      tries = 0;
       seen = b;
       if (!want || !b || at() != 'play' || !ctx || ctx.state != 'running') return;
       all('home', 0.2);
       const goal = b.getAttribute('aria-label') == 'Goal!';
       // in the present-day rink the goal horn sounds first, as in a real building, and the sting comes in as it dies away (the owner: together, the horn drowned the sting)
       const horn = goal && era() == 'modern' && !window.DANGLE?.soundOff;
-      play(goal ? 'goal' : 'miss', horn ? now() + HORN : 0, horn ? SWELL : 0.14); // comes in quickly, not all at once
+      if (!play(goal ? 'goal' : 'miss', horn ? now() + HORN : 0, horn ? SWELL : 0.14)) window.DANGLE.prof?.event('NO STING: ' + era() + (goal ? '/goal' : '/miss') + ' not ready'); // comes in quickly, not all at once
     },
     wake = () => {
       if (!want || !ctx || document.hidden) return;
@@ -175,7 +183,7 @@
       if (!k) return;
       if (at() == 'play') return void setTimeout(fetchNext, 700, i);
       if (!shown || performance.now() - shown < 2200) return void setTimeout(fetchNext, 300, i);
-      piece(k, () => setTimeout(fetchNext, 250, i + 1));
+      piece(k, () => setTimeout(fetchNext, 90, i + 1));
     },
     show = () => {
       for (const b of document.querySelectorAll('#snd button')) b.setAttribute('aria-pressed', want);
@@ -245,8 +253,9 @@
       document.addEventListener('visibilitychange', () => (document.hidden ? ctx.state == 'running' && ctx.suspend() : heard && wake()));
       const e = era(),
         o = e == 'modern' ? 'vintage' : 'modern'; // this rink's theme first, the other rink's pieces last
-      for (const k of [e + '/home', e + '/goal', e + '/miss', e + '/vamp', o + '/home', o + '/goal', o + '/miss', o + '/vamp']) {
-        if (k == o + '/home') mine0 = order.length;
+      // (of the other rink's, the stings come first: switched to and played at once, it had its theme but no sting yet for the first shots)
+      for (const k of [e + '/home', e + '/goal', e + '/miss', e + '/vamp', o + '/goal', o + '/miss', o + '/home', o + '/vamp']) {
+        if (k == o + '/goal') mine0 = order.length;
         for (let i = 1; P[k] && i <= (P[k].n || 1); i++) order.push(k + i);
       }
       // This rink's pieces are all asked for at once, while the rink is being built: they are here by the time it is, and are handed to the decoder in one go
