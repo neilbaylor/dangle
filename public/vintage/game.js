@@ -6321,6 +6321,23 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
         }
       }
     }
+    // And never through the side of the net. The spot it is shot at lies a little behind the goal line, so from out wide the line to it could pass outside the near post:
+    // then it is shot at the spot that has it cross the line just inside that post. From right beside the net there is no such line, and it hits the outside of the netting.
+    if (S.mode == 'play' && !S.shot.iron) {
+      const qx = outX(S.px, S.pz),
+        qz = outZ(S.px, S.pz),
+        t = 0.1 / (0.1 + Math.max(0, qz)),
+        X = nx + (qx - nx) * t,
+        e = Math.sign(X) || 1,
+        w = S.shot;
+      if (Math.abs(X) > 0.86) {
+        const beside = qz < 0.3 && Math.abs(qx) > 0.9;
+        if (beside) w.iron = 'side';
+        w.nx = beside ? e * 1.035 : (e * 0.86 - qx * t) / (1 - t);
+        w.b = onTable(w.nx, beside ? Math.min(y, 0.7) : y, -0.1);
+        w.T = Math.hypot(S.px - w.b.x, S.pz - w.b.z) / sp;
+      }
+    }
     // A greedy shot can catch iron or miss the net: picking a corner, going upstairs, more so from far out and on the backhand. One at the body of the net never does.
     // Two in five of them still go in off it, and corner shots beat him a shade more often than before, so on the whole the chances stay where they were.
     {
@@ -6947,6 +6964,9 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
   }
   await breathe();
   const HOLD = { in: 0.3, wait: 0.12, full: 0.36, v: 7.3, edge: 0.62, past: 0.42 };
+  await breathe();
+  let lineX = 0,
+    lineZ = 9; // where the carried puck was a step ago, in the rink's own frame (see the goal line in step)
   function step(raw) {
     {
       const w = S.shot,
@@ -7024,8 +7044,21 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
           S.shot = { a: V(S.px, 0.02, S.pz), b: V(S.px + 3.2 * (S.px > gl.x ? 1 : -1), 0.02, S.pz + 2.6), T: 0.8, t: 0, done: true };
         }
       }
-      const wx = outX(S.px, S.pz);
-      if (S.mode == 'play' && outZ(S.px, S.pz) < 0.02 && Math.abs(wx) < 0.86) {
+      // Carried in, it only counts over the goal line and between the posts, from in front. (Neil, on the promo: "he scores from behind the net": swung wide, the puck went
+      // past the outside of the post and then in through the side of the net, and that was a goal.) So: where did it cross the line, on this very step? Outside the post
+      // the chance is gone, and it slides on behind the net.
+      const wx = outX(S.px, S.pz),
+        wz = outZ(S.px, S.pz),
+        over = S.mode == 'play' && wz < 0.02,
+        cr = over ? (lineZ > 0.02 && lineZ > wz ? mix(lineX, wx, (lineZ - 0.02) / (lineZ - wz)) : wx) : 0;
+      lineX = wx;
+      lineZ = wz;
+      if (over && Math.abs(cr) >= 0.86) {
+        const e = Math.sign(cr);
+        finish('miss', say('wide'), '#e8dfc6');
+        gl.st = S.t;
+        S.shot = { a: V(S.px, 0.02, S.pz), b: onTable(e * Math.max(1.7, Math.abs(cr) + 0.5), 0.02, -2.3), T: 0.75, t: 0, done: true };
+      } else if (over) {
         const x = S.px,
           z = S.pz;
         finish('goal', say('around'), '#c58f3a');
@@ -9393,7 +9426,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
   await breathe();
   if (/#still/.test(location.hash)) {
     // prettier-ignore
-    window.G={S,gl,IRON,LEAN,SHARP,fake,step,frame,view,reset,shoot,R,rehearsal};
+    window.G={S,gl,IRON,LEAN,SHARP,fake,step,frame,view,reset,shoot,R,rehearsal,arc};
   } else {
     document.fonts?.load('40px Bowl').catch(() => {}); // the big letters are ready before the first save
     const first = host.quick();
