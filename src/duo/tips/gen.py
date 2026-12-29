@@ -10,7 +10,7 @@ def html():
   # two pictures, one exactly over the other: the board itself (it never changes, so its shadow is worked out once) and, on a layer of its own, the lines that
   # draw themselves with everything that lies over them (arrows, puck, words). Drawing a line then repaints only that layer, never the board and its shadow.
   return f'''<div id="moves" role="img" aria-label="Drag to dangle. Pull back to toe drag. Flick to shoot. Flick and hold to fake a shot. Hold wide to go around."><svg viewBox="0 0 320 178" aria-hidden="true"><rect x="4" y="4" width="312" height="170" rx="12" fill="var(--board)" stroke="var(--ink)" stroke-width="8"/><rect x="4" y="4" width="312" height="170" rx="12" fill="none" stroke="var(--frame)" stroke-width="4.5"/>
-<g fill="none" stroke-linecap="round"><path d="M14 32H306" stroke="var(--bred)" stroke-width="2" stroke-opacity=".55"/><path d="M138 32a22 17 0 0 0 44 0" fill="var(--crease)" stroke="var(--bred)" stroke-width="2" stroke-opacity=".7"/><path d="M146 32V17H174V32" stroke="var(--bred)" stroke-width="3.4" stroke-linejoin="round"/><path d="M153 38l14 12M167 38l-14 12" stroke="var(--chalk)" stroke-width="4"/></g></svg><svg class="mv" viewBox="0 0 320 178" aria-hidden="true"><g fill="none" stroke-linecap="round">
+<g fill="none" stroke-linecap="round"><path d="M14 32H306" stroke="var(--bred)" stroke-width="2" stroke-opacity=".55"/><path d="M138 32a22 17 0 0 0 44 0" fill="var(--crease)" stroke="var(--bred)" stroke-width="2" stroke-opacity=".7"/><path d="M146 32V17H174V32" stroke="var(--bred)" stroke-width="3.4" stroke-linejoin="round"/></g></svg><svg class="mv" viewBox="0 0 320 178" aria-hidden="true"><g fill="none" stroke-linecap="round">
 {line(1,sq)}{line(2,'M168 121C186 117 192 134 179 149')}{line(3,'M161 86L171 24')}{line(4,'M151 157C119 152 105 118 114 90C121 69 133 52 147 33')}</g>{arrow(2,179,149,131)}{arrow(3,171,24,-81)}{arrow(4,147,33,-50)}
 <circle cx="160" cy="158" r="8" fill="var(--chalk)"/><text x="187" y="50" fill="var(--c3)">Flick<tspan class="s"> to shoot</tspan></text><text x="187" y="70" fill="var(--c5)">+ hold<tspan class="s"> to fake</tspan></text>{word(1,187,104,'Drag','to dangle')}{word(2,201,143,'Pull back','to toe drag')}{word(4,103,100,'Hold wide','to go around','end')}</svg></div>'''
 def css():
@@ -47,7 +47,7 @@ def css():
 .ld #ui{visibility:hidden!important}#ld{--o1:#2a5bd7;--o2:#ffb02e;--o3:#1c3f9e;--o4:#f4f8fb;--o5:#14202b;--lb:#101b2c;--lr:#ffb02e;--lt:#8fd0ff;--lg:#9adcff;position:fixed;inset:0;z-index:8;display:grid;place-items:center}#ld:before{content:"";position:absolute;inset:0;background:linear-gradient(#0a1624b8,#0a162466 45%,#0a1624c0);transition:opacity .45s ease-out}
 #ld.v{--o1:#2f5a41;--o2:#dca545;--o3:#1e3d2c;--o4:#f1e8d2;--o5:#2b1c13;--lb:#2b1c13;--lr:#dca545;--lt:#e9d9b4;--lg:#dca545}#ld.v:before{background:linear-gradient(#1a100ab8,#1a100a66 45%,#1a100ac0)}
 #ld .lb{position:relative;width:min(78vw,322px);box-sizing:border-box;margin-top:-6vh;padding:22px 22px 24px;border-radius:18px;background:var(--lb);border:5px solid var(--lr);box-shadow:inset 0 0 0 5px #0a131e,0 18px 40px #0009;text-align:center;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;will-change:transform}
-#ld svg{display:block;width:118px;margin:0 auto 12px}#ld b{display:block;font-size:13px;font-weight:800;letter-spacing:.22em;color:var(--lt)}
+#ld svg{display:none}#ld b{display:block;font-size:13px;font-weight:800;letter-spacing:.22em;color:var(--lt)}
 #ld em{display:block;font-style:normal;font-weight:900;font-size:58px;line-height:1;margin:6px 0 12px;color:var(--lr);font-variant-numeric:tabular-nums;text-shadow:0 0 18px color-mix(in srgb,var(--lr) 40%,#0000)}
 #ld i{display:block;height:8px;border-radius:8px;background:#0a131e;overflow:hidden}#ld u{display:block;height:100%;background:var(--lg);box-shadow:0 0 12px var(--lg);transform:scaleX(0);transform-origin:0 50%;will-change:transform}
 #ld.out{pointer-events:none}#ld.out:before{opacity:0}#ld.out .lb{transform:translateY(105vh) rotate(3deg);transition:transform .55s cubic-bezier(.55,0,.85,.35)}
@@ -66,6 +66,9 @@ def css():
 }
 @media(hover:hover) and (pointer:fine) and (min-width:1001px) and (min-height:481px){
 html,body{background:#090e14}
+body:before{content:"";position:fixed;inset:-50px;z-index:0;pointer-events:none;background:url(modern/still.jpg) 50% 70%/cover;filter:blur(26px) brightness(.45)}
+body:has(.look[data-on][data-era=vintage]):before{background-image:url(vintage/still.jpg)}
+.look.look{outline:5px solid #ffb02e}.look.look[data-era=vintage]{outline-color:#dca545}
 .look.look{left:50%;right:auto;width:1000px;margin-left:-500px;contain:layout;overflow:hidden}
 #ui#ui#ui{width:calc(1000px / var(--dk,1))}
 #inst#inst{left:calc(50% - 489px)}
