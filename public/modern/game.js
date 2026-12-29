@@ -100,7 +100,7 @@ const root = host.root,
 
   // ---------- show lighting, shared by every shader: time and goal pulse
   // plus where the lights are as the camera sees them, worked out once a frame, and how far up the ice you are: the goal end is the bright end
-  const LU = { uT: { value: 0 }, uGoal: { value: 0 }, uNear: { value: 0 }, uUp: { value: V(0, 1, 0) }, uL0: { value: V() }, uL1: { value: V() }, uL2: { value: V() } },
+  const LU = { uT: { value: 0 }, uGoal: { value: 0 }, uWarm: { value: 0 }, uFl: { value: 0 }, uNear: { value: 0 }, uUp: { value: V(0, 1, 0) }, uL0: { value: V() }, uL1: { value: V() }, uL2: { value: V() } },
     aimLights = () => {
       cam.updateMatrixWorld();
       const m = cam.matrixWorldInverse;
@@ -731,15 +731,16 @@ diffuseColor.rgb=c;}`,
   ice.material.onBeforeCompile = (q) => {
     Object.assign(q.uniforms, iceU);
     q.uniforms.uGoal = LU.uGoal;
+    q.uniforms.uWarm = LU.uWarm;
     q.uniforms.uUp = LU.uUp;
     q.vertexShader =
       'varying vec3 vE;varying vec2 vW;\n' +
       q.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvE=mvPosition.xyz;vW=(modelMatrix*vec4(transformed,1.)).xz;');
     q.fragmentShader =
-      'varying vec3 vE;varying vec2 vW;uniform float uR,uGoal;uniform vec3 uUp;uniform sampler2D tM,tD;uniform vec2 uS;uniform vec3 uA[3],uB[3];\n' +
+      'varying vec3 vE;varying vec2 vW;uniform float uR,uGoal,uWarm;uniform vec3 uUp;uniform sampler2D tM,tD;uniform vec2 uS;uniform vec3 uA[3],uB[3];\n' +
       q.fragmentShader.replace(
         '#include <opaque_fragment>',
-        'float gz=1.-clamp(abs(dot(normalize(vE),uUp)),0.,1.);float keep=mix(1.,mix(.88,.52,smoothstep(.45,.97,gz)),uR);diffuseColor.a=1.;float far_=length((vW-vec2(0.,1.2))*vec2(1.,.55));vec3 li=mix(vec3(1.09,1.07,1.02),vec3(.49,.635,.92),smoothstep(.8,10.5,far_));li=mix(li,vec3(.36,.49,.8),smoothstep(3.,13.,abs(vW.x)+max(vW.y-22.,0.)*.4));li*=mix(vec3(.6,.68,.8),vec3(1.),smoothstep(-3.35,-2.75,vW.y)*(1.-smoothstep(12.2,13.,abs(vW.x))));li=mix(li,li*vec3(1.4,.62,.62)+vec3(.08,0.,0.),uGoal*.5);float fd=1.-smoothstep(3.5,10.,-vE.z);if(fd>0.)li*=1.+(texture2D(tD,vW*.31).r-.5)*.62*fd;outgoingLight*=li;if(uR>.5){vec2 sc=gl_FragCoord.xy*uS;float by=uS.y*3.2;float rf=1.-smoothstep(2.6,8.,-vE.z);if(rf>0.){vec2 bx=vec2(uS.x*2.4,0.);vec3 mr=texture2D(tM,sc).rgb*.3+(texture2D(tM,sc+vec2(0.,by)).rgb+texture2D(tM,sc-vec2(0.,by)).rgb)*.2+(texture2D(tM,sc+bx).rgb+texture2D(tM,sc-bx).rgb)*.15;mr=pow(mr,vec3(2.2));outgoingLight=mix(mr,outgoingLight,mix(1.,keep-.12*uR*(1.-smoothstep(-2.,5.,vW.y)),rf));}}vec3 dw=vec3(vW.x,0.,vW.y)-cameraPosition;float gd=max(-dw.z,.6),gu=cameraPosition.x+dw.x/gd*(cameraPosition.z+9.),gs=.5+.5*cos(gu*1.396);gs=(gs*(.56+.18*cos(gu*.61+1.))+.28)*(1.-smoothstep(7.,13.5,abs(gu)))*smoothstep(.5,3.,-dw.z)*smoothstep(.22,.8,gz)*(1.-.35*smoothstep(.82,.94,gz));outgoingLight+=vec3(1.,.97,.9)*gs*.31*(1.-uGoal*.5);if(vW.y<3.6&&abs(vW.x)<3.){float cs=0.;for(int i=0;i<3;i++){vec3 a=uA[i],b=uB[i]-a;vec2 p=vW-a.xy;float t=clamp(dot(p,b.xy)/max(dot(b.xy,b.xy),1e-4),0.,1.),h=a.z+b.z*t,r=(i<2?.25:.11)+.4*h;p-=b.xy*t;cs=max(cs,exp(-dot(p,p)/(r*r))/(1.+6.*h));}vec2 bp=vW-(uB[0].xy+uB[1].xy)*.5-vec2(.1,.05);outgoingLight*=mix(vec3(1.),vec3(.5,.62,.82),exp(-dot(bp,bp*vec2(1.5,2.6)))*.7);outgoingLight*=mix(vec3(1.),vec3(.2,.34,.56),min(1.,cs*1.3)*.9);}\n#include <opaque_fragment>',
+        'float gz=1.-clamp(abs(dot(normalize(vE),uUp)),0.,1.);float keep=mix(1.,mix(.88,.52,smoothstep(.45,.97,gz)),uR);diffuseColor.a=1.;float far_=length((vW-vec2(0.,1.2))*vec2(1.,.55));vec3 li=mix(vec3(1.09,1.07,1.02),vec3(.49,.635,.92),smoothstep(.8,10.5,far_));li=mix(li,vec3(.36,.49,.8),smoothstep(3.,13.,abs(vW.x)+max(vW.y-22.,0.)*.4));li*=mix(vec3(.6,.68,.8),vec3(1.),smoothstep(-3.35,-2.75,vW.y)*(1.-smoothstep(12.2,13.,abs(vW.x))));li=mix(li,li*vec3(1.4,.62,.62)+vec3(.08,0.,0.),uGoal*.5);li*=1.+uWarm*vec3(.16,.1,.02);float fd=1.-smoothstep(3.5,10.,-vE.z);if(fd>0.)li*=1.+(texture2D(tD,vW*.31).r-.5)*.62*fd;outgoingLight*=li;if(uR>.5){vec2 sc=gl_FragCoord.xy*uS;float by=uS.y*3.2;float rf=1.-smoothstep(2.6,8.,-vE.z);if(rf>0.){vec2 bx=vec2(uS.x*2.4,0.);vec3 mr=texture2D(tM,sc).rgb*.3+(texture2D(tM,sc+vec2(0.,by)).rgb+texture2D(tM,sc-vec2(0.,by)).rgb)*.2+(texture2D(tM,sc+bx).rgb+texture2D(tM,sc-bx).rgb)*.15;mr=pow(mr,vec3(2.2));outgoingLight=mix(mr,outgoingLight,mix(1.,keep-.12*uR*(1.-smoothstep(-2.,5.,vW.y)),rf));}}vec3 dw=vec3(vW.x,0.,vW.y)-cameraPosition;float gd=max(-dw.z,.6),gu=cameraPosition.x+dw.x/gd*(cameraPosition.z+9.),gs=.5+.5*cos(gu*1.396);gs=(gs*(.56+.18*cos(gu*.61+1.))+.28)*(1.-smoothstep(7.,13.5,abs(gu)))*smoothstep(.5,3.,-dw.z)*smoothstep(.22,.8,gz)*(1.-.35*smoothstep(.82,.94,gz));outgoingLight+=vec3(1.,.97,.9)*gs*.31*(1.-uGoal*.5);if(vW.y<3.6&&abs(vW.x)<3.){float cs=0.;for(int i=0;i<3;i++){vec3 a=uA[i],b=uB[i]-a;vec2 p=vW-a.xy;float t=clamp(dot(p,b.xy)/max(dot(b.xy,b.xy),1e-4),0.,1.),h=a.z+b.z*t,r=(i<2?.25:.11)+.4*h;p-=b.xy*t;cs=max(cs,exp(-dot(p,p)/(r*r))/(1.+6.*h));}vec2 bp=vW-(uB[0].xy+uB[1].xy)*.5-vec2(.1,.05);outgoingLight*=mix(vec3(1.),vec3(.5,.62,.82),exp(-dot(bp,bp*vec2(1.5,2.6)))*.7);outgoingLight*=mix(vec3(1.),vec3(.2,.34,.56),min(1.,cs*1.3)*.9);}\n#include <opaque_fragment>',
       );
     q.fragmentShader = q.fragmentShader.replace('if(uR>.5)', 'if(uR>0.)'); // so the reflection can fade
   };
@@ -1671,12 +1672,12 @@ else{float h=vH<.5?vH*.72:.36+(vH-.5)*1.28,y=vP.y,ax=abs(vP.x),arm=step(.205,ax)
       const m = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide });
       m.customProgramCacheKey = () => 'fan';
       m.onBeforeCompile = (s) => {
-        Object.assign(s.uniforms, crowdU, { uL: LU.uT, uGoal: LU.uGoal });
+        Object.assign(s.uniforms, crowdU, { uL: LU.uT, uGoal: LU.uGoal, uWarm: LU.uWarm });
         s.fragmentShader =
-          'varying float vH,vS,vK;varying vec3 vP,vT;varying vec2 vB;uniform float uGoal,uA;\n#define uBody vK\n' +
+          'varying float vH,vS,vK;varying vec3 vP,vT;varying vec2 vB;uniform float uGoal,uA,uWarm;\n#define uBody vK\n' +
           s.fragmentShader.replace(
             '#include <opaque_fragment>',
-            WEAR + 'outgoingLight=mix(vec3(dot(outgoingLight,vec3(.3,.55,.15))),outgoingLight,.66+uGoal*(1.-.66));outgoingLight*=vT*(uBody>.5?.72-.3*vB.y+(.95+.6*vB.y)*smoothstep(.06,.3,vP.y):.9+.3*vB.y+3.*max(vP.y,0.))+uGoal*vec3(2.1,.2,.2);outgoingLight=mix(outgoingLight,vec3(.03,.052,.092),.5*vB.y);\n#include <opaque_fragment>',
+            WEAR + 'outgoingLight=mix(vec3(dot(outgoingLight,vec3(.3,.55,.15))),outgoingLight,.66+uGoal*(1.-.66));outgoingLight*=vT*(uBody>.5?.72-.3*vB.y+(.95+.6*vB.y)*smoothstep(.06,.3,vP.y):.9+.3*vB.y+3.*max(vP.y,0.))+uGoal*vec3(2.1,.2,.2);outgoingLight*=1.+uWarm*vec3(.95,.7,.34);outgoingLight=mix(outgoingLight,vec3(.03,.052,.092),.5*vB.y);\n#include <opaque_fragment>',
           );
         s.vertexShader =
           'varying float vH,vS,vK;varying vec3 vP,vT;varying vec2 vB;uniform float uT,uA,uF,uL;\nattribute vec3 aU,aHC;attribute mat4 aHM;\n' +
@@ -1945,12 +1946,12 @@ else{float h=vH<.5?vH*.72:.36+(vH-.5)*1.28,y=vP.y,ax=abs(vP.x),arm=step(.205,ax)
     g.setAttribute('aO', new T.Float32BufferAttribute(O, 2));
     g.setIndex(I);
     m.onBeforeCompile = (q) => {
-      Object.assign(q.uniforms, crowdU, { uGoal: LU.uGoal });
+      Object.assign(q.uniforms, crowdU, { uGoal: LU.uGoal, uWarm: LU.uWarm });
       q.vertexShader =
         'attribute vec2 aO;varying float vD;uniform float uT,uA,uF;\n' +
         q.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y+=abs(sin(uT*uF+aO.x))*uA;vD=aO.y;');
       q.fragmentShader =
-        'varying float vD;uniform float uGoal;\n' + q.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight*=vec3(.32,.36,.48)*vD*(1.+uGoal*.7);\n#include <opaque_fragment>');
+        'varying float vD;uniform float uGoal,uWarm;\n' + q.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight*=vec3(.32,.36,.48)*vD*(1.+uGoal*.7)*(1.+uWarm*vec3(.95,.7,.34));\n#include <opaque_fragment>');
     };
     const o = new T.Mesh(g, m);
     o.frustumCulled = false;
@@ -2048,7 +2049,7 @@ else{float h=vH<.5?vH*.72:.36+(vH-.5)*1.28,y=vP.y,ax=abs(vP.x),arm=step(.205,ax)
         transparent: true,
         depthWrite: false,
         blending: T.AdditiveBlending,
-        vertexShader: `attribute vec2 h;uniform float uT,uGoal;varying float a;void main(){vec4 p=modelViewMatrix*vec4(position+vec3(sin(uT*1.3+h.x)*.06,0.,0.),1.);a=.34+.22*sin(uT*h.y*.6+h.x*3.)+uGoal*(.45+.3*sin(uT*2.+h.x*3.));gl_PointSize=clamp(300./-p.z,8.,30.);gl_Position=projectionMatrix*p;}`,
+        vertexShader: `attribute vec2 h;uniform float uT,uFl;varying float a;void main(){vec4 p=modelViewMatrix*vec4(position+vec3(sin(uT*1.3+h.x)*.06,0.,0.),1.);a=.34+.22*sin(uT*h.y*.6+h.x*3.)+uFl*(.45+.3*sin(uT*2.+h.x*3.));gl_PointSize=clamp(300./-p.z,8.,30.);gl_Position=projectionMatrix*p;}`,
         fragmentShader: `varying float a;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(.85,.93,1.,1.)*a*((1.-smoothstep(0.,.5,d))*.6+(1.-smoothstep(.06,.2,d))*1.3);}`,
       }),
     );
@@ -2393,8 +2394,10 @@ else{float h=vH<.5?vH*.72:.36+(vH-.5)*1.28,y=vP.y,ax=abs(vP.x),arm=step(.205,ax)
     o.children[0].castShadow = false;
     stands.add(o.children[0]); // straight into the stands, so it is joined with the building's other painted surfaces (see merge)
   }
-  function lights(t, goal) {
+  function lights(t, goal, since) {
     LU.uT.value = t;
+    LU.uWarm.value = LIT ? 0 : goal / 0.8; // the old barn, which has no goal light: after a goal the house lights come up warm over the crowd and the ice, and ease back ("we can do Vintage goal swell")
+    LU.uFl.value = LIT ? goal : 0; // the crowd's little lights come up after a goal (the old barn's flashbulbs were tried for this and not chosen)
     LU.uGoal.value = LIT ? goal : 0; // the red of the goal light on the ice and on everyone: only where there is a goal light (the old barn has none)
   }
   // ---------- net ----------
@@ -8880,7 +8883,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     ledT.offset.x = ledH.offset.x = ledX - Math.floor(ledX);
     glow.material.opacity = f * 0.6;
     tracer(S.dt || 0.016);
-    lights(S.t, f * 0.55);
+    lights(S.t, f * 0.55, S.lamp > 0 ? (1 - S.lamp) / 0.45 : -1);
     LU.uNear.value = 1 - smooth(5, 19, Math.hypot(cam.position.x, cam.position.z));
     aimLights();
     board.lean();
