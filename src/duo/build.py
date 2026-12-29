@@ -211,7 +211,8 @@ css=m[0]
 ex='\n'.join(ext)
 extra=('''
 /* a held thumb is a dangle, never a long press on text */
-html,body,body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}html,body{touch-action:none}button{touch-action:manipulation}img,svg{-webkit-user-drag:none;pointer-events:none}
+html,body,body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}html,body{touch-action:none}
+@media(display-mode:standalone){html{min-height:calc(100% + env(safe-area-inset-top,0px))}}button{touch-action:manipulation}img,svg{-webkit-user-drag:none;pointer-events:none}
 #page{display:contents}
 html.bare #vig,html.bare #edge{display:none}
 /* each look is a full-screen layer; the one that isn't in use is put away */

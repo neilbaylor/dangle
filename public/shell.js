@@ -405,6 +405,9 @@
       b && b.classList.remove('can');
     });
   }
+  // The game's height is the height of the box it is drawn in, not the window's: installed on an iPhone's home screen the window reports itself
+  // short by the status bar, and a dark band was left along the bottom ("Add to home screen iOS has this bar at the bottom").
+  window.DANGLEH = () => Math.round(Math.max(innerHeight, document.querySelector('.look[data-on]')?.getBoundingClientRect().height || 0));
   // a desktop window: the opening screen's column is laid out 820 high and scaled to fit (see the style sheet), so it is spaced the same at every window size
   {
     const dk = () => document.documentElement.style.setProperty('--dk', Math.max(0.55, Math.min(1.35, innerHeight / 820)).toFixed(4));

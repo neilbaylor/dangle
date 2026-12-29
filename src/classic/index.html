@@ -5913,7 +5913,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
   // How much of what he has learned about you he acts on: he gets wise to you slowly. A third of it on the first shot, all of it by the 40th, and no more
   // after that ("it should take longer to get to where he is after 20 shots. And he should reach a maximum too": he used to be at his sharpest within
   // eight shots; that same sharpest is now the most he ever is).
-  const ken = () => 0.35 + 0.65 * smooth(0, 40, S.shots); // (30 was tried and taken back: "Actually don't adjust the difficulty. Your previous adjustment was good")
+  const ken = () => 0.3 + 0.5 * smooth(0, 40, S.shots); // ("Let's make the goalie a bit easier": he acts on 0.3 of it at first and 0.8 at most; was 0.35 and all of it) // (30 was tried and taken back: "Actually don't adjust the difficulty. Your previous adjustment was good")
   function sharp() {
     let g = 0,
       run = 0;
@@ -8871,7 +8871,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
   function size() {
     // (a wide desktop window: the game keeps to 1000 across, in the middle, with dark either side; the page says how wide)
     const w = window.DANGLEW ? window.DANGLEW() : innerWidth,
-      h = innerHeight;
+      h = window.DANGLEH ? window.DANGLEH() : innerHeight; // (the page knows its true height: see DANGLEH in the shell)
     {
       const p = R.getPixelRatio(),
         c = R.domElement;
