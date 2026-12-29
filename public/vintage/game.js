@@ -2376,7 +2376,7 @@ else{float h=vH<.5?vH*.72:.36+(vH-.5)*1.28,y=vP.y,ax=abs(vP.x),arm=step(.205,ax)
   }
   function lights(t, goal) {
     LU.uT.value = t;
-    LU.uGoal.value = goal;
+    LU.uGoal.value = LIT ? goal : 0; // the red of the goal light on the ice and on everyone: only where there is a goal light (the old barn has none)
   }
   // ---------- net ----------
   const net = new T.Group();
@@ -6213,6 +6213,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     FH = 0.24;
   function fake(aim = 0) {
     if (S.phase != 'skate' || S.mode != 'play' || S.pre > 0 || S.fk > 0 || S.dm == 'drag') return;
+    if (S.user && outZ(S.px, S.pz) > 17.6) return; // like a shot: not until the puck is over the blue line (a flick held out there is nothing)
     S.fa = aim; // which side of the net it is thrown at (-1 left .. 1 right, 0 straight): for the picture
     S.fk = FAKE;
     S.fq = 1;
