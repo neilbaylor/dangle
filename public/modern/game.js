@@ -96,7 +96,7 @@ const root = host.root,
   await breathe();
   scene.add(sun, sun.target);
   await breathe();
-  let sunM = null;
+  const sunMs = {};
 
   // ---------- show lighting, shared by every shader: time and goal pulse
   // plus where the lights are as the camera sees them, worked out once a frame, and how far up the ice you are: the goal end is the bright end
@@ -105,8 +105,11 @@ const root = host.root,
       cam.updateMatrixWorld();
       const m = cam.matrixWorldInverse;
       LU.uUp.value.set(0, 1, 0).transformDirection(m);
-      LU.uL0.value.set(-0.25, 1, 0.2).transformDirection(m);
-      LU.uL1.value.set(-0.55, 0.75, 0.35).transformDirection(m);
+      // Your own light comes from your stick side: over the left shoulder for a left shot (as it always was) and, mirrored, over the right for a right shot,
+      // which used to be lit from across the body ("left looks nicer to me than right shot": the camera was already a mirror image, the light was not).
+      const hs = S.hand < 0 ? -1 : 1;
+      LU.uL0.value.set(-0.25 * hs, 1, 0.2).transformDirection(m);
+      LU.uL1.value.set(-0.55 * hs, 0.75, 0.35).transformDirection(m);
       LU.uL2.value.set(-0.55, 0.62, 0.56).transformDirection(m);
     };
   // ---------- toon + ink kit ----------
@@ -6121,10 +6124,10 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
   // (below nothing: he gets a little generous), so he tightens up when you are hot and eases off when you are not.
   const FORM = { n: 8, most: 5, least: -3, miss: 2, drop: 1.5 },
     form = [];
-  // How much of what he has learned about you he acts on: he gets wise to you slowly. A third of it on the first shot, all of it by the 30th, and no more
+  // How much of what he has learned about you he acts on: he gets wise to you slowly. A third of it on the first shot, all of it by the 40th, and no more
   // after that ("it should take longer to get to where he is after 20 shots. And he should reach a maximum too": he used to be at his sharpest within
   // eight shots; that same sharpest is now the most he ever is).
-  const ken = () => 0.35 + 0.65 * smooth(0, 30, S.shots); // (then: "Have him top out around 30th shot")
+  const ken = () => 0.35 + 0.65 * smooth(0, 40, S.shots); // (30 was tried and taken back: "Actually don't adjust the difficulty. Your previous adjustment was good")
   function sharp() {
     let g = 0,
       run = 0;
@@ -8486,13 +8489,14 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
       ty = 10 / 2048;
     shade.position.set(at.x, 0, at.z);
     shade.rotation.y = arc.a;
-    sunM ??= new T.Matrix4().lookAt(V(-1.6, 8, 1.8), V(0, 0, 0), sun.up);
+    const hs = S.hand < 0 ? -1 : 1; // shadows fall with it (see aimLights)
+    const sunM = (sunMs[hs] ??= new T.Matrix4().lookAt(V(-1.6 * hs, 8, 1.8), V(0, 0, 0), sun.up));
     const u = tv(0, 0, 0).setFromMatrixColumn(sunM, 0),
       w = tv(0, 0, 0).setFromMatrixColumn(sunM, 1),
       a = at.dot(u),
       b = at.dot(w);
     at.addScaledVector(u, Math.round(a / tx) * tx - a).addScaledVector(w, Math.round(b / ty) * ty - b);
-    sun.position.copy(at).add(tv(-1.6, 8, 1.8));
+    sun.position.copy(at).add(tv(-1.6 * hs, 8, 1.8));
   }
   await breathe();
   let ct = 0;
