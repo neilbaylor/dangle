@@ -5925,6 +5925,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     while (run < form.length && !form[form.length - 1 - run]) run++;
     return clamp(g - Math.max(0, run - FORM.miss) * FORM.drop, FORM.least, FORM.most);
   }
+  let misses = 0; // your shots that did not go in, counted as each result comes
   function mark(g) {
     form.push(g);
     if (form.length > FORM.n) form.shift();
@@ -6312,6 +6313,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     S.end = S.t + 2.1;
     call(k == 'goal' ? 'Goal!' : k == 'save' ? 'Save' : 'No goal', t, c);
     if (S.user && !trying) mark(k == 'goal');
+    if (S.user && k != 'goal') misses++; // the scoreboard's other number ("no goals/saves counter": it used to show shots)
     S.won = k == 'goal';
     if (k == 'goal') {
       if (S.user && !trying) {
@@ -9111,6 +9113,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
   // Back to the opening screen is a fresh start: the count of goals and shots goes back to nothing and the goalie forgets what he has seen of you (in both rinks: each hears of it)
   addEventListener('dangle-home', () => {
     S.goals = S.shots = 0;
+    misses = 0;
     ledTo.copy(ledWarm);
     ledNew = true;
     tally.length = form.length = 0;
@@ -9150,6 +9153,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     if (d?.n) {
       S.goals = d.g;
       S.shots = d.n;
+      misses = Math.max(0, d.n - d.g);
       score();
     }
     if (d?.h == -1) setHand(-1);

@@ -115,6 +115,7 @@ r("'120,164,196,'","'170,146,104,'");r("'#ffffffa8'","'#fffbeea0'");r("'#ffffffa
 # flashbulbs in place of phone lights
 r("a=.34+.22*sin(uT*h.y*.6+h.x*3.)+uFl*(.45+.3*sin(uT*2.+h.x*3.));","a=pow(.5+.5*sin(uT*h.y*.5+h.x*5.),20.)+uFl*1.5*pow(.5+.5*sin(uT*2.6+h.x*7.),6.);") # old flashbulbs that swell and fade over a second or so, never a hard pop
 r("lights(S.t, f * 0.55,","lights(S.t, f * 0.8,")
+r("board.show(S.goals, misses, tally);","board.show(S.goals, S.shots, tally);") # the old board still reads GOALS and SHOTS (only the modern one was asked to count no-goals)
 r("clamp(300./-p.z,8.,30.)","clamp(620./-p.z,14.,58.)");r("gl_FragColor=vec4(.85,.93,1.,1.)*a","gl_FragColor=vec4(1.,.94,.80,1.)*a")
 # strings of bare bulbs round the rafters
 r("  // ads all the way round",hold('bulbs','''  // strings of bare bulbs hung round the barn, sagging between posts
