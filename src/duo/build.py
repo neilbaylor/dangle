@@ -212,7 +212,7 @@ ex='\n'.join(ext)
 extra=('''
 /* a held thumb is a dangle, never a long press on text */
 html,body,body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}html,body{touch-action:none}
-@media(display-mode:standalone){html{min-height:calc(100% + env(safe-area-inset-top,0px))}}button{touch-action:manipulation}img,svg{-webkit-user-drag:none;pointer-events:none}
+@media(display-mode:standalone){html{min-height:calc(100% + env(safe-area-inset-top,0px))}}html.isa .look,html.isa #ld{bottom:auto;height:var(--sh)}button{touch-action:manipulation}img,svg{-webkit-user-drag:none;pointer-events:none}
 #page{display:contents}
 html.bare #vig,html.bare #edge{display:none}
 /* each look is a full-screen layer; the one that isn't in use is put away */
@@ -267,6 +267,7 @@ html=f'''<!DOCTYPE html>
 <title>Penalty shot dangle</title>
 <meta name="claude:search" content="First-person 3D hockey penalty shot with two looks, picked with a switch: a modern arena, or an old-time barn with brown leather goalie pads, a plain face mask, a wood stick and strings of bulbs. Drag to stickhandle, toe drag or fake the goalie, then let go to shoot.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script>/* on an iPhone's home screen the page first reports itself short by the status bar and grows a moment later, which moved the loading screen's title: there the full height is taken from the screen itself, from the first picture */try{{if(navigator.standalone){{const f=()=>{{const p=matchMedia('(orientation:portrait)').matches,h=document.documentElement;h.classList.toggle('isa',p);h.style.setProperty('--sh',Math.max(screen.width,screen.height)+'px')}};f();addEventListener('orientationchange',()=>setTimeout(f,60))}}}}catch(e){{}}</script>
 <script>try{{document.documentElement.dataset.era=localStorage.getItem('dangle-era')=='vintage'?'vintage':'modern'}}catch{{document.documentElement.dataset.era='modern'}}
 // start fetching everything this look needs right away, all at once
 {{const era=document.documentElement.dataset.era,other=era=='modern'?'vintage':'modern',five=['gloves','legs','goalie','body','game'],get=(as,href,low)=>{{const l=document.createElement('link');l.rel='preload';l.as=as;l.href=href;if(low)l.fetchPriority='low';document.head.append(l)}};
