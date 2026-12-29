@@ -494,6 +494,9 @@
     const r = first.root.querySelector('#ui .logo')?.getBoundingClientRect();
     if (!ldLogo || !r?.width) return;
     Object.assign(ldLogo.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', visibility: 'visible' });
+    // while loading it sits just above the board, in the middle of the screen; when the wall falls it rides up to its place and settles with a sway
+    const b = LD.querySelector('.lb').getBoundingClientRect();
+    if (!LD.classList.contains('out')) ldLogo.style.setProperty('--dy', Math.max(0, b.top - 26 - r.height - r.top).toFixed(1) + 'px');
   };
   {
     const l = first.root.querySelector('#ui .logo');
@@ -509,6 +512,7 @@
   let IN = performance.now(); // ... which takes 2 s from here (see the sheet: the puck is the last thing to settle)
   // once it is over the page forgets it was made: from then on the pieces carry no finished animations, and leaving the screen is the plain case (see the sheet)
   first.root.dataset.on = '';
+  ldPlace(); // at once (the screen is laid out here and now): the logo is on the loading screen from its first picture, not a moment later
   delete document.documentElement.dataset.era; // from here on each look carries its own
   const hot = window.claude?.hot,
     start = (d) =>

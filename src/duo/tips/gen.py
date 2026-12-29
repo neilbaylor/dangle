@@ -21,7 +21,7 @@ def css():
 [data-era=vintage] #moves{--ink:#241a14;--board:#2b1c13;--frame:#efe2c4;--bred:#d98a78;--crease:#3f2b1e;--chalk:#fbf1da;--c1:#ffd27a;--c2:#a9d6f2;--c3:#ff9d86;--c4:#a5dcb8;--c5:#dcc0ee}
 #moves text{font:800 18px FF}#moves .s{font-size:14.5px;font-weight:600}
 .look:not(.title) #moves{animation:none}#ui.again #moves,#ui.again .logo{display:none}
-.dr{stroke-dasharray:100 200;animation:11s ease-in-out infinite}.d1{animation-name:dr1}.d2{animation-name:dr2}.d3{animation-name:dr3}.d4{animation-name:dr4}.a2{animation:a2 11s infinite}.a3{animation:a3 11s infinite}.a4{animation:a4 11s infinite}.play .dr,.play #moves [class^=a]{animation-play-state:paused}
+.dr{stroke-dasharray:100 200;animation:11s ease-in-out infinite}.d1{animation-name:dr1}.d2{animation-name:dr2}.d3{animation-name:dr3}.d4{animation-name:dr4}.a2{animation:a2 11s infinite}.a3{animation:a3 11s infinite}.a4{animation:a4 11s infinite}.ld .dr,.play .dr{animation-name:none;stroke-dashoffset:101}.ld #moves [class^=a],.play #moves [class^=a]{animation:none;opacity:0}
 
 
 /* the sound switch: a small round-ended button in the top corner of the opening screen, the speaker alone (lit when on, plain when off); the logo sits a little lower to leave air under it. The fill, the words and the speaker's waves ease between the two. */
@@ -50,8 +50,8 @@ def css():
 #ld svg{display:none}#ld b{display:block;font-size:13px;font-weight:800;letter-spacing:.22em;color:var(--lt)}
 #ld em{display:block;font-style:normal;font-weight:900;font-size:58px;line-height:1;margin:6px 0 12px;color:var(--lr);font-variant-numeric:tabular-nums;text-shadow:0 0 18px color-mix(in srgb,var(--lr) 40%,#0000)}
 #ld i{display:block;height:8px;border-radius:8px;background:#0a131e;overflow:hidden}#ld u{display:block;height:100%;background:var(--lg);box-shadow:0 0 12px var(--lg);transform:scaleX(0);transform-origin:0 50%;will-change:transform}
-#ld.out{pointer-events:none}#ld.out:before{transform:translateY(102%)}#ld>.logo{position:fixed;display:block;margin:0;z-index:1;pointer-events:none;visibility:hidden}#ld.out>.logo{animation:dkl 1s both}html.lgo .look .logo{visibility:hidden!important}html.lg1 [data-in] #ui:not(.again):not(.back) .logo{animation:none!important}
-@keyframes dkl{0%{transform:none}30%{transform:translateX(6%) skewX(11deg)}60%{transform:translateX(-4%) skewX(-6deg)}85%{transform:translateX(1%) skewX(1.5deg)}100%{transform:none}}#ld.out .lb{transform:translateY(105vh) rotate(3deg);transition:transform .55s cubic-bezier(.55,0,.85,.35)}
+#ld.out{pointer-events:none}#ld.out:before{transform:translateY(102%)}#ld>.logo{position:fixed;display:block;margin:0;z-index:1;pointer-events:none;visibility:hidden;transform:translateY(var(--dy,0px))}#ld.out>.logo{animation:dkl .95s both}html.lgo .look .logo{visibility:hidden!important}html.lg1 [data-in] #ui:not(.again):not(.back) .logo{animation:none!important}
+@keyframes dkl{0%{transform:translateY(var(--dy,0px));animation-timing-function:cubic-bezier(.5,0,.25,1)}46%{transform:translateY(-7px) skewX(-11deg);animation-timing-function:cubic-bezier(.4,0,.4,1)}68%{transform:translateY(3px) skewX(6deg);animation-timing-function:cubic-bezier(.4,0,.4,1)}86%{transform:translateY(0) skewX(-1.6deg);animation-timing-function:ease-in-out}100%{transform:none}}#ld.out .lb{transform:translateY(105vh) rotate(3deg);transition:transform .55s cubic-bezier(.55,0,.85,.35)}
 @media(prefers-reduced-motion:reduce){#ld.out .lb{transition:none;transform:none}}
 @media(hover:hover) and (pointer:fine) and (min-width:700px) and (min-height:481px){
 #ui#ui#ui{left:0;top:0;right:auto;bottom:auto;width:calc(100vw / var(--dk,1));height:820px;transform:scale(var(--dk,1));transform-origin:0 0;padding:26px 20px 40px;--cw:128px;--ph:110px;--ew:276px;--bw:330px}
@@ -113,12 +113,12 @@ body:has(.look[data-on][data-era=vintage]) #inst{color:#241a14;background:#dca54
 .title #ui:not(.again) h1,.title #ui:not(.again) #picks,.title #ui:not(.again) #moves,.title #ui:not(.again) #go,.wait #ui.again #picks,.wait #ui.again #go{will-change:transform,opacity}
 @keyframes pin{from{transform:translateY(20px) scale(.965);opacity:0}to{transform:translateY(0) scale(1);opacity:1}}@keyframes gfa{from{opacity:0}to{opacity:1}}@keyframes gsl{from{translate:0 22px}to{translate:0 0}}@keyframes win{from{transform:translateY(16px);opacity:0}to{transform:translateY(0);opacity:1}}
 @media(prefers-reduced-motion:no-preference){
-[data-in] #ui:not(.again):not(.back) .tog{animation:pin .46s calc(var(--td,0s) + .16s) cubic-bezier(.2,.8,.3,1) backwards}[data-in] #ui:not(.again):not(.back) #hand{animation-delay:calc(var(--td,0s) + .16s)}
-[data-in].title #ui:not(.back) #moves{animation:pin .46s calc(var(--td,0s) + .36s) cubic-bezier(.2,.8,.3,1) backwards}[data-in].play #ui:not(.again) #moves{animation:pin .46s calc(var(--td,0s) + .8s) cubic-bezier(.2,.8,.3,1) backwards,sinki .38s .03s cubic-bezier(.45,0,.9,.55) both}
-[data-in].title:not([data-hold]) #ui:not(.back) #go{animation:beat 1.9s cubic-bezier(.4,0,.3,1) infinite,gfa .4s calc(var(--td,0s) + .62s) ease-out backwards}
-[data-in][data-hold].title #ui:not(.back) #go{animation:gfa .4s calc(var(--td,0s) + .62s) ease-out backwards}
+[data-in] #ui:not(.again):not(.back) .tog{animation:pin .46s calc(var(--td,0s) + .07s) cubic-bezier(.2,.8,.3,1) backwards}[data-in] #ui:not(.again):not(.back) #hand{animation-delay:calc(var(--td,0s) + .07s)}
+[data-in].title #ui:not(.back) #moves{animation:pin .46s calc(var(--td,0s) + .14s) cubic-bezier(.2,.8,.3,1) backwards}[data-in].play #ui:not(.again) #moves{animation:pin .46s calc(var(--td,0s) + .8s) cubic-bezier(.2,.8,.3,1) backwards,sinki .38s .03s cubic-bezier(.45,0,.9,.55) both}
+[data-in].title:not([data-hold]) #ui:not(.back) #go{animation:beat 1.9s cubic-bezier(.4,0,.3,1) infinite,gfa .4s calc(var(--td,0s) + .22s) ease-out backwards}
+[data-in][data-hold].title #ui:not(.back) #go{animation:gfa .4s calc(var(--td,0s) + .22s) ease-out backwards}
 .play #ui:not(.again) #go{animation:beat 1.9s cubic-bezier(.4,0,.3,1) infinite paused,press .42s cubic-bezier(.35,0,.7,.6) both;animation-composition:replace}.title #ui.back #go{animation:beat 1.9s cubic-bezier(.4,0,.3,1) infinite,sink_ .32s .06s cubic-bezier(.15,.6,.4,1) both;animation-composition:replace}
-[data-in].play #ui:not(.again) #go{animation:beat 1.9s cubic-bezier(.4,0,.3,1) infinite paused,gfa .4s calc(var(--td,0s) + .62s) ease-out backwards,pressi .42s cubic-bezier(.35,0,.7,.6) both;animation-composition:replace}
+[data-in].play #ui:not(.again) #go{animation:beat 1.9s cubic-bezier(.4,0,.3,1) infinite paused,gfa .4s calc(var(--td,0s) + .22s) ease-out backwards,pressi .42s cubic-bezier(.35,0,.7,.6) both;animation-composition:replace}
 #ui.again.in #picks{animation:win .32s cubic-bezier(.2,.8,.3,1) backwards}#ui.again.in #go{animation:beat 1.9s cubic-bezier(.4,0,.3,1) infinite,gfa .26s .05s ease-out backwards,gsl .36s .05s cubic-bezier(.2,.8,.3,1) backwards}
 /* ---- the title's own entrance: test links #title-a to #title-d (shell.js puts t-a ... t-d on the page; without one the title stands still) ----
    a  the word comes in off the left wing, fakes right, cuts back and settles; the puck slides in along the line after it
