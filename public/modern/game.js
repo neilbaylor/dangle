@@ -6121,10 +6121,10 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
   // (below nothing: he gets a little generous), so he tightens up when you are hot and eases off when you are not.
   const FORM = { n: 8, most: 5, least: -3, miss: 2, drop: 1.5 },
     form = [];
-  // How much of what he has learned about you he acts on: he gets wise to you slowly. A third of it on the first shot, all of it by the 40th, and no more
+  // How much of what he has learned about you he acts on: he gets wise to you slowly. A third of it on the first shot, all of it by the 30th, and no more
   // after that ("it should take longer to get to where he is after 20 shots. And he should reach a maximum too": he used to be at his sharpest within
   // eight shots; that same sharpest is now the most he ever is).
-  const ken = () => 0.35 + 0.65 * smooth(0, 40, S.shots);
+  const ken = () => 0.35 + 0.65 * smooth(0, 30, S.shots); // (then: "Have him top out around 30th shot")
   function sharp() {
     let g = 0,
       run = 0;
@@ -9104,7 +9104,8 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     }
   }
   function size() {
-    const w = innerWidth,
+    // (a wide desktop window: the game keeps to 1000 across, in the middle, with dark either side; the page says how wide)
+    const w = window.DANGLEW ? window.DANGLEW() : innerWidth,
       h = innerHeight;
     {
       const p = R.getPixelRatio(),

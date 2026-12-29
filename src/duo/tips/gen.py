@@ -59,6 +59,16 @@ def css():
 #ui#ui#ui #moves{width:330px;margin:20px 0 0}
 #ui#ui#ui #go{margin:auto 0 0;width:330px;box-sizing:border-box}
 #ui#ui#ui.again #picks{position:absolute;left:0;right:0;top:auto;bottom:150px;margin:0;--cw:104px;--ph:64px}
+#ui#ui#ui.again #hand button{width:var(--cw);box-sizing:border-box}
+#ui#ui#ui #go{width:362px;box-sizing:border-box;font-size:32px;padding:19px 0}
+#ui#ui#ui.again #go{width:453px}
+#ui#ui#ui #moves{width:362px;box-sizing:border-box}
+}
+@media(hover:hover) and (pointer:fine) and (min-width:1001px) and (min-height:481px){
+html,body{background:#090e14}
+.look.look{left:50%;right:auto;width:1000px;margin-left:-500px;contain:layout;overflow:hidden}
+#ui#ui#ui{width:calc(1000px / var(--dk,1))}
+#inst{left:calc(50% - 489px)}
 }
 #inst{position:fixed;z-index:5;top:calc(env(safe-area-inset-top) + 9px);left:calc(env(safe-area-inset-left) + 11px);box-sizing:border-box;height:38px;min-height:0;min-width:0;margin:0;padding:0 14px 0 10px;display:flex;align-items:center;gap:7px;font:800 14px system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#14202b;background:#ffb02e;border:2.5px solid #f3f6f8;border-radius:99px;box-shadow:0 0 0 2.5px #14202b,0 8px 16px #0a162455;opacity:0;transform:translateY(-150%);pointer-events:none;transition:opacity .2s,transform .28s cubic-bezier(.3,0,.8,.4)}
 #inst svg{display:block;width:19px;height:19px;flex:none}

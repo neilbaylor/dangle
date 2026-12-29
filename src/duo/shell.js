@@ -408,6 +408,9 @@
   // a desktop window: the opening screen's column is laid out 820 high and scaled to fit (see the style sheet), so it is spaced the same at every window size
   {
     const dk = () => document.documentElement.style.setProperty('--dk', Math.max(0.55, Math.min(1.35, innerHeight / 820)).toFixed(4));
+    // and a wide one is letter-boxed: the game is 1000 across at most, centred (the style sheet narrows the rinks' boxes; the games ask here for the width)
+    const wide = matchMedia('(hover:hover) and (pointer:fine) and (min-width:1001px) and (min-height:481px)');
+    window.DANGLEW = () => (wide.matches ? 1000 : innerWidth);
     dk();
     addEventListener('resize', dk);
   }
