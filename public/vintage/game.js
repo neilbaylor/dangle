@@ -54,6 +54,31 @@ const root = host.root,
   R.shadowMap.type = T.PCFSoftShadowMap;
   await breathe();
   R.shadowMap.autoUpdate = false;
+  // A phone's graphics chip paints a picture tile by tile in a small fast memory of its own, and pays for every change of picture: what it leaves is copied out to main
+  // memory, what it comes back to is copied in again. The screen used to be wiped first and then left for the shadow picture, so all of it, four samples a point and depth,
+  // went out and came back once a frame with nothing on it yet. Now it is wiped when the shadows are done and it is drawn on without a break.
+  let wipe = null; // the colour to wipe the screen with, once the shadows of this frame are drawn
+  {
+    const shadows = R.shadowMap.render;
+    R.shadowMap.render = function (lights, scene, camera) {
+      shadows.call(this, lights, scene, camera);
+      if (wipe && !R.getRenderTarget()) {
+        R.setClearColor(wipe);
+        R.clear();
+        wipe = null;
+      }
+    };
+    // Depth is only needed while a picture is being painted. The shadow's and the reflection's are never looked at again, so the chip is told to forget them as each is
+    // left, before it copies them out too (8 MB a frame for the shadow's alone).
+    const to = R.setRenderTarget,
+      g = R.getContext(),
+      gone = [g.DEPTH_ATTACHMENT];
+    R.setRenderTarget = function (t, a, b) {
+      const was = R.getRenderTarget();
+      if (was && was !== t) g.invalidateFramebuffer(g.FRAMEBUFFER, gone);
+      return to.call(R, t, a, b);
+    };
+  }
   await breathe();
   const scene = new T.Scene(),
     cam = new T.PerspectiveCamera(78, 1, 0.04, 90);
@@ -557,7 +582,7 @@ diffuseColor.rgb=c;}`,
       // "LET'S GO OWLS" painted in the ice just inside the blue line, read as you come in: gold with a navy edge, slanted like the board ads, the letters set well apart
       // (Neil chose this from four; wider than the phone shows close up, which he is fine with). Stretched in depth, because it is seen from low and far.
       const t = 'LET\u2019S GO OWLS',
-        gap = 62, // between letters, on a 200 px letter
+        gap = 54, // between letters, on a 200 px letter
         ky = (1.4 * s) / 150;
       x.save();
       x.font = 'italic 900 200px system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
@@ -566,7 +591,7 @@ diffuseColor.rgb=c;}`,
       x.lineJoin = 'round';
       const w = [...t].map((c) => x.measureText(c).width + gap),
         all = w.reduce((a, b) => a + b, 0) - gap,
-        kx = (11 * s) / all; // (letters and gaps both a touch wider than they were: "a touch more letter spacing ... the font itself a touch wider")
+        kx = (10.2 * s) / all; // (halfway between 46 / 9.4 m and 62 / 11 m, which was "too much letter spacing"; letters and gaps both a touch wider than they were: "a touch more letter spacing ... the font itself a touch wider")
       x.translate(X(0), Z(16.3));
       x.scale(kx, ky);
       x.globalAlpha = 0.95;
@@ -1123,7 +1148,37 @@ diffuseColor.rgb=c;}`,
       art = (x) => { wood(x, 0, 0, 1536, 600, '#6d4726', 5); x.textAlign = 'center'; x.textBaseline = 'middle'; for (const [cx, l] of [[250, 'GOALS'], [1286, 'SHOTS']]) { x.lineWidth = 12; x.strokeStyle = '#d8b56c'; x.strokeRect(cx - 232, 18, 464, 564); x.fillStyle = '#f2e2b8'; x.font = `700 88px Georgia,"Times New Roman",serif`; x.fillText(l, cx, 96); x.fillStyle = '#2c1c0f'; x.fillRect(cx - 200, 172, 400, 372); } oldBits(x); },
       body = () => { for (const s of [-1, 1]) { block(s * 2.3 - 1.12, s * 2.3 + 1.12, -0.98, 0.98, -0.28, -0.1, '#4a2f17'); face(s * 2.3 - 1.04, s * 2.3 + 1.04, -0.9, 0.9, -0.06, s < 0 ? [0, 0, 500, 600] : [1036, 0, 500, 600], '#fff'); block(s * 2.5 - 0.035, s * 2.5 + 0.035, 0.98, 8, -0.335, -0.265, '#5a4326'); } disc(0, 0, 1.64, 0.02, '#8a6a33'); disc(0, 0, 1.53, 0.03, '#d8b56c'); disc(0, 0, 1.42, 0.04, '#fff', 1, [1748, 200, 196]); block(-0.92, 0.92, -2.05, -1.45, -0.14, 0, '#4a3018'); block(-0.035, 0.035, 1.6, 8, -0.335, -0.265, '#5a4326'); for (let i = 0; i < 40; i++) { const a = (i / 40) * 6.28319, b = ((i + 1) / 40) * 6.28319, at = (t, z) => [Math.cos(t) * 1.64, Math.sin(t) * 1.64, z]; quad([at(a, -0.4), at(b, -0.4), at(b, 0.02), at(a, 0.02)], BL, '#8a6a33', 0.5 + 0.25 * Math.sin((a + b) / 2)); } };
     // ----- end of the look
-    const t = canvasTex(W, H, art);
+    // On a phone the board is never drawn near its full size: nothing of the finest copy is ever read (84 moments looked at in each rink, not one point of the picture
+    // differs without it), so there it is handed over at half the size, a quarter of the memory (10.7 MB -> 2.7). Four points make one, averaged as light, the way the
+    // graphics side makes its own smaller copies. A tablet or a computer keeps it whole.
+    const { width: sw, height: sh } = window.screen, // (`screen` alone is the game's own)
+      sr = Math.min(devicePixelRatio || 1, 1.8),
+      small = Math.min(sw, sh) * sr <= 800 && Math.max(sw, sh) * sr <= 1730,
+      t = canvasTex(W, H, (x) => {
+        art(x);
+        if (!small) return;
+        const a = x.getImageData(0, 0, W, H).data,
+          w = W / 2,
+          h = H / 2,
+          o = new ImageData(w, h),
+          b = o.data,
+          up = new Float32Array(256),
+          down = new Uint8Array(4097);
+        for (let i = 0; i < 256; i++) up[i] = (i / 255 <= 0.04045 ? i / 255 / 12.92 : Math.pow((i / 255 + 0.055) / 1.055, 2.4)) / 4;
+        for (let i = 0; i < 4097; i++) {
+          const v = (i / 4096) * (i / 4096); // (by its square root: fine steps where the eye and the bytes have them)
+          down[i] = Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055));
+        }
+        for (let j = 0, p = 0; j < h; j++)
+          for (let i = 0, q = j * 2 * W * 4; i < w; i++, q += 8) {
+            const r = q + W * 4;
+            for (let k = 0; k < 3; k++, p++) b[p] = down[(Math.sqrt(up[a[q + k]] + up[a[q + 4 + k]] + up[a[r + k]] + up[a[r + 4 + k]]) * 4096 + 0.5) | 0];
+            b[p++] = (a[q + 3] + a[q + 7] + a[r + 3] + a[r + 7] + 2) >> 2;
+          }
+        x.canvas.width = w;
+        x.canvas.height = h;
+        x.putImageData(o, 0, 0);
+      });
     body();
     const fixed = Q.length;
     for (let i = 0; i < 11; i++) face(0, 0, 0, 0, 0.03, BL, '#fff'); // four digits, five lights, two clock hands
@@ -9033,8 +9088,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
       skidM.visible = bank.visible = S.mode == 'play' && S.sk0 > 0;
       crumb.visible = S.mode == 'play';
     }
-    R.setClearColor(inkC);
-    R.clear();
+    wipe = inkC; // (as soon as the shadows are drawn: see the renderer)
     cam.layers.enable(1);
     world.scale.y = 1;
     ice.visible = shade.visible = snowM.visible = crowd.visible = stands.visible = true;
@@ -9754,6 +9808,11 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     R.setPixelRatio(1);
     R.setSize(8, 8, false);
     MIR.setSize(2, 2);
+    // (and of the shadow's picture with its depth, 16 MB: made again by the first picture drawn when this rink is woken)
+    if (sun.shadow.map) {
+      sun.shadow.map.dispose();
+      sun.shadow.map = null;
+    }
   };
   await breathe();
   host.eye = () => [cam.position.x, cam.position.y, cam.position.z, cam.rotation.x, cam.rotation.y, cam.fov, S.bz, S.px, S.pz, S.pre]; // for the checks: where the camera is

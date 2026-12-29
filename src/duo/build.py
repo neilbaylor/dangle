@@ -110,6 +110,11 @@ for era,d in SRC.items():
     R.setPixelRatio(1);
     R.setSize(8, 8, false);
     MIR.setSize(2, 2);
+    // (and of the shadow's picture with its depth, 16 MB: made again by the first picture drawn when this rink is woken)
+    if (sun.shadow.map) {
+      sun.shadow.map.dispose();
+      sun.shadow.map = null;
+    }
   };
   host.eye = () => [cam.position.x, cam.position.y, cam.position.z, cam.rotation.x, cam.rotation.y, cam.fov, S.bz, S.px, S.pz, S.pre]; // for the checks: where the camera is
   DANGLE.prof?.rink(host, { Q, R, S });
