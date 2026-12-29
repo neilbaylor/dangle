@@ -6030,7 +6030,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
   // How much of what he has learned about you he acts on: he gets wise to you slowly. A third of it on the first shot, all of it by the 40th, and no more
   // after that ("it should take longer to get to where he is after 20 shots. And he should reach a maximum too": he used to be at his sharpest within
   // eight shots; that same sharpest is now the most he ever is).
-  const PACE = 8.73; // your one skating speed, m/s (was 9: "skate 3% slower than now")
+  const PACE = 8.817; // your one skating speed, m/s (was 9: "skate 3% slower than now", then "Make him 1% faster")
   const ken = () => 0.3 + 0.5 * smooth(0, 40, S.shots); // ("Let's make the goalie a bit easier": he acts on 0.3 of it at first and 0.8 at most; was 0.35 and all of it) // (30 was tried and taken back: "Actually don't adjust the difficulty. Your previous adjustment was good")
   function sharp() {
     let g = 0,
