@@ -265,11 +265,35 @@ html.bare #vig,html.bare #edge{display:none}
 /* leaving the opening screen: the toggles and the coach's board sink away under the button's press (see lift, sink and press in the game's own sheet); home again they rise back */
 @media(prefers-reduced-motion:no-preference){.play #ui:not(.again) #picks{visibility:inherit;animation:sink .38s cubic-bezier(.45,0,.9,.55) both}.play #ui:not(.again) #moves{animation:sink .38s .03s cubic-bezier(.45,0,.9,.55) both}.title #ui.back #picks{animation:sink_ .32s .02s cubic-bezier(.15,.6,.4,1) both}.title #ui.back #moves{animation:sink_ .32s .04s cubic-bezier(.15,.6,.4,1) both}}
 @media(prefers-reduced-motion:reduce){#cover,.tog:before,.tog *{transition:none}[data-hold] #ui #go:before{display:none}}''').replace('@@BOARD@@','')+tips.css()
+# What a posted link and Google show. The full public address everywhere: previews do not follow short ones. Raise SHAREV whenever icons/share-1200x630.png changes (share/make.py).
+SITE,SHAREV='https://dangle.city/',1
+_LINE='Dangle: Beat the tender with silkiest of mitts'
+_DESC='A free hockey penalty shot game you play with one thumb. Drag to dangle, toe drag around the goalie and flick to score. It plays right in your browser.'
+_IMG=f'{SITE}icons/share-1200x630.png?v={SHAREV}'
+import json as _js
+SHARE=f'''<meta name="description" content="{_DESC}">
+<link rel="canonical" href="{SITE}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Dangle">
+<meta property="og:url" content="{SITE}">
+<meta property="og:title" content="{_LINE}">
+<meta property="og:description" content="{_DESC}">
+<meta property="og:image" content="{_IMG}">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Dangle logo beside two phones showing the game: a toe drag in front of the goalie in a modern rink, and a goal in a vintage rink">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{_LINE}">
+<meta name="twitter:description" content="{_DESC}">
+<meta name="twitter:image" content="{_IMG}">
+<script type="application/ld+json">'''+_js.dumps({'@context':'https://schema.org','@graph':[{'@type':'WebSite','name':'Dangle','url':SITE},{'@type':'VideoGame','name':'Dangle','url':SITE,'description':_DESC,'image':_IMG,'genre':'Sports','gamePlatform':'Web browser','applicationCategory':'Game','operatingSystem':'Any','offers':{'@type':'Offer','price':'0','priceCurrency':'USD'}}]},separators=(',',':'))+'</script>'
 html=f'''<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Penalty shot dangle</title>
+<title>Dangle</title>
+{SHARE}
 <meta name="claude:search" content="First-person 3D hockey penalty shot with two looks, picked with a switch: a modern arena, or an old-time barn with brown leather goalie pads, a plain face mask, a wood stick and strings of bulbs. Drag to stickhandle, toe drag or fake the goalie, then let go to shoot.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <script>/* on an iPhone's home screen the page first reports itself short by the status bar and grows a moment later, which moved the loading screen's title: there the full height is taken from the screen itself, from the first picture */try{{if(navigator.standalone){{const f=()=>{{const p=matchMedia('(orientation:portrait)').matches,h=document.documentElement;h.classList.toggle('isa',p);h.style.setProperty('--sh',Math.max(screen.width,screen.height)+'px')}};f();/* and the strip behind the camera is told late too (nothing at first, then its size): the size last seen on this phone is used from the start, or for the first time ever the one phones of this screen have; what the phone says is kept for next time, and used now only once the loading screen has gone */const H=Math.max(screen.width,screen.height),D=document.documentElement,K='dangle-bar'+H,B=+localStorage.getItem(K)||{{667:20,736:20,812:47,844:47,852:59,874:62,896:47,912:68,926:47,932:59,956:62}}[H]||54;D.style.setProperty('--bar',B+'px');const see=()=>{{const e=document.createElement('i');e.style.cssText='position:fixed;visibility:hidden;height:env(safe-area-inset-top,0px)';D.append(e);const v=Math.round(e.getBoundingClientRect().height);e.remove();if(!(v>0)||!D.classList.contains('isa'))return;localStorage.setItem(K,v);if(!document.getElementById('ld'))D.style.setProperty('--bar',v+'px');else setTimeout(see,900)}};addEventListener('load',()=>setTimeout(see,1500));addEventListener('orientationchange',()=>setTimeout(see,400));addEventListener('orientationchange',()=>setTimeout(f,60))}}}}catch(e){{}}</script>
@@ -296,7 +320,7 @@ for(const f of five)get('script',other+'/'+f+'.js',true);get('image',other+'/sti
 <body>
 <template id="t-modern">{m[1]}</template>
 <template id="t-vintage">{v[1]}</template>
-<div id="page"></div>
+<div id="page" data-nosnippet></div>
 <div id="cover"></div>
 <script>{FRESH}</script>
 <script src="three.min.js"></script>
@@ -327,7 +351,7 @@ html=html.replace('<div id="cover"></div>','<div id="cover"></div>\n'+tips.PEN['
 # Only on a phone on its side (wide, short, a finger for a pointer): a tablet or a computer window that is wide is left alone.
 _lg=re.search(r'<button id="home"[^>]*>(<svg class="logo".*?</svg>)',html,re.S).group(1).replace(' role="img" aria-label="Dangle"',' aria-hidden="true"')
 _ph=lambda c,cls='':'<svg viewBox="-70 -70 140 140"'+(' class="'+cls+'"' if cls else '')+'><rect x="-26" y="-48" width="52" height="96" rx="10" fill="none" stroke="'+c+'" stroke-width="6"/><rect x="-8" y="-41" width="16" height="4" rx="2" fill="'+c+'"/></svg>'
-TURN='<div id="turn" role="alert"><div class="tp"><div class="tg">'+_ph('#51708a')+'</div>'+_ph('#fff','tu')+'<svg class="ta" viewBox="0 0 100 100"><path d="M18 62A36 36 0 0 1 78 34" fill="none" stroke="#ffb02e" stroke-width="7" stroke-linecap="round"/><path d="M80 12L82 38L57 32Z" fill="#ffb02e"/></svg></div><div class="tw">'+_lg+'<p>Turn your phone upright</p></div><i></i></div>'
+TURN='<div id="turn" role="alert" data-nosnippet><div class="tp"><div class="tg">'+_ph('#51708a')+'</div>'+_ph('#fff','tu')+'<svg class="ta" viewBox="0 0 100 100"><path d="M18 62A36 36 0 0 1 78 34" fill="none" stroke="#ffb02e" stroke-width="7" stroke-linecap="round"/><path d="M80 12L82 38L57 32Z" fill="#ffb02e"/></svg></div><div class="tw">'+_lg+'<p>Turn your phone upright</p></div><i></i></div>'
 TURNCSS="""<style>#turn{display:none;position:fixed;inset:0;z-index:60;align-items:center;justify-content:center;gap:12vh;background:radial-gradient(120% 140% at 50% 0%,#1d3550 0%,#0f1c2b 60%,#0a131e 100%);touch-action:none}
 @media (orientation:landscape) and (max-height:500px) and (pointer:coarse){#turn{display:flex}}
 #turn .tp{position:relative;width:40vh;height:40vh;flex:none}#turn .tp svg{position:absolute;inset:0;width:100%;height:100%}#turn .tg{position:absolute;inset:0;transform:rotate(90deg)}
@@ -357,14 +381,16 @@ for f in sorted(glob.glob('/home/claude/duo/music/*/*.mp3')):
 subprocess.run([sys.executable,'/home/claude/duo/lamps/gen.py'],check=True)
 # on a phone's home screen: the icons (icons/make.py) and what the phone needs to know to open the game as an app, upright and full screen
 os.makedirs(O+'icons',exist_ok=True)
-for _f in ('icon-192.png','icon-512.png','icon-maskable-512.png','apple-touch-icon.png'): shutil.copyfile('/home/claude/duo/icons/'+_f,O+'icons/'+_f)
+open(O+'robots.txt','w').write(f'User-agent: *\nAllow: /\n\nSitemap: {SITE}sitemap.xml\n')
+open(O+'sitemap.xml','w').write(f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>{SITE}</loc></url></urlset>\n')
+for _f in ('share-1200x630.png','icon-192.png','icon-512.png','icon-maskable-512.png','apple-touch-icon.png'): shutil.copyfile('/home/claude/duo/icons/'+_f,O+'icons/'+_f)
 import json as _json
 open(O+'manifest.webmanifest','w').write(_json.dumps({'name':'Dangle','short_name':'Dangle','description':'A first-person hockey penalty shot: dangle, fake and shoot with one thumb.','start_url':'./','scope':'./','display':'standalone','orientation':'portrait','background_color':'#14202b','theme_color':'#14202b','icons':[{'src':'icons/icon-192.png','sizes':'192x192','type':'image/png','purpose':'any'},{'src':'icons/icon-512.png','sizes':'512x512','type':'image/png','purpose':'any'},{'src':'icons/icon-maskable-512.png','sizes':'512x512','type':'image/png','purpose':'maskable'}]},indent=1))
 _p=open(O+'index.html').read();_k='env(safe-area-inset-top)';assert _p.count(_k)>10
 open(O+'index.html','w').write(_p.replace(_k,'var(--sat)')) # (the two definitions of it are written with a fallback, so they stay)
 # the build's name (a fingerprint of every file), the list the offline copy is made from, and the two files the update check reads
 import hashlib,json
-_F=sorted(os.path.relpath(os.path.join(d,f),O) for d,_,fs in os.walk(O) for f in fs if f not in('sw.js','version.json') and not f.startswith('.'))
+_F=sorted(os.path.relpath(os.path.join(d,f),O) for d,_,fs in os.walk(O) for f in fs if f not in('sw.js','version.json','robots.txt','sitemap.xml','share-1200x630.png') and not f.startswith('.'))
 _h=hashlib.sha1()
 for f in _F:_h.update(f.encode());_h.update(open(O+f,'rb').read())
 BUILD=_h.hexdigest()[:12]
@@ -379,7 +405,7 @@ const B='%s',C='dangle-'+B,F=%s;
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>Promise.all(F.map(f=>fetch(f,{cache:'no-cache'}).then(r=>{if(!r.ok)throw new Error(f+' '+r.status);return c.put(f,r)}))))));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith('dangle-')&&n!=C).map(n=>caches.delete(n)))).then(()=>self.clients.claim())));
 self.addEventListener('message',e=>{if(e.data=='go')self.skipWaiting()});
-self.addEventListener('fetch',e=>{const q=e.request,u=new URL(q.url);if(q.method!='GET'||u.origin!=location.origin||/(version[.]json|sw[.]js)$/.test(u.pathname))return;
+self.addEventListener('fetch',e=>{const q=e.request,u=new URL(q.url);if(q.method!='GET'||u.origin!=location.origin||/(version[.]json|sw[.]js|robots[.]txt|sitemap[.]xml|share-1200x630[.]png)$/.test(u.pathname))return;
 e.respondWith(caches.open(C).then(c=>c.match(q.mode=='navigate'?'./':q,{ignoreSearch:true})).then(r=>r||fetch(q)))});
 """%(BUILD,json.dumps(['./']+[f for f in _F if f!='index.html'])))
 print('built',len(html),BUILD)

@@ -3,12 +3,12 @@
 // short "not modified" when it is: the game's own offline copy (sw.js) and its update check rely on sw.js and version.json never being served stale.
 const http = require('http'), fs = require('fs'), path = require('path'), zlib = require('zlib'), crypto = require('crypto');
 const ROOT = path.join(__dirname, 'public'), PORT = process.env.PORT || 8080;
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8', '.webmanifest': 'application/manifest+json' };
 const kept = new Map(); // path -> { tag, raw, br, gz }: files are read and squeezed once, then served from memory
 function load(file) {
   let f = kept.get(file);
   if (f) return f;
-  const raw = fs.readFileSync(file), text = /\.(html|js|json|svg|webmanifest)$/.test(file);
+  const raw = fs.readFileSync(file), text = /\.(html|js|json|svg|webmanifest|txt|xml)$/.test(file);
   f = { raw, tag: '"' + crypto.createHash('sha1').update(raw).digest('hex').slice(0, 16) + '"', br: text ? zlib.brotliCompressSync(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } }) : null, gz: text ? zlib.gzipSync(raw) : null };
   kept.set(file, f);
   return f;

@@ -18,7 +18,7 @@ with sync_playwright() as p:
   b0=pg.evaluate("DANGLEBUILD");ok('first visit starts',pg.evaluate("DANGLE.at()")=='title',b0);ok('first visit: nothing to wait for',pg.evaluate("DANGLEFRESH")=='first')
   pg.wait_for_function("navigator.serviceWorker.controller")
   n=pg.evaluate("(async()=>{const k=await caches.keys();return [k,(await (await caches.open(k[0])).keys()).length]})()")
-  files=sum(len(f) for _,_,f in os.walk(D))-2
+  files=sum(len(f) for _,_,f in os.walk(D))-5 # (all but sw.js, version.json and the three only the web asks for: share picture, robots, sitemap)
   ok('whole copy kept',n[0]==['dangle-'+b0] and n[1]==files,(n,files))
   # second visit, online, same build
   pg.reload();pg.wait_for_function("window.DANGLE&&DANGLE.now&&DANGLE.now()&&window.DANGLEUP");ok('second visit: same build, straight on',pg.evaluate("DANGLEFRESH")=='same')
