@@ -4330,9 +4330,9 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
           m1 = ((d[1] - b[1]) / (d[0] - b[0])) * (c[0] - b[0]);
         return b[1] * (2 * t * t * t - 3 * t * t + 1) + m0 * (t * t * t - 2 * t * t + t) + c[1] * (3 * t * t - 2 * t * t * t) + m1 * (t * t * t - t * t);
       },
-      SW = [[-0.083, 0.01], [-0.074, 0.03], [-0.045, 0.057], [0, 0.088], [0.06, 0.109], [0.13, 0.121], [0.2, 0.124], [0.262, 0.121], [0.306, 0.113], [0.328, 0.098], [0.341, 0.07], [0.346, 0.004]], // half width
-      SF = [[-0.083, 0.158], [-0.074, 0.172], [-0.045, 0.187], [0, 0.19], [0.06, 0.187], [0.13, 0.186], [0.2, 0.182], [0.244, 0.171], [0.288, 0.146], [0.319, 0.108], [0.338, 0.06], [0.346, 0.004]], // front
-      SB = [[-0.083, 0.136], [-0.074, 0.1], [-0.045, 0.04], [0, -0.03], [0.06, -0.088], [0.13, -0.124], [0.2, -0.138], [0.262, -0.136], [0.306, -0.126], [0.328, -0.108], [0.341, -0.074], [0.346, -0.004]], // back
+      SW = [[-0.075, 0.012], [-0.066, 0.032], [-0.04, 0.062], [0, 0.093], [0.05, 0.115], [0.11, 0.129], [0.18, 0.134], [0.235, 0.129], [0.278, 0.113], [0.304, 0.09], [0.319, 0.058], [0.325, 0.004]], // half width
+      SF = [[-0.075, 0.172], [-0.066, 0.186], [-0.04, 0.197], [0, 0.194], [0.05, 0.187], [0.11, 0.184], [0.18, 0.179], [0.228, 0.165], [0.268, 0.138], [0.298, 0.099], [0.317, 0.052], [0.325, 0.004]], // front
+      SB = [[-0.075, 0.15], [-0.066, 0.112], [-0.04, 0.05], [0, -0.026], [0.05, -0.084], [0.11, -0.126], [0.18, -0.144], [0.235, -0.141], [0.278, -0.125], [0.304, -0.1], [0.319, -0.062], [0.325, -0.004]], // back
       PE = 0.86, // how square it is seen from above
       shellAt = (th, y) => {
         const c = Math.cos(th),
@@ -4348,9 +4348,9 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
         return (f + b) / 2 + ((f - b) / 2) * Math.pow(Math.max(0, 1 - Math.pow(Math.min(1, Math.abs(x) / prof(SW, y)), 2 / PE)), PE / 2);
       },
       // the face opening: wide at the eyes, narrowing to the chin
-      OY = 0.132,
-      OH = 0.09,
-      OW = (y) => 0.1 - 0.03 * smooth(OY + 0.01, OY - OH, y),
+      OY = 0.127,
+      OH = 0.097,
+      OW = (y) => 0.112 - 0.034 * smooth(OY + 0.01, OY - OH, y),
       seat = (x, y, k = 1) => shellZ(x, y) - 0.002 + 0.03 * k * Math.max(0, 1 - Math.pow(x / OW(y), 2) - Math.pow((y - OY) / OH, 2)),
       rim = (a, m = 1) => {
         const c = Math.cos(a),
@@ -4369,7 +4369,7 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
       Yy = (v) => ((Y1 - v) / (Y1 - Y0)) * H,
       tex = canvasTex(W, H, (x) => {
         x.lineJoin = x.lineCap = 'round';
-        x.fillStyle = '#fff4e0';
+        x.fillStyle = '#2a5bd7';
         x.fillRect(0, 0, W, H);
         const path = (P, s) => {
             x.beginPath();
@@ -4388,66 +4388,84 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
               }
             }
           };
-        // wings: three long feathers sweeping from the chin back over the ears, gold along the top edge
-        both([[0, 0.02], [30, 0.03, 52, 0.075], [62, 0.17, 92, 0.215], [112, 0.225, 132, 0.262], [128, 0.19, 118, 0.15], [150, 0.15, 170, 0.17], [150, 0.08, 128, 0.07], [150, 0.05, 172, 0.06], [150, -0.02, 120, -0.07], [60, -0.09, 0, -0.09]], '#ffb02e');
-        both([[0, 0.008], [32, 0.014, 56, 0.062], [66, 0.15, 95, 0.195], [110, 0.205, 122, 0.226], [118, 0.17, 108, 0.133], [136, 0.13, 154, 0.146], [138, 0.075, 118, 0.055], [138, 0.03, 158, 0.036], [140, -0.03, 110, -0.08], [60, -0.09, 0, -0.09]], '#2a5bd7');
-        both([[60, 0.02], [72, 0.1, 104, 0.155], [92, 0.1, 88, 0.062], [104, 0.09, 132, 0.108], [112, 0.06, 100, 0.028], [116, 0.03, 136, 0.012], [110, -0.02, 84, -0.02], [68, -0.01, 60, 0.02]], '#1c3f9e', 6);
-        // crown feathers
-        for (const [a, b, l, c] of [
-          [0, 0.348, 0.03, '#ffb02e'],
-          [30, 0.34, 0.034, '#2a5bd7'],
-          [60, 0.33, 0.04, '#2a5bd7'],
-          [92, 0.32, 0.042, '#1c3f9e'],
-          [128, 0.32, 0.036, '#1c3f9e'],
-        ])
-          for (const s of a ? [-1, 1] : [1]) {
-            path([[a - 15, b + 0.03], [a - 13, b - l * 0.4, a, b - l], [a + 13, b - l * 0.4, a + 15, b + 0.03]], s);
-            x.fillStyle = c;
-            x.fill();
-            x.lineWidth = 6;
-            x.strokeStyle = '#14202b';
+        // feathers down each side: long, overlapping, all swept back the same way from the cage to the ear, each with a quill line
+        const quill = (P, c, q, w = 7) => {
+          both(P, c, w);
+          for (const s of [-1, 1]) {
+            x.beginPath();
+            x.moveTo(A(s * q[0]), Yy(q[1]));
+            x.quadraticCurveTo(A(s * q[2]), Yy(q[3]), A(s * q[4]), Yy(q[5]));
+            x.lineWidth = 4;
+            x.strokeStyle = '#14202b88';
             x.stroke();
           }
-        // owl eyes over the cage
+        };
+        const C3 = ['#fff4e0', '#ffb02e'];
+        for (const [i, y0, y1, l] of [
+          [0, -0.05, 0.02, 116],
+          [1, -0.012, 0.066, 128],
+          [0, 0.03, 0.118, 142],
+          [1, 0.082, 0.176, 152],
+          [0, 0.142, 0.232, 160],
+        ])
+          quill([[44, y0 + 0.012], [72, y0 - 0.012, l, y1 + 0.006], [l - 30, y1 + 0.03, 52, y0 + 0.062]], C3[i], [56, y0 + 0.034, 84, y0 + 0.028, l - 16, y1 + 0.006]);
+        {
+          // the owl's face round the opening, its ear tufts standing up on the crown
+          for (const [w, c] of [[34, '#14202b'], [20, '#ffb02e'], [0, '#fff4e0']])
+            for (const s of [-1, 1]) {
+              path([[-1, 0.283], [12, 0.289, 22, 0.302], [34, 0.318, 52, 0.33], [54, 0.29, 60, 0.24], [68, 0.17, 60, 0.08], [54, 0.012, 34, -0.03], [16, -0.06, -1, -0.09]], s);
+              if (w) {
+                x.lineWidth = w;
+                x.strokeStyle = c;
+                x.stroke();
+              } else {
+                x.fillStyle = c;
+                x.fill();
+              }
+            }
+        }
+        // the owl's eyes just above the cage, under heavy brows that run up and back into tufts
         for (const s of [-1, 1]) {
-          const cx = A(s * 19.5),
-            cy = Yy(0.266);
           x.save();
-          x.translate(cx, cy);
+          x.translate(A(s * 17.5), Yy(0.267));
           x.scale(s, 1);
-          x.strokeStyle = '#14202b';
-          x.lineWidth = 9;
+          x.fillStyle = '#14202b';
+          x.beginPath();
+          x.ellipse(0, 0, 70, 50, 0.16, 0, 7);
+          x.fill();
           x.fillStyle = '#ffb02e';
           x.beginPath();
-          x.ellipse(0, 4, 80, 66, 0.1, 0, 7);
+          x.ellipse(0, 0, 59, 40, 0.16, 0, 7);
           x.fill();
-          x.stroke();
           x.fillStyle = '#ff8420';
           x.beginPath();
-          x.ellipse(-4, 8, 54, 48, 0.1, 0, 7);
+          x.ellipse(-3, 3, 38, 32, 0.16, 0, 7);
           x.fill();
           x.fillStyle = '#14202b';
           x.beginPath();
-          x.arc(-8, 8, 34, 0, 7);
+          x.arc(-5, 3, 23, 0, 7);
           x.fill();
           x.fillStyle = '#fff';
           x.beginPath();
-          x.arc(s * 10 - 8, -6, 11, 0, 7);
+          x.arc(s * 8 - 5, -7, 8, 0, 7);
           x.fill();
-          // brow: a heavy blue feather
-          x.fillStyle = '#2a5bd7';
-          x.beginPath();
-          x.moveTo(-104, 34);
-          x.quadraticCurveTo(-40, -44, 84, -58);
-          x.quadraticCurveTo(128, -66, 158, -112);
-          x.quadraticCurveTo(60, -120, -30, -92);
-          x.quadraticCurveTo(-92, -64, -104, 34);
-          x.fill();
-          x.lineWidth = 8;
-          x.stroke();
+          const brow = (c, k) => {
+            x.fillStyle = c;
+            x.beginPath();
+            x.moveTo(-84, 34 * k);
+            x.quadraticCurveTo(-30, -30, 74, -34);
+            x.quadraticCurveTo(150, -52, 232, -128 * k);
+            x.quadraticCurveTo(120, -124 * k, 20, -88 * k);
+            x.quadraticCurveTo(-60, -60 * k, -84, 34 * k);
+            x.fill();
+            x.lineWidth = 8;
+            x.strokeStyle = '#14202b';
+            x.stroke();
+          };
+          brow('#1c3f9e', 1);
           x.restore();
         }
-        path([[-6, 0.262], [0, 0.27, 6, 0.262], [4, 0.24, 0, 0.226], [-4, 0.24, -6, 0.262]], 1);
+        path([[-5, 0.27], [0, 0.278, 5, 0.27], [3.4, 0.254, 0, 0.24], [-3.4, 0.254, -5, 0.27]], 1);
         x.fillStyle = '#fff4e0';
         x.fill();
         x.lineWidth = 7;
@@ -4456,7 +4474,7 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
         // the plate behind the head, in blue with a gold edge
         for (const s of [-1, 1]) {
           x.fillStyle = '#ffb02e';
-          x.fillRect(A(s * 119), Yy(0.3), s * (A(180) - A(119)) + s * 2, Yy(0.04) - Yy(0.3));
+          x.fillRect(A(s * 122), Yy(0.29), s * (A(180) - A(122)) + s * 2, Yy(0.04) - Yy(0.29));
           x.fillStyle = '#1c3f9e';
           x.fillRect(A(s * 134), Yy(0.262), s * (A(180) - A(134)) + s * 2, Yy(0.082) - Yy(0.262));
         }
@@ -4465,7 +4483,7 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
         x.textAlign = 'center';
         x.textBaseline = 'middle';
         for (const [a, y, z] of [
-          [0, -0.038, 70],
+          [0, -0.026, 62],
           [180, 0.2, 150],
           [-180, 0.2, 150],
         ]) {
@@ -4487,11 +4505,11 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
         // breathing holes along the jaw, one over the ear, two slots on the crown
         for (const s of [-1, 1]) {
           for (const [a, b, w, h, q] of [
-            [27, 0.022, 21, 8, 0.45],
-            [37, 0.004, 21, 8, 0.45],
-            [92, 0.105, 25, 34, 0],
-            [48, 0.336, 30, 7, -0.25],
-            [86, 0.318, 26, 7, -0.1],
+            [62, 0.268, 17, 15, 0],
+            [84, 0.262, 17, 15, 0],
+            [74, 0.226, 17, 15, 0],
+            [66, 0.012, 15, 14, 0],
+            [40, 0.303, 24, 7, -0.25],
           ]) {
             x.save();
             x.translate(A(s * a), Yy(b));
@@ -4514,8 +4532,8 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
           I = [],
           nu = 64,
           YS = [];
-        for (let j = 0; j <= 30; j++) YS.push(-0.092 + (0.412 * j) / 30);
-        YS.push(0.33, 0.346, 0.356, 0.362, 0.3648, 0.366);
+        for (let j = 0; j <= 30; j++) YS.push(-0.075 + (0.377 * j) / 30);
+        YS.push(0.31, 0.317, 0.3205, 0.323, 0.3245, 0.325);
         YS.sort((a, b) => a - b);
         const nv = YS.length - 1;
         for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) P.push(...shellAt(-Math.PI + (2 * Math.PI * i) / nu, YS[j]));
@@ -4541,7 +4559,7 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
       .add(ball(0.019, 14, 10), SKIN, [0, 0.112, 0.128], [0.3, 0, 0], [0.85, 1.25, 0.8])
       .add(box(0.05, 0.008, 0.01, 0.004), '#8a4a3a', [0, 0.077, 0.117]);
     for (const q of [-1, 1]) {
-      p.add(ball(0.0215, 18, 12), '#f8fbff', [q * 0.036, 0.144, 0.114], [0, q * 0.3, q * 0.1], [1.15, 0.72, 0.5])
+      p.add(ball(0.0215, 18, 12), '#f8fbff', [q * 0.037, 0.146, 0.116], [0, q * 0.3, q * 0.1], [1.15, 0.72, 0.5])
         .add(ball(0.0112, 14, 10), '#3b2a1e', [q * 0.0335, 0.1435, 0.1235], [0, q * 0.2, 0], [1, 1, 0.5])
         .add(ball(0.0055, 8, 6), '#0c1116', [q * 0.033, 0.1435, 0.1285], [0, 0, 0], [1, 1, 0.5]);
       p.add(ball(0.0235, 18, 10), D, [q * 0.0365, 0.1535, 0.1135], [0.25, q * 0.3, q * 0.3], [1.2, 0.45, 0.62]).add(
@@ -4551,75 +4569,76 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
         [0, q * 0.3, q * 0.3],
       );
     }
-    // cat-eye cage that follows the curve of the mask
-    const Z = seat,
-      CAGE = '#dfe8ee',
-      bar = (L, q = 0.0046, n = 22) => {
-        p.add(
-          tube(
-            L.map(([x, y]) => [x, y, Z(x, y)]),
-            q,
-            n,
-          ),
-          CAGE,
-        );
+    // The cage is its own piece: a frame bent round the front that laps over the edge of the opening and stands a finger's width off the shell, with the wires inside it.
+    // (t: angle round the head from the middle of the face, y: height)
+    const CAGE = '#dfe8ee',
+      CY = (t, y) => {
+        const v = shellAt(t, y),
+          e = 0.013 + 0.007 * Math.cos(t);
+        return [v[0] * 1.03 + Math.sin(t) * e, y, v[2] + Math.cos(t) * e + 0.006];
+      },
+      wire = (L, q = 0.0042, n = 20) => {
+        p.add(tube(L.map(([t, y]) => CY(t, y)), q, n), CAGE);
         // thin wire gets a thin line (see farInk), so from up the ice the cage is still bars with a face behind them, not a black grille
         const N = p.l[p.l.length - 1][0].attributes.normal.array;
-        for (let i = 0; i < N.length; i++) N[i] *= q > 0.005 ? 0.7 : 0.4;
+        for (let i = 0; i < N.length; i++) N[i] *= q > 0.005 ? 0.65 : 0.36;
       },
-      E = [];
-    for (let i = 0; i <= 24; i++) E.push(rim((i / 24) * 6.2832).slice(0, 2));
-    bar(E, 0.0068, 60);
-    bar([
-      [-0.092, 0.075],
-      [-0.045, 0.071],
-      [0, 0.07],
-      [0.045, 0.071],
-      [0.092, 0.075],
-    ]);
-    bar([
-      [-0.1, 0.1],
-      [-0.05, 0.094],
-      [0, 0.094],
-      [0.05, 0.094],
-      [0.1, 0.1],
-    ]);
-    bar([
-      [-0.103, 0.136],
-      [-0.075, 0.121],
-      [-0.04, 0.116],
-      [0, 0.127],
-      [0.04, 0.116],
-      [0.075, 0.121],
-      [0.103, 0.136],
-    ]);
-    bar([
-      [-0.1, 0.168],
-      [-0.07, 0.186],
-      [-0.036, 0.19],
-      [0, 0.176],
-      [0.036, 0.19],
-      [0.07, 0.186],
-      [0.1, 0.168],
-    ]);
-    bar(
-      [
-        [0, 0.221],
-        [0, 0.176],
-      ],
-      0.0046,
-      6,
-    );
-    for (const x of [-0.05, 0, 0.05])
-      bar(
-        [
-          [x, x ? 0.117 : 0.127],
-          [x * 0.98, 0.09],
-          [x * 0.9, 0.056],
-        ],
-        0.0046,
-        8,
-      );
+      both2 = (L, q, n) => {
+        wire(L, q, n);
+        wire(L.map(([t, y]) => [-t, y]), q, n);
+      },
+      TOP = 0.223,
+      top = (t) => TOP - 0.012 * t * t,
+      low = (t) => 0.018 + 0.03 * t * t,
+      side = (y) => mix(0.62, 1.12, smooth(0.0, 0.16, y)), // how far round the frame reaches at each height: in at the chin, out past the eyes
+      F = [];
+    // the frame: across the top, down the side, under the mouth
+    for (let i = 0; i <= 10; i++) F.push([mix(-1, 1, i / 10) * side(0.2), top(mix(-1, 1, i / 10) * side(0.2))]);
+    for (let i = 1; i <= 7; i++) {
+      const y = mix(top(1.1), low(0.62), i / 8);
+      F.push([side(y), y]);
+    }
+    for (let i = 0; i <= 8; i++) F.push([mix(0.62, -0.62, i / 8), low(mix(0.62, -0.62, i / 8))]);
+    for (let i = 7; i >= 1; i--) {
+      const y = mix(top(1.1), low(0.62), i / 8);
+      F.push([-side(y), y]);
+    }
+    F.push(F[0]);
+    wire(F, 0.0062, 96);
+    const across = (y, d = 0) => {
+      const L = [];
+      for (let i = 0; i <= 8; i++) {
+        const u = mix(-1, 1, i / 8);
+        L.push([u * side(y), y + d * (1 - u * u)]);
+      }
+      wire(L, 0.0042, 30);
+    };
+    {
+      // the cat's eye: a big almond hole for each eye, wires fanning out from the bridge of the nose
+      both2([[0, 0.196], [0.24, 0.2], [0.55, 0.194], [0.86, 0.17], [side(0.14), 0.14]], 0.0044, 26);
+      both2([[0, 0.148], [0.16, 0.12], [0.36, 0.108], [0.66, 0.112], [side(0.128), 0.13]], 0.0044, 26);
+      wire([[0, top(0)], [0, 0.196], [0, 0.148]]);
+      both2([[0.42, top(0.42)], [0.4, 0.198]]);
+      both2([[0.84, top(0.84)], [0.8, 0.176]]);
+      across(0.078, 0.004);
+      across(0.047, 0.002);
+      wire([[0, 0.148], [0, 0.08], [0, low(0)]]);
+      both2([[0.34, 0.109], [0.3, 0.07], [0.24, low(0.24)]]);
+      both2([[0.68, 0.112], [0.58, 0.07], [0.46, low(0.46)]]);
+    }
+    // the fittings that hold it: a screw at each corner of the top, a strap and clip on each side, a screw at the chin
+    for (const q of [-1, 1]) {
+      for (const [t, y] of [[0.66, TOP + 0.002], [0.42, 0.012]]) {
+        const v = CY(q * t, y);
+        p.add(cyl(0.009, 0.009, 0.014, 12), '#26313c', [v[0], v[1], v[2] - 0.006], [Math.PI / 2, 0, 0]).add(ball(0.0062, 10, 8), '#dfe8ee', [v[0], v[1], v[2] + 0.002]);
+      }
+      const S_ = [];
+      for (let i = 0; i <= 5; i++) {
+        const v = shellAt(q * mix(1.02, 1.62, i / 5), 0.15 + 0.01 * (i / 5));
+        S_.push([v[0] * 1.035, v[1], v[2] * 1.02 + 0.004]);
+      }
+      p.add(tube(S_, 0.0115, 12), '#26313c').add(ball(0.0085, 10, 8), '#dfe8ee', S_[5]);
+    }
     // a rubber trim along the cut edge of the shell, and the elastic straps that hold the back plate on
     for (const q of [-1, 1]) {
       const L = [],
@@ -4634,11 +4653,11 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
         L.push(at(Math.max(-0.088, -0.2 + 0.3 * smooth(0.16, -0.08, z)), z));
       }
       for (let i = 1; i <= 14; i++) {
-        const y = mix(0.08, 0.318, i / 14);
+        const y = mix(0.08, 0.3, i / 14);
         L.push(at(y, -0.052 - 0.07 * smooth(0.2, 0.33, y)));
       }
       p.add(tube(L, 0.0052, 44), '#26313c');
-      for (const y of [0.235, 0.1]) {
+      for (const y of [0.225, 0.1]) {
         const S_ = [];
         for (let i = 0; i <= 5; i++) {
           const v = shellAt(q * mix(1.5, 2.45, i / 5), y);
@@ -4646,16 +4665,6 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
         }
         p.add(tube(S_, 0.006, 10), '#10181f').add(ball(0.0065, 8, 6), '#dfe8ee', S_[0]);
       }
-    }
-    // clips that hold the cage on
-    for (const [a, e] of [
-      [0.62, 0.5],
-      [2.52, -0.5],
-      [-0.55, -0.5],
-      [3.69, 0.5],
-    ]) {
-      const [x, y, z] = rim(a, 1.05);
-      p.add(box(0.036, 0.017, 0.012, 0.005), '#26313c', [x * 1.06, y, z + 0.001], [0, x * 6, e]).add(ball(0.0058, 8, 6), '#dfe8ee', [x * 1.13, y, z + 0.006]); // a proper strap clip with its screw
     }
     head.add(p.build(true, shiny));
     head.position.set(0, 0.735, 0.07);
