@@ -752,6 +752,7 @@ diffuseColor.rgb=c;}`,
   });
   scuff.wrapS = scuff.wrapT = T.RepeatWrapping;
   scuff.colorSpace = T.NoColorSpace;
+  scuff.format = T.RedFormat; // the ice reads one channel of it only: kept as one byte a point, a quarter of the memory (5.3 MB -> 1.3), the same numbers
   const ice = new T.Mesh(new T.PlaneGeometry(26, 26).rotateX(-Math.PI / 2).translate(0, 0, 9), new T.MeshBasicMaterial({ map: iceTex })); // the mirror image is drawn small into its own picture, then softened and mixed into the ice
   const MIR = new T.WebGLRenderTarget(4, 4, { colorSpace: T.SRGBColorSpace, samples: 0 });
   MIR.isXRRenderTarget = true;
@@ -8624,6 +8625,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
         e.attributes = g.attributes;
         e.setIndex(thin(g, 0.017));
         e.boundingSphere = g.boundingSphere;
+        e.drawRange = g.drawRange;
         seen.set(g, e);
       }
       light.push([o, g, e]);
@@ -9325,6 +9327,78 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     hid.forEach((o) => (o.visible = false));
     cull.forEach((o) => (o.frustumCulled = true));
   }
+  // Less to clear away. three.js remembers the last value it sent to the graphics side for every number a shader takes (so as not to send it twice) in ordinary
+  // lists, and Chrome's engine turns every fraction written into such a list into a small throw-away object: about 30 KB of them a frame, half of everything the
+  // game leaves behind, and the engine stops now and then to clear them away. The three kinds that make nearly all of it (4x4 and 3x3 matrices, triples) get a list
+  // of plain numbers and a setter of their own here, which does exactly what three.js's does: compare with what was sent, send only what differs. A further 8 KB a
+  // frame came from every shape saying "draw all of me" as infinity, which that engine also keeps as an object: they say a thousand million instead, and three.js
+  // cuts both down to the shape's real size all the same. (Safari keeps fractions as they are: nothing changes there.) Should three.js ever be laid out
+  // differently, nothing is found and nothing is touched. Run once everything has been drawn once, and again after the run-through.
+  const lean = (() => {
+    let M4, M3, V3;
+    const m4 = new Float32Array(16),
+      m3 = new Float32Array(9),
+      each = (seq, f) => {
+        for (const u of seq) u.seq ? each(u.seq, f) : f(u);
+      },
+      mine = (u, n, f) => {
+        if (u.cache.length && u.cache.length != n) return; // (not the kind it was taken for: left alone)
+        const c = new Float64Array(n).fill(NaN); // (nothing sent yet: whatever comes first differs)
+        if (u.cache.length == n) c.set(u.cache);
+        u.cache = c;
+        u.setValue = f;
+      };
+    function set4(g, v) {
+      const c = this.cache,
+        e = v.elements;
+      if (e === undefined) return M4.call(this, g, v);
+      if (c[0] === e[0] && c[1] === e[1] && c[2] === e[2] && c[3] === e[3] && c[4] === e[4] && c[5] === e[5] && c[6] === e[6] && c[7] === e[7] && c[8] === e[8] && c[9] === e[9] && c[10] === e[10] && c[11] === e[11] && c[12] === e[12] && c[13] === e[13] && c[14] === e[14] && c[15] === e[15]) return;
+      for (let i = 0; i < 16; i++) c[i] = m4[i] = e[i];
+      g.uniformMatrix4fv(this.addr, false, m4);
+    }
+    function set3(g, v) {
+      const c = this.cache,
+        e = v.elements;
+      if (e === undefined) return M3.call(this, g, v);
+      if (c[0] === e[0] && c[1] === e[1] && c[2] === e[2] && c[3] === e[3] && c[4] === e[4] && c[5] === e[5] && c[6] === e[6] && c[7] === e[7] && c[8] === e[8]) return;
+      for (let i = 0; i < 9; i++) c[i] = m3[i] = e[i];
+      g.uniformMatrix3fv(this.addr, false, m3);
+    }
+    function setV(g, v) {
+      const c = this.cache;
+      if (v.x !== undefined) {
+        if (c[0] !== v.x || c[1] !== v.y || c[2] !== v.z) {
+          g.uniform3f(this.addr, v.x, v.y, v.z);
+          c[0] = v.x;
+          c[1] = v.y;
+          c[2] = v.z;
+        }
+      } else if (v.r !== undefined) {
+        if (c[0] !== v.r || c[1] !== v.g || c[2] !== v.b) {
+          g.uniform3f(this.addr, v.r, v.g, v.b);
+          c[0] = v.r;
+          c[1] = v.g;
+          c[2] = v.b;
+        }
+      } else V3.call(this, g, v);
+    }
+    return () => {
+      const P = R.info.programs;
+      if (!Array.isArray(P) || !P.every((p) => typeof p.getUniforms == 'function' && Array.isArray(p.getUniforms().seq))) return;
+      const all = (f) => P.forEach((p) => each(p.getUniforms().seq, (u) => typeof u.setValue == 'function' && Array.isArray(u.cache) && f(u)));
+      all((u) => {
+        if (u.id == 'modelViewMatrix') M4 ??= u.setValue;
+        if (u.id == 'normalMatrix') M3 ??= u.setValue;
+        if (u.id == 'diffuse') V3 ??= u.setValue;
+      });
+      all((u) => (u.setValue === M4 ? mine(u, 16, set4) : u.setValue === M3 ? mine(u, 9, set3) : u.setValue === V3 && mine(u, 3, setV)));
+      scene.traverse((o) => {
+        const d = o.geometry?.drawRange;
+        if (d && d.count === Infinity) d.count = 1e9;
+      });
+    };
+  })();
+  lean();
   if (!calm && $('home').animate) glints();
   $('msg').remove();
   reset();
@@ -9335,6 +9409,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     document.fonts?.load('40px Bowl').catch(() => {}); // the big letters are ready before the first save
     for (const _ of rehearsal());
     frame(1e-5); // one whole frame now, mirror and shadows included: the first one you see is like all the others
+    lean();
     let last = 0,
       sm = 0.0167;
     requestAnimationFrame(function loop(t) {

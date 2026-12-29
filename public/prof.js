@@ -24,7 +24,13 @@
     // the first 3 s of the opening screen, by half second: frames, late ones, longest gap
     OP = new Float64Array(18),
     // the frames just after a thumb lands (within 150 ms): thumbs, thumbs with a late frame after them, sum of each one's longest gap, the longest of all; overall and in a rush
-    TH = new Float64Array(8);
+    TH = new Float64Array(8),
+    // what of a thumb's landing is the page's own: thumbs timed, the page's listeners (sum, worst), how long after the phone felt the touch the page was told (sum, worst), the game's script in the frames after (sum of each thumb's worst, worst)
+    TD = new Float64Array(7),
+    // frames of 19 to 29 ms, by quarter millisecond: a judge that counts frames "over 22 ms" needs to know on which side of 22 a 90 Hz screen's two-beat frames fall
+    FINE = new Uint32Array(40),
+    // how finely the frame clock reads: frames whose time was a whole millisecond, a whole tenth, all
+    CG = new Uint32Array(3);
   let en = 0,
     lastT = 0,
     lastScript = 0,
@@ -42,7 +48,9 @@
     tapT = -1e9, // when the last thumb came down
     tapMax = 0, // the longest gap since
     tapRush = 0,
-    tapLate = 0;
+    tapLate = 0,
+    tapScr = 0, // the game's longest script in the frames since
+    tapIn = 0; // when the page's listeners began on the thumb now landing
   // one thumb's landing is over: its longest frame goes into the sums
   const thumb = () => {
     if (tapT < 0) return;
@@ -52,6 +60,8 @@
       TH[o + 2] += tapMax;
       if (tapMax > TH[o + 3]) TH[o + 3] = tapMax;
     }
+    TD[5] += tapScr;
+    if (tapScr > TD[6]) TD[6] = tapScr;
     tapT = -1e9;
   };
   const event = (s) => {
@@ -141,14 +151,28 @@
     event(document.hidden ? 'page hidden' : 'page back');
     skip = 3;
   });
-  for (const k of ['pointerdown', 'pointerup']) addEventListener(k, () => {
+  for (const k of ['pointerdown', 'pointerup']) addEventListener(k, (e) => {
       event(k == 'pointerdown' ? 'thumb down' : 'thumb up');
       if (k == 'pointerdown') {
         thumb();
-        tapT = now();
-        tapMax = tapLate = tapRush = 0;
+        tapT = tapIn = now();
+        tapMax = tapLate = tapRush = tapScr = 0;
+        const d = tapT - e.timeStamp; // (both on the page's own clock)
+        TD[0]++;
+        if (d >= 0 && d < 2000) {
+          TD[3] += d;
+          if (d > TD[4]) TD[4] = d;
+        }
       }
     }, true);
+  // ... and the last listener of all on the same thumb: everything the page does when a thumb lands lies between the two (the shell's, the sound's, the game's own)
+  addEventListener('pointerdown', () => {
+    if (!tapIn) return;
+    const d = now() - tapIn;
+    tapIn = 0;
+    TD[1] += d;
+    if (d > TD[2]) TD[2] = d;
+  });
   addEventListener('resize', () => event('resize'));
 
   // ---- the game's judgement of the phone, each change with its reason
@@ -216,9 +240,14 @@
       let k = 0;
       while (k < BINS.length && gap > BINS[k]) k++;
       H[k]++;
+      if (gap >= 19 && gap < 29) FINE[Math.floor((gap - 19) * 4)]++;
+      CG[2]++;
+      if (t == Math.round(t)) CG[0]++;
+      if (Math.abs(t * 10 - Math.round(t * 10)) < 1e-6) CG[1]++;
       if (tapT > 0) {
         if (a - tapT < 150 + gap) {
           if (a > tapT) {
+            if (ms > tapScr) tapScr = ms;
             if (gap > tapMax) tapMax = gap;
             if (gap > 1.5 * beat) tapLate = 1;
             if (p == 2 || p == 1) tapRush = 1;
@@ -333,11 +362,13 @@
     }
     p(`all: ${tot} frames, late ${((late / Math.max(1, tot)) * 100).toFixed(1)}%`);
     p('gaps in ms: ' + [...H].map((v, i) => `${i ? BINS[i - 1] : 0}-${BINS[i] ?? '...'}: ${v}`).join('  '));
+    if (FINE.some((v) => v)) p('frames of 19 to 29 ms, by quarter ms (from: frames): ' + [...FINE].map((v, i) => (v ? `${(19 + i / 4).toFixed(2)}: ${v}` : '')).filter(Boolean).join('  ') + `; the frame clock reads to ${CG[0] > CG[2] * 0.98 ? 'whole milliseconds' : CG[1] > CG[2] * 0.98 ? 'tenths of a millisecond' : 'finer than a tenth of a millisecond'}`);
     p(`the recorder itself: ${(recMs / Math.max(1, tot)).toFixed(3)} ms a frame; dearest look at the chip's flag ${probeMax.toFixed(1)} ms${probeOff > 2 ? ' (switched itself off: too dear here)' : ''}`);
     p('');
     p('THE OPENING SCREEN\'S FIRST 3 SECONDS, by half second (frames, late, longest gap in ms): ' + [0, 1, 2, 3, 4, 5].map((j) => `${OP[j * 3]}/${OP[j * 3 + 1]}/${OP[j * 3 + 2].toFixed(0)}`).join('  '));
     thumb();
     p('WHEN A THUMB LANDS (the 150 ms after it): ' + [['all', 0], ['in a rush', 4]].map(([n, o]) => `${n}: ${TH[o]} thumbs, a late frame after ${TH[o + 1]} of them, longest gap on average ${(TH[o + 2] / Math.max(1, TH[o])).toFixed(1)} ms, at worst ${TH[o + 3].toFixed(0)} ms`).join('; '));
+    if (TD[0]) p(`  the page's own share of that: its listeners ran ${(TD[1] / TD[0]).toFixed(2)} ms a thumb (at worst ${TD[2].toFixed(1)}); the page was told ${(TD[3] / TD[0]).toFixed(1)} ms after the phone felt the touch (at worst ${TD[4].toFixed(0)}); the game's longest script in those frames ${(TD[5] / Math.max(1, TH[0])).toFixed(1)} ms on average (at worst ${TD[6].toFixed(0)})`);
     p('');
     p('SLOWEST FRAMES (gap | when | screen | script of the frame before and of this one | sharpness | what happened in the 0.6 s before)');
     [...Array(W).keys()]
