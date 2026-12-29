@@ -18,6 +18,71 @@
       return v === undefined ? localStorage.getItem(k) : v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v);
     } catch {}
   };
+  // ---------- analytics ----------
+  // PostHog, without its library: an event is only a push onto a list; the list goes out in one request every 15 s (never during a rush: it waits for
+  // the rush to end) and when the page is hidden. Offline, or after a failed send, it is kept (the last 300) and goes at the next chance.
+  // Off on localhost, from a file, in test browsers and with ?noan. The same project as the other games: every event says game: 'dangle'.
+  const AN = { key: 'phc_wiqa6rdhEL9ovo2i9kPTEG4FKSikjn9GNApwkJaGN6GV', host: 'https://us.i.posthog.com', every: 15000 };
+  const TPA = (() => {
+    const A = { q: [], ev() {}, flush() {}, hold: null };
+    try {
+      const ls = localStorage;
+      if (navigator.webdriver || location.protocol === 'file:' || /^(localhost|127\.)/.test(location.hostname) || /[?&]noan\b/.test(location.search)) return A;
+      const hex = (n) => Array.from({ length: n }, () => ((Math.random() * 16) | 0).toString(16)).join('');
+      let id = ls.getItem('dg_aid');
+      const first = !id;
+      if (!id) {
+        id = 'dg-' + Date.now().toString(36) + '-' + hex(8);
+        ls.setItem('dg_aid', id);
+      }
+      let S = JSON.parse(ls.getItem('dg_sess') || 'null');
+      try {
+        A.q = JSON.parse(ls.getItem('dg_anq') || '[]');
+        ls.removeItem('dg_anq');
+      } catch (e) {}
+      const standalone = matchMedia('(display-mode: standalone)').matches || !!navigator.standalone;
+      const base = { game: 'dangle', $lib: 'dangle', $host: location.host, $current_url: location.origin + location.pathname, $screen_width: screen.width, $screen_height: screen.height, app: standalone ? 'home-screen app' : 'browser' };
+      let tm = 0;
+      const tick = () => {
+        tm = 0;
+        if (A.hold && A.hold()) return void (tm = setTimeout(tick, 1000)); // a rush is on: nothing is sent until it is over
+        A.flush();
+      };
+      A.ev = (name, props) => {
+        try {
+          const t = Date.now();
+          if (!S || t - S.t > 18e5) S = { id: hex(8) + '-' + hex(4) + '-4' + hex(3) + '-a' + hex(3) + '-' + hex(12), t };
+          S.t = t;
+          A.q.push({ event: name, timestamp: new Date(t).toISOString(), properties: Object.assign({}, base, props, { distinct_id: id, $session_id: S.id }) });
+          if (!tm) tm = setTimeout(tick, AN.every);
+        } catch (e) {}
+      };
+      A.flush = (hide) => {
+        try {
+          if (!A.q.length) return;
+          ls.setItem('dg_sess', JSON.stringify(S));
+          if (navigator.onLine === false) return void ls.setItem('dg_anq', JSON.stringify(A.q.slice(-300)));
+          const b = A.q;
+          A.q = [];
+          const body = JSON.stringify({ api_key: AN.key, batch: b }),
+            url = AN.host + '/batch/';
+          if (hide && navigator.sendBeacon && navigator.sendBeacon(url, new Blob([body], { type: 'text/plain' }))) return;
+          fetch(url, { method: 'POST', body, headers: { 'Content-Type': 'application/json' }, keepalive: true, credentials: 'omit' })
+            .then((r) => {
+              if (r.status >= 500) throw 0;
+            })
+            .catch(() => {
+              A.q = b.concat(A.q).slice(-300);
+            });
+        } catch (e) {}
+      };
+      document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && A.flush(true));
+      addEventListener('pagehide', () => A.flush(true));
+      A.ev('app_open', { first_visit: first });
+    } catch (e) {}
+    return A;
+  })();
+  const AE = { n: 0, open: false, hand: '' }; // the shot being counted, whether its result is still to come, and the hand last reported
   let live = null,
     busy = false,
     hush = 0; // building behind the scenes holds off until then (the clock's reading): something on screen is in motion
@@ -92,10 +157,32 @@
     // and the look that opened the page drops its `data-in` once the opening screen has been left, so its entrance never plays twice
     let was = 'title',
       tm = 0;
+    // analytics: which hand, a change of hand, and each result as its call comes up (all only pushes onto the list)
+    const handNow = () => (root.querySelector('#hR').getAttribute('aria-pressed') == 'true' ? 'right' : 'left');
+    AE.hand ||= handNow();
+    root.querySelector('#hand').addEventListener('click', () =>
+      setTimeout(() => {
+        const v = handNow();
+        if (h == live && AE.hand && v != AE.hand) TPA.ev('switch_hands', { hand: v });
+        AE.hand = v;
+      }, 0),
+    );
+    const call = root.querySelector('#call');
+    if (call)
+      new MutationObserver(() => {
+        if (h != live || !AE.open || !call.classList.contains('on')) return;
+        AE.open = false;
+        TPA.ev('shot_end', { shot: AE.n, scored: call.firstElementChild?.getAttribute('aria-label') == 'Goal!', hand: handNow(), theme: h.era });
+      }).observe(call, { attributes: true, attributeFilter: ['class'] });
     new MutationObserver(() => {
       const n = root.className.replace('look', '').trim(),
         ui = root.querySelector('#ui');
       if (n == was) return;
+      if (h == live) {
+        AE.hand = handNow();
+        if (n == 'play') TPA.ev('shot_start', { shot: ++AE.n, hand: AE.hand, theme: h.era }), (AE.open = true);
+        else if (n == 'title') TPA.ev('back_to_home', {}), (AE.n = 0), (AE.open = false);
+      }
       // the screen that is coming up has the page to itself while it arrives. Between shots the next tap is usually a second or two away, and a stretch of building
       // would show as a hitch in the goalie and the crowd: there it only goes on once the screen has been left standing for 4 s (after a goal 6 s: the lamp's show)
       if (h == live) shh(n != 'wait' ? 700 : root.querySelector('#score.hit') ? 6000 : 4000);
@@ -316,6 +403,7 @@
             throw e;
           }
           store('dangle-era', era);
+      TPA.ev('switch_theme', { theme: era });
           return location.reload();
         }
         h.resume(st);
@@ -327,6 +415,7 @@
         }
       }
       store('dangle-era', era);
+      TPA.ev('switch_theme', { theme: era });
     } catch {
       if (live == old) pill(old, old.era); // stay as we were
     }
@@ -558,6 +647,7 @@
         },
       );
   D.now = () => (up ? live?.era : undefined);
+  TPA.hold = () => !!(live && up && /\bplay\b/.test(live.root.className));
   D.at = () => (live && up ? live.root.className.replace('look', '').trim() : 'loading');
   D.eye = () => live?.eye?.();
   D.two = () => Object.values(kept).filter((h) => h.ready).length;
