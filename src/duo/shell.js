@@ -332,7 +332,9 @@
     page.append(ring);
     ring.animate([{ transform: `scale(${r0 / r})` }, { transform: 'scale(1)' }], o);
     try {
-      await h.root.animate([{ clipPath: `circle(${r0}px at ${x}px ${y}px)` }, { clipPath: `circle(${r}px at ${x}px ${y}px)` }], o).finished;
+      const q = h.root.getBoundingClientRect(), // the circle is cut in the rink's own box, which need not start at the corner of the screen
+        at = `at ${x - q.left}px ${y - q.top}px`;
+      await h.root.animate([{ clipPath: `circle(${r0}px ${at})` }, { clipPath: `circle(${r}px ${at})` }], o).finished;
     } finally {
       ring.remove();
     }
@@ -497,7 +499,10 @@
   }
   // The game's height is the height of the box it is drawn in, not the window's: installed on an iPhone's home screen the window reports itself
   // short by the status bar, and a dark band was left along the bottom ("Add to home screen iOS has this bar at the bottom").
-  window.DANGLEH = () => Math.round(Math.max(innerHeight, document.querySelector('.look[data-on]')?.getBoundingClientRect().height || 0));
+  window.DANGLEH = () => {
+    const h = document.querySelector('.look[data-on]')?.getBoundingClientRect().height || 0;
+    return Math.round(h && document.documentElement.classList.contains('isa') ? h : Math.max(innerHeight, h)); // (installed on an iPhone the box is shorter than the screen: it starts below the camera's bar)
+  };
   // a desktop window: the opening screen's column is laid out 820 high and scaled to fit (see the style sheet), so it is spaced the same at every window size
   {
     const dk = () => document.documentElement.style.setProperty('--dk', Math.max(0.55, Math.min(1.35, innerHeight / 820)).toFixed(4));
@@ -588,7 +593,7 @@
     if (!ldLogo || !r?.width) return;
     Object.assign(ldLogo.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', visibility: 'visible' });
     // while loading it sits just above the board, in the middle of the screen; when the wall falls it rides up to its place and settles with a sway
-    const b = { top: LD.querySelector('.lb').offsetTop }; // where the board hangs, not where it is while it slides in (measured mid-slide, the logo started high and then dropped)
+    const b = { top: LD.getBoundingClientRect().top + LD.querySelector('.lb').offsetTop }; // where the board hangs, not where it is while it slides in (measured mid-slide, the logo started high and then dropped)
     if (!LD.classList.contains('out')) ldLogo.style.setProperty('--dy', Math.max(0, b.top - 26 - r.height - r.top).toFixed(1) + 'px');
   };
   {
