@@ -266,8 +266,8 @@ html.bare #vig,html.bare #edge{display:none}
 @media(prefers-reduced-motion:no-preference){.play #ui:not(.again) #picks{visibility:inherit;animation:sink .38s cubic-bezier(.45,0,.9,.55) both}.play #ui:not(.again) #moves{animation:sink .38s .03s cubic-bezier(.45,0,.9,.55) both}.title #ui.back #picks{animation:sink_ .32s .02s cubic-bezier(.15,.6,.4,1) both}.title #ui.back #moves{animation:sink_ .32s .04s cubic-bezier(.15,.6,.4,1) both}}
 @media(prefers-reduced-motion:reduce){#cover,.tog:before,.tog *{transition:none}[data-hold] #ui #go:before{display:none}}''').replace('@@BOARD@@','')+tips.css()
 # What a posted link and Google show. The full public address everywhere: previews do not follow short ones. Raise SHAREV whenever icons/share-1200x630.png changes (share/make.py).
-SITE,SHAREV='https://dangle.city/',1
-_LINE='Dangle: Beat the tender with silkiest of mitts'
+SITE,SHAREV='https://dangle.city/',2
+_LINE='Dangle: Beat the tender with the silkiest of thumbs'
 _DESC='A free hockey penalty shot game you play with one thumb. Drag to dangle, toe drag around the goalie and flick to score. It plays right in your browser.'
 _IMG=f'{SITE}icons/share-1200x630.png?v={SHAREV}'
 import json as _js

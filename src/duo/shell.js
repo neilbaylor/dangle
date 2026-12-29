@@ -649,7 +649,13 @@
           setTimeout(prepare, Math.max(320, IN + 2050 - performance.now())); // the other rink starts going up as soon as this one has faded in and the opening screen's entrance is over: its files are here already (see the head of the page)
         },
         () => {
-          page.innerHTML = '<div class="look" data-on><div id="msg">Couldn’t load the game. Check your connection and reload.</div></div>';
+          let gl3 = false; // (a browser with its 3D switched off is told that, not to check its connection)
+          try {
+            gl3 = !!document.createElement('canvas').getContext('webgl2');
+          } catch {}
+          page.innerHTML = `<div class="look" data-on><div id="msg">${gl3 ? 'Couldn’t load the game. Check your connection and reload.' : 'Dangle needs 3D graphics (WebGL), and they are off in this browser.'}</div></div>`;
+          document.documentElement.classList.remove('ld');
+          LD.remove(); // it used to stay in front of the message
         },
       );
   D.now = () => (up ? live?.era : undefined);
