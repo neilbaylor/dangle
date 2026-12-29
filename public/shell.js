@@ -495,7 +495,7 @@
     if (!ldLogo || !r?.width) return;
     Object.assign(ldLogo.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', visibility: 'visible' });
     // while loading it sits just above the board, in the middle of the screen; when the wall falls it rides up to its place and settles with a sway
-    const b = LD.querySelector('.lb').getBoundingClientRect();
+    const b = { top: LD.querySelector('.lb').offsetTop }; // where the board hangs, not where it is while it slides in (measured mid-slide, the logo started high and then dropped)
     if (!LD.classList.contains('out')) ldLogo.style.setProperty('--dy', Math.max(0, b.top - 26 - r.height - r.top).toFixed(1) + 'px');
   };
   {
