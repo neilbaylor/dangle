@@ -32,7 +32,7 @@ def css():
 #snd .w,#snd .x{transition:opacity .22s,transform .22s;transform-box:fill-box;transform-origin:0 50%}#snd button[aria-pressed=true] .x,#snd button[aria-pressed=false] .w{opacity:0;transform:scale(.6)}
 #ui#ui:not(.again) #moves{margin-top:24px}#ui#ui:not(.again) .logo{margin-top:22px}
 .wait #snd,#ui.again #snd,.nosnd #snd{display:none}
-@media(prefers-reduced-motion:no-preference){[data-in] #ui:not(.again):not(.back) #snd{animation-delay:calc(var(--td,0s) + .2s)}.play #ui:not(.again) #snd{animation:sup .38s cubic-bezier(.45,0,.9,.55) both}.title #ui.back #snd{animation:sup_ .32s .02s cubic-bezier(.15,.6,.4,1) both}}@keyframes sup{from{transform:translateY(0) scale(1);opacity:1}to{transform:translateY(-9vh) scale(.94);opacity:0}}@keyframes sup_{from{transform:translateY(-9vh) scale(.94);opacity:0}to{transform:translateY(0) scale(1);opacity:1}}.play #snd{pointer-events:none}
+@media(prefers-reduced-motion:no-preference){[data-in] #ui:not(.again):not(.back) #snd{animation-delay:var(--td,0s)}.play #ui:not(.again) #snd{animation:sup .38s cubic-bezier(.45,0,.9,.55) both}.title #ui.back #snd{animation:sup_ .32s .02s cubic-bezier(.15,.6,.4,1) both}}@keyframes sup{from{transform:translateY(0) scale(1);opacity:1}to{transform:translateY(-9vh) scale(.94);opacity:0}}@keyframes sup_{from{transform:translateY(-9vh) scale(.94);opacity:0}to{transform:translateY(0) scale(1);opacity:1}}.play #snd{pointer-events:none}
 '''.replace('FF',FF)+draw(1,0,12)+draw(2,17,24)+draw(3,30,36)+draw(4,42,55)+'''
 /* title right under the top of the screen (or the app's own bar); the open space falls between the toggles and 'Tap to start', where the goalie is */
 #ui:not(.again){padding-top:calc(1.5vh + env(safe-area-inset-top));padding-bottom:calc(3vh + env(safe-area-inset-bottom))}#ui:not(.again) .logo{width:min(64vw,520px,60vh)}#ui:not(.again) #picks{margin-top:2px}
@@ -44,13 +44,14 @@ def css():
 /* upright phone: toggles, board and button are one column of equal width, the board above the button */
 @media(min-height:481px){#ui:not(.again){--ew:calc(min(134px,17.500vh)*2 + 20px);--bw:min(90vw,calc(var(--ew)*1.2))}#ui:not(.again) #moves{order:1;width:var(--ew);margin-top:auto}#ui:not(.again) .logo{width:var(--bw)}#ui:not(.again) #go{order:2;margin-top:12px;width:calc(var(--bw) - 6px);padding-left:0;padding-right:0}#ui:not(.again){--ew:min(346px,92vw);--bw:var(--ew)}#ui:not(.again) #picks{flex-direction:row;align-items:stretch;--cw:min(80px,20.4vw);--ph:calc(var(--cw)*.8);gap:10px}#ui:not(.again) #hand img{height:var(--ph)}#ui:not(.again) .tog b{font-size:14px}#ui:not(.again) #go{padding:15.8px 0;font-size:31px;margin-top:0}#ui:not(.again) #moves{margin-top:min(3vh,24px);margin-bottom:auto}}
 #ui h1{position:relative}.pko{position:absolute;inset:0;pointer-events:none}#ui h1>svg .pk{visibility:hidden}.pk,.pko,#ui h1:after{display:none!important}
-.ld #ui{visibility:hidden!important}#ld{--o1:#2a5bd7;--o2:#ffb02e;--o3:#1c3f9e;--o4:#f4f8fb;--o5:#14202b;--lb:#101b2c;--lr:#ffb02e;--lt:#8fd0ff;--lg:#9adcff;position:fixed;inset:0;z-index:8;display:grid;place-items:center}#ld:before{content:"";position:absolute;inset:0;background:linear-gradient(#0a1624b8,#0a162466 45%,#0a1624c0);transition:opacity .45s ease-out}
-#ld.v{--o1:#2f5a41;--o2:#dca545;--o3:#1e3d2c;--o4:#f1e8d2;--o5:#2b1c13;--lb:#2b1c13;--lr:#dca545;--lt:#e9d9b4;--lg:#dca545}#ld.v:before{background:linear-gradient(#1a100ab8,#1a100a66 45%,#1a100ac0)}
+.ld #ui{visibility:hidden!important}#ld{--o1:#2a5bd7;--o2:#ffb02e;--o3:#1c3f9e;--o4:#f4f8fb;--o5:#14202b;--lb:#101b2c;--lr:#ffb02e;--lt:#8fd0ff;--lg:#9adcff;position:fixed;inset:0;z-index:8;display:grid;place-items:center}#ld:before{content:"";position:absolute;inset:0;background:#14202b;transition:transform .62s cubic-bezier(.6,0,.9,.4)}
+#ld.v{--o1:#2f5a41;--o2:#dca545;--o3:#1e3d2c;--o4:#f1e8d2;--o5:#2b1c13;--lb:#2b1c13;--lr:#dca545;--lt:#e9d9b4;--lg:#dca545}#ld.v:before{background:#2b1c13}
 #ld .lb{position:relative;width:min(78vw,322px);box-sizing:border-box;margin-top:-6vh;padding:22px 22px 24px;border-radius:18px;background:var(--lb);border:5px solid var(--lr);box-shadow:inset 0 0 0 5px #0a131e,0 18px 40px #0009;text-align:center;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;will-change:transform}
 #ld svg{display:none}#ld b{display:block;font-size:13px;font-weight:800;letter-spacing:.22em;color:var(--lt)}
 #ld em{display:block;font-style:normal;font-weight:900;font-size:58px;line-height:1;margin:6px 0 12px;color:var(--lr);font-variant-numeric:tabular-nums;text-shadow:0 0 18px color-mix(in srgb,var(--lr) 40%,#0000)}
 #ld i{display:block;height:8px;border-radius:8px;background:#0a131e;overflow:hidden}#ld u{display:block;height:100%;background:var(--lg);box-shadow:0 0 12px var(--lg);transform:scaleX(0);transform-origin:0 50%;will-change:transform}
-#ld.out{pointer-events:none}#ld.out:before{opacity:0}#ld.out .lb{transform:translateY(105vh) rotate(3deg);transition:transform .55s cubic-bezier(.55,0,.85,.35)}
+#ld.out{pointer-events:none}#ld.out:before{transform:translateY(102%)}#ld>.logo{position:fixed;display:block;margin:0;z-index:1;pointer-events:none;visibility:hidden}#ld.out>.logo{animation:dkl 1s both}html.lgo .look .logo{visibility:hidden!important}html.lg1 [data-in] #ui:not(.again):not(.back) .logo{animation:none!important}
+@keyframes dkl{0%{transform:none}30%{transform:translateX(6%) skewX(11deg)}60%{transform:translateX(-4%) skewX(-6deg)}85%{transform:translateX(1%) skewX(1.5deg)}100%{transform:none}}#ld.out .lb{transform:translateY(105vh) rotate(3deg);transition:transform .55s cubic-bezier(.55,0,.85,.35)}
 @media(prefers-reduced-motion:reduce){#ld.out .lb{transition:none;transform:none}}
 @media(hover:hover) and (pointer:fine) and (min-width:700px) and (min-height:481px){
 #ui#ui#ui{left:0;top:0;right:auto;bottom:auto;width:calc(100vw / var(--dk,1));height:820px;transform:scale(var(--dk,1));transform-origin:0 0;padding:26px 20px 40px;--cw:128px;--ph:110px;--ew:276px;--bw:330px}
@@ -75,7 +76,7 @@ body:has(.look[data-on][data-era=vintage]):before{background-image:url(vintage/s
 }
 #inst{position:fixed;z-index:5;top:calc(env(safe-area-inset-top) + 9px);left:calc(env(safe-area-inset-left) + 11px);box-sizing:border-box;height:38px;min-height:0;min-width:0;margin:0;padding:0 14px 0 10px;display:flex;align-items:center;gap:7px;font:800 14px system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#14202b;background:#ffb02e;border:2.5px solid #f3f6f8;border-radius:99px;box-shadow:0 0 0 2.5px #14202b,0 8px 16px #0a162455;opacity:0;transform:translateY(-150%);pointer-events:none;transition:opacity .2s,transform .28s cubic-bezier(.3,0,.8,.4)}
 #inst svg{display:block;width:19px;height:19px;flex:none}
-html:not(.ld) body:has(.look[data-on].title) #inst.can{opacity:1;transform:none;pointer-events:auto;transition:opacity .3s .5s,transform .42s .5s cubic-bezier(.2,.8,.3,1)}
+html:not(.ld) body:has(.look[data-on].title) #inst.can{opacity:1;transform:none;pointer-events:auto;transition:opacity .3s .45s,transform .42s .45s cubic-bezier(.2,.8,.3,1)}
 body:has(.look[data-on][data-era=vintage]) #inst{color:#241a14;background:#dca545;border-color:#efe2c4;box-shadow:0 0 0 2.5px #2b1c13,0 8px 16px #1a100a55}
 @media(prefers-reduced-motion:reduce){#inst{transition:opacity .2s!important;transform:none!important}}
 @keyframes ldin{from{transform:translateY(-70vh) rotate(-3deg);opacity:0}}@media(prefers-reduced-motion:no-preference){#ld:not(.out):not(.held) .lb{animation:ldin .5s cubic-bezier(.2,.85,.3,1) backwards}}
@@ -112,12 +113,12 @@ body:has(.look[data-on][data-era=vintage]) #inst{color:#241a14;background:#dca54
 .title #ui:not(.again) h1,.title #ui:not(.again) #picks,.title #ui:not(.again) #moves,.title #ui:not(.again) #go,.wait #ui.again #picks,.wait #ui.again #go{will-change:transform,opacity}
 @keyframes pin{from{transform:translateY(20px) scale(.965);opacity:0}to{transform:translateY(0) scale(1);opacity:1}}@keyframes gfa{from{opacity:0}to{opacity:1}}@keyframes gsl{from{translate:0 22px}to{translate:0 0}}@keyframes win{from{transform:translateY(16px);opacity:0}to{transform:translateY(0);opacity:1}}
 @media(prefers-reduced-motion:no-preference){
-[data-in] #ui:not(.again):not(.back) .tog{animation:pin .46s calc(var(--td,0s) + .08s) cubic-bezier(.2,.8,.3,1) backwards}[data-in] #ui:not(.again):not(.back) #hand{animation-delay:calc(var(--td,0s) + .08s)}
-[data-in].title #ui:not(.back) #moves{animation:pin .46s calc(var(--td,0s) + .8s) cubic-bezier(.2,.8,.3,1) backwards}[data-in].play #ui:not(.again) #moves{animation:pin .46s calc(var(--td,0s) + .8s) cubic-bezier(.2,.8,.3,1) backwards,sinki .38s .03s cubic-bezier(.45,0,.9,.55) both}
-[data-in].title:not([data-hold]) #ui:not(.back) #go{animation:beat 1.9s cubic-bezier(.4,0,.3,1) infinite,gfa .4s calc(var(--td,0s) + .52s) ease-out backwards}
-[data-in][data-hold].title #ui:not(.back) #go{animation:gfa .4s calc(var(--td,0s) + .52s) ease-out backwards}
+[data-in] #ui:not(.again):not(.back) .tog{animation:pin .46s calc(var(--td,0s) + .16s) cubic-bezier(.2,.8,.3,1) backwards}[data-in] #ui:not(.again):not(.back) #hand{animation-delay:calc(var(--td,0s) + .16s)}
+[data-in].title #ui:not(.back) #moves{animation:pin .46s calc(var(--td,0s) + .36s) cubic-bezier(.2,.8,.3,1) backwards}[data-in].play #ui:not(.again) #moves{animation:pin .46s calc(var(--td,0s) + .8s) cubic-bezier(.2,.8,.3,1) backwards,sinki .38s .03s cubic-bezier(.45,0,.9,.55) both}
+[data-in].title:not([data-hold]) #ui:not(.back) #go{animation:beat 1.9s cubic-bezier(.4,0,.3,1) infinite,gfa .4s calc(var(--td,0s) + .62s) ease-out backwards}
+[data-in][data-hold].title #ui:not(.back) #go{animation:gfa .4s calc(var(--td,0s) + .62s) ease-out backwards}
 .play #ui:not(.again) #go{animation:beat 1.9s cubic-bezier(.4,0,.3,1) infinite paused,press .42s cubic-bezier(.35,0,.7,.6) both;animation-composition:replace}.title #ui.back #go{animation:beat 1.9s cubic-bezier(.4,0,.3,1) infinite,sink_ .32s .06s cubic-bezier(.15,.6,.4,1) both;animation-composition:replace}
-[data-in].play #ui:not(.again) #go{animation:beat 1.9s cubic-bezier(.4,0,.3,1) infinite paused,gfa .4s calc(var(--td,0s) + .52s) ease-out backwards,pressi .42s cubic-bezier(.35,0,.7,.6) both;animation-composition:replace}
+[data-in].play #ui:not(.again) #go{animation:beat 1.9s cubic-bezier(.4,0,.3,1) infinite paused,gfa .4s calc(var(--td,0s) + .62s) ease-out backwards,pressi .42s cubic-bezier(.35,0,.7,.6) both;animation-composition:replace}
 #ui.again.in #picks{animation:win .32s cubic-bezier(.2,.8,.3,1) backwards}#ui.again.in #go{animation:beat 1.9s cubic-bezier(.4,0,.3,1) infinite,gfa .26s .05s ease-out backwards,gsl .36s .05s cubic-bezier(.2,.8,.3,1) backwards}
 /* ---- the title's own entrance: test links #title-a to #title-d (shell.js puts t-a ... t-d on the page; without one the title stands still) ----
    a  the word comes in off the left wing, fakes right, cuts back and settles; the puck slides in along the line after it
@@ -126,7 +127,7 @@ body:has(.look[data-on][data-era=vintage]) #inst{color:#241a14;background:#dca54
    d  the word rises quietly; the puck comes down the line with a couple of dekes, and every so often does it again (the only one that keeps moving)
    The parts that move inside the picture (pen, puck) wait for `lv`: the rink is live then and the page is free to draw.
    None of them holds on after its end (every last keyframe is the resting state): a finished animation left in force keeps its piece on a layer of its own, and the picture is then not quite the still one. */
-.t-a{--td:.85s}.t-b{--td:.1s}.t-c{--td:.62s}.t-d{--td:.22s}
+.t-a{--td:.45s}.t-b{--td:.1s}.t-c{--td:.62s}.t-d{--td:.22s}
 .t-a [data-in] #ui:not(.again):not(.back) .logo{animation:dka 1.15s .08s backwards}
 .t-c [data-in] #ui:not(.again):not(.back) .logo{transform-origin:50% -110%;animation:swc 1.5s .08s backwards}
 .t-d [data-in] #ui:not(.again):not(.back) .logo{animation:rsd .55s .06s cubic-bezier(.2,.8,.3,1) backwards}

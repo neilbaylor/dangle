@@ -367,7 +367,7 @@
   // follows it when the page gets a turn. When all is ready the board drops away, the dimming lifts and the opening screen makes its entrance.
   document.body.insertAdjacentHTML(
     'beforeend',
-    '<div id="ld" role="progressbar" aria-label="Loading"><div class="lb"><svg viewBox="0 0 768 768" aria-hidden="true"><circle cx="384" cy="384" r="370" fill="var(--o1)"/><circle cx="384" cy="384" r="340" fill="var(--o4)"/><circle cx="384" cy="384" r="322" fill="var(--o2)"/><circle cx="384" cy="384" r="300" fill="var(--o3)"/><path d="M194 169Q264 234 384 226Q504 234 574 169Q619 414 504 549Q384 634 264 549Q149 414 194 169Z" fill="var(--o4)"/><circle cx="300" cy="354" r="82" fill="var(--o2)"/><circle cx="304" cy="354" r="42" fill="var(--o5)"/><circle cx="468" cy="354" r="82" fill="var(--o2)"/><circle cx="464" cy="354" r="42" fill="var(--o5)"/><path d="M356 296L219 246M412 296L549 246" stroke="var(--o5)" stroke-width="22" stroke-linecap="round"/><path d="M360 400L408 400L384 462Z" fill="var(--o5)"/><path d="M310 480l24 22l24-22M360 480l24 22l24-22M410 480l24 22l24-22M335 520l24 22l24-22M385 520l24 22l24-22" fill="none" stroke="var(--o1)" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/></svg><b>WARMING UP</b><em>0%</em><i><u></u></i></div></div>',
+    '<div id="ld" role="progressbar" aria-label="Loading"><div class="lb"><svg viewBox="0 0 768 768" aria-hidden="true"><circle cx="384" cy="384" r="370" fill="var(--o1)"/><circle cx="384" cy="384" r="340" fill="var(--o4)"/><circle cx="384" cy="384" r="322" fill="var(--o2)"/><circle cx="384" cy="384" r="300" fill="var(--o3)"/><path d="M194 169Q264 234 384 226Q504 234 574 169Q619 414 504 549Q384 634 264 549Q149 414 194 169Z" fill="var(--o4)"/><circle cx="300" cy="354" r="82" fill="var(--o2)"/><circle cx="304" cy="354" r="42" fill="var(--o5)"/><circle cx="468" cy="354" r="82" fill="var(--o2)"/><circle cx="464" cy="354" r="42" fill="var(--o5)"/><path d="M356 296L219 246M412 296L549 246" stroke="var(--o5)" stroke-width="22" stroke-linecap="round"/><path d="M360 400L408 400L384 462Z" fill="var(--o5)"/><path d="M310 480l24 22l24-22M360 480l24 22l24-22M410 480l24 22l24-22M335 520l24 22l24-22M385 520l24 22l24-22" fill="none" stroke="var(--o1)" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/></svg><b>GATHERING FLOW</b><em>0%</em><i><u></u></i></div></div>',
   );
   if (document.documentElement.dataset.era == 'vintage') document.getElementById('ld').classList.add('v');
   // Android (and desktop Chrome) say when the game can be installed: only then is there an Install button, top left on the opening screen, the twin of the
@@ -486,6 +486,25 @@
     document.hidden || requestAnimationFrame(f);
   }, 12000);
   const first = make(document.documentElement.dataset.era, true);
+  // The loading screen is a plain wall in the rink's colour with the logo on it, where the opening screen has it, and the board. The logo is a copy,
+  // laid exactly over the real one (which waits out of sight): when all is ready the wall falls away to the bottom, the board with it, the copy
+  // gives its swing in place and then the real one is simply there.
+  let ldLogo = null;
+  const ldPlace = () => {
+    const r = first.root.querySelector('#ui .logo')?.getBoundingClientRect();
+    if (!ldLogo || !r?.width) return;
+    Object.assign(ldLogo.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', visibility: 'visible' });
+  };
+  {
+    const l = first.root.querySelector('#ui .logo');
+    if (l) {
+      ldLogo = l.cloneNode(true);
+      LD.append(ldLogo);
+      document.documentElement.classList.add('lgo', 'lg1');
+      addEventListener('resize', ldPlace);
+      const lt = setInterval(() => (LD.isConnected && !LD.classList.contains('out') ? ldPlace() : clearInterval(lt)), 120); // the screen is laid out a moment from now, and fonts and pictures can still nudge it
+    }
+  }
   first.held = true;
   let IN = performance.now(); // ... which takes 2 s from here (see the sheet: the puck is the last thing to settle)
   // once it is over the page forgets it was made: from then on the pieces carry no finished animations, and leaving the screen is the plain case (see the sheet)
@@ -518,8 +537,9 @@
           D.at1 = Math.round(performance.now());
           up = true;
           document.documentElement.classList.remove('ld');
-          LD.classList.add('out'); // the board drops away
-          setTimeout(() => LD.remove(), 700);
+          ldPlace();
+          LD.classList.add('out'); // the wall and the board drop away
+          setTimeout(() => (LD.remove(), document.documentElement.classList.remove('lgo'), removeEventListener('resize', ldPlace)), 1100);
           first.root.dataset.in = ''; // the opening screen makes its entrance now, once
           IN = performance.now();
           setTimeout(() => /title/.test(first.root.className) && delete first.root.dataset.in, 2100);
