@@ -21,7 +21,7 @@ import shutil;shutil.copyfile('/home/claude/hockey/node_modules/three/build/thre
 # sw.js keeps one complete copy of the game per build, so it starts with no network after one visit. On each start the page asks the network which build is
 # current (2 s at most): the same, or no answer -> carry on with the kept copy; a newer one -> it is fetched whole behind the loading screen, then the page
 # reloads into it once. A build is taken whole or not at all (never some files new and some old).
-FRESH = """(()=>{const B='__DANGLE_BUILD__';window.DANGLEBUILD=B;let done;window.DANGLEFRESH=new Promise(r=>done=r);
+FRESH = """(()=>{const B='__DANGLE_BUILD__';window.DANGLEBUILD=B;window.DANGLEVER='__DANGLE_VER__';let done;window.DANGLEFRESH=new Promise(r=>done=r);
 const sw=navigator.serviceWorker,ok=sw&&window.top===window&&(location.protocol=='https:'||/^(localhost|127[.]0[.]0[.]1)$/.test(location.hostname))&&!/\\bnosw\\b/.test(location.hash);
 if(!ok)return done('off');
 let tried=null,want=false;try{tried=sessionStorage.getItem('dangle-fresh')}catch(e){}
@@ -361,9 +361,12 @@ _F=sorted(os.path.relpath(os.path.join(d,f),O) for d,_,fs in os.walk(O) for f in
 _h=hashlib.sha1()
 for f in _F:_h.update(f.encode());_h.update(open(O+f,'rb').read())
 BUILD=_h.hexdigest()[:12]
-_page=open(O+'index.html').read().replace('__DANGLE_BUILD__',BUILD)
+# the version shown small on the loading screen: it goes up by 0.01 with every push to the repo
+import subprocess
+VER='%.2f'%((int(subprocess.run(['git','-C','/home/claude/dangle','rev-list','--count','HEAD'],capture_output=True,text=True).stdout.strip() or 21)-20)/100) # 0.01 for the first push that carries it (the repo's 22nd), 0.02 the next ... 0.99, then 1.00
+_page=open(O+'index.html').read().replace('__DANGLE_BUILD__',BUILD).replace('__DANGLE_VER__',VER)
 open(O+'index.html','w').write(_page)
-open(O+'version.json','w').write(json.dumps({'build':BUILD}))
+open(O+'version.json','w').write(json.dumps({'build':BUILD,'version':VER}))
 open(O+'sw.js','w').write("""// Dangle: the copy kept on the device (see build.py). One cache per build, filled whole or not at all; the page decides when a new one takes over.
 const B='%s',C='dangle-'+B,F=%s;
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>Promise.all(F.map(f=>fetch(f,{cache:'no-cache'}).then(r=>{if(!r.ok)throw new Error(f+' '+r.status);return c.put(f,r)}))))));
