@@ -9814,6 +9814,8 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
       sun.shadow.map = null;
     }
   };
+  // for the tips: what the last rush was made of and how it ended (why: which pot the line under the call came from)
+  host.last = () => ({ k: S.phase, why: Object.keys(SAY).find((k) => SAY[k].includes(said)), toe: !!S.dragged, fake: S.moves.includes('F'), wide: !!S.swung, y: S.shot ? S.shot.b.y : 0, nx: S.shot ? Math.abs(S.shot.nx) : 1, same: gl.mem.length > 1 && gl.mem[gl.mem.length - 1] == gl.mem[gl.mem.length - 2] && gl.mem[gl.mem.length - 1] != '-' });
   await breathe();
   host.eye = () => [cam.position.x, cam.position.y, cam.position.z, cam.rotation.x, cam.rotation.y, cam.fov, S.bz, S.px, S.pz, S.pre]; // for the checks: where the camera is
   DANGLE.prof?.rink(host, { Q, R, S });

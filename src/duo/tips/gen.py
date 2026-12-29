@@ -16,10 +16,10 @@ def html():
 def css():
   draw=lambda k,a,b:f'@keyframes dr{k}{{0%,{a}%{{stroke-dashoffset:101}}{b}%,93%{{stroke-dashoffset:0;opacity:1}}98%,100%{{stroke-dashoffset:0;opacity:0}}}}'+('' if k==1 else f'@keyframes a{k}{{0%,{b-2}%{{opacity:0}}{b}%,93%{{opacity:1}}98%,100%{{opacity:0}}}}')
   return '''
-/* the coach's board: it draws the moves one after another. Taps go through it to the game */
-#moves{--ink:#14202b;--board:#14202b;--frame:#f3f6f8;--bred:#ff8d84;--crease:#22384c;--chalk:#fff;--c1:#8fd0ff;--c2:#ffb02e;--c3:#ff8d84;--c4:#7fe0b0;--c5:#d5b6ff;display:block;position:relative;flex:none;width:min(338px,88vw);height:auto;margin-top:11px}#moves>svg:first-child{filter:drop-shadow(0 8px 10px #0a162466)}#moves>.mv{position:absolute;left:0;top:0;will-change:transform}
-[data-era=vintage] #moves{--ink:#241a14;--board:#2b1c13;--frame:#efe2c4;--bred:#d98a78;--crease:#3f2b1e;--chalk:#fbf1da;--c1:#ffd27a;--c2:#a9d6f2;--c3:#ff9d86;--c4:#a5dcb8;--c5:#dcc0ee}
-#moves text{font:800 18px FF}#moves .s{font-size:14.5px;font-weight:600}
+/* the coach's whiteboard, in the colours of the tips (the team's blue in the modern rink, cream with the barn's green in the old one): it draws the moves one after another. Taps go through it to the game */
+#moves{--ink:#14202b;--board:#2350b8;--frame:#f3f6f8;--bred:#ff9d95;--crease:#3b6ad4;--chalk:#fff;--c1:#a5dcff;--c2:#ffc65a;--c3:#ffaaa2;--c4:#97efc0;--say:#ffe2a0;--soft:#fff;display:block;position:relative;flex:none;width:min(338px,88vw);height:auto;margin-top:11px}#moves>svg:first-child{filter:drop-shadow(0 8px 10px #0a162466)}#moves>.mv{position:absolute;left:0;top:0;will-change:transform}
+[data-era=vintage] #moves{--ink:#f1e8d2;--board:#f1e8d2;--frame:#2f5a41;--bred:#a8402f;--crease:#dccfa9;--chalk:#2b1c13;--c1:#2f5a41;--c2:#a86a12;--c3:#a8402f;--c4:#3f7a55;--say:#2f5a41;--soft:#2b1c13}
+#moves text{font:800 18px FF;fill:var(--say)}#moves .s{font-size:14.5px;font-weight:600;fill:var(--soft)}
 .look:not(.title) #moves{animation:none}#ui.again #moves,#ui.again .logo{display:none}
 .dr{stroke-dasharray:100 200;animation:11s ease-in-out infinite}.d1{animation-name:dr1}.d2{animation-name:dr2}.d3{animation-name:dr3}.d4{animation-name:dr4}.a2{animation:a2 11s infinite}.a3{animation:a3 11s infinite}.a4{animation:a4 11s infinite}.ld .dr,.play .dr{animation-name:none;stroke-dashoffset:101}.ld #moves [class^=a],.play #moves [class^=a]{animation:none;opacity:0}
 
@@ -81,6 +81,16 @@ body:has(.look[data-on][data-era=vintage]):before{background-image:url(vintage/s
 html:not(.ld) body:has(.look[data-on].title) #inst.can{opacity:1;transform:none;pointer-events:auto;transition:opacity .3s .45s,transform .42s .45s cubic-bezier(.2,.8,.3,1)}
 body:has(.look[data-on][data-era=vintage]) #inst{color:#241a14;background:#dca545;border-color:#efe2c4;box-shadow:0 0 0 2.5px #2b1c13,0 8px 16px #1a100a55}
 @media(prefers-reduced-motion:reduce){#inst{transition:opacity .2s!important;transform:none!important}}
+/* tips: a puck with a few words (shell.js, TIP). They come in from top to bottom, quickly one after the other, and drop away when they are done */
+.tips{--bg:#2350b8;--tx:#fff;--st:#ffe2a0;--ed:#f3f6f8;--ou:#14202b;position:absolute;left:0;right:0;z-index:4;display:flex;flex-direction:column;align-items:center;gap:7px;pointer-events:none}.tips.rush{top:calc(25.5% + var(--sat))}.look[data-era=vintage] .tips{--bg:#f1e8d2;--tx:#2b1c13;--st:#2f5a41;--ed:#2f5a41;--ou:#f1e8d2}
+.tip{display:flex;align-items:center;width:min(332px,calc(100% - 40px));animation:tipin .24s calc(var(--k)*85ms) cubic-bezier(.2,.9,.3,1.15) both;will-change:transform,opacity}.tips:has(.tip:only-child) .tip{width:auto;max-width:calc(100% - 40px)}
+.tip i{flex:none;width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 38% 30%,#3a434c,#171c22 62%);border:3.5px solid #0c1116;box-shadow:inset 0 0 0 3px #2b333b,0 5px 10px #0a162455;display:grid;place-items:center;z-index:1;color:#8fd0ff}.tip i.r{color:#ff8d84}.tip i.y{color:#ffc65a}.tip i.p{color:#c9b2ff}.tip i.g{color:#7fe0a8}
+.look[data-era=vintage] .tip i{color:#9cc3b0}.look[data-era=vintage] .tip i.r{color:#e08a72}.look[data-era=vintage] .tip i.y{color:#e3b45c}.look[data-era=vintage] .tip i.p{color:#d9c6a5}.look[data-era=vintage] .tip i.g{color:#a9c27c}
+.tip svg{width:29px;height:29px;display:block;fill:none;stroke:currentColor;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
+.tip span{margin-left:-20px;padding:9px 18px 9px 30px;background:var(--bg);color:var(--tx);border:2.5px solid var(--ed);box-shadow:0 0 0 2.5px var(--ou),0 7px 14px #0a162440;border-radius:0 99px 99px 0;font:700 16px/1.15 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;text-align:left}.tip b{font-weight:800;color:var(--st)}
+.tips.out .tip{animation:tipout .42s calc(var(--k)*45ms) cubic-bezier(.5,0,.9,.55) both}
+@keyframes tipin{from{opacity:0;transform:translateY(-16px)}}@keyframes tipout{35%{opacity:1}to{opacity:0;transform:translateY(120px) rotate(7deg)}}
+@media(prefers-reduced-motion:reduce){@keyframes tipin{from{opacity:0}}@keyframes tipout{to{opacity:0}}}
 @keyframes ldin{from{transform:translateY(-70vh) rotate(-3deg);opacity:0}}@media(prefers-reduced-motion:no-preference){#ld:not(.out):not(.held) .lb{animation:ldin .5s cubic-bezier(.2,.85,.3,1) backwards}}
 @media(prefers-reduced-motion:no-preference){.play #home{transition:opacity 0s .44s}.play #ui.fly:not(.again){transition:opacity .12s .46s,visibility 0s .58s}.play #ui.fly:not(.again) h1{animation:none!important}}
 #ui{--gb:3vh}@media(max-height:700px){#ui{--gb:2vh}}#ui.again{padding-bottom:calc(var(--gb) + env(safe-area-inset-bottom))}
