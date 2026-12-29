@@ -217,7 +217,7 @@ ex='\n'.join(ext)
 extra=('''
 /* a held thumb is a dangle, never a long press on text */
 html,body,body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}html,body{touch-action:none}
-@media(display-mode:standalone){html{min-height:calc(100% + env(safe-area-inset-top,0px))}}/* installed on an iPhone: the strip behind the camera (the Dynamic Island) is not part of the game but a plain bar in the loading screen's colour for the rink showing; the game is a box below it, and everything in it measures from its own top (--sat) */:root{--sat:env(safe-area-inset-top,0px);--bar:env(safe-area-inset-top,0px)}html.isa{--sat:0px;min-height:var(--sh);background:#14202b;transition:background-color .3s}/* (the full height from the first picture: the rule before this one waits for the phone to say how big its camera strip is, and it says so late, which showed as the loading screen growing; its drawing and the version number come up a moment later for the same reason) */@keyframes ldf{from{opacity:0}}html.isa #ld:not(.out):not(.held):after,html.isa #ld:not(.out):not(.held) #ver{animation:ldf .35s .3s backwards}html.isa body{background:none}html.isa:has(.look[data-on][data-era=vintage]),html.isa[data-era=vintage]:not(:has(.look[data-on])){background:#2b1c13}html.isa .look,html.isa #ld{top:var(--bar);bottom:auto;height:calc(var(--sh) - var(--bar))}html.isa .look{contain:layout;overflow:hidden}html.isa #ld .lb{margin-top:calc(var(--sh) * -.06)}button{touch-action:manipulation}img,svg{-webkit-user-drag:none;pointer-events:none}
+@media(display-mode:standalone){html{min-height:calc(100% + env(safe-area-inset-top,0px))}}/* installed on an iPhone: the strip behind the camera (the Dynamic Island) is not part of the game but a plain bar in the loading screen's colour for the rink showing; the game is a box below it, and everything in it measures from its own top (--sat) */:root{--sat:env(safe-area-inset-top,0px);--bar:env(safe-area-inset-top,0px)}html.isa{--sat:0px;min-height:var(--sh);background:#14202b;transition:background-color .3s}/* (the full height from the first picture: the rule before this one waits for the phone to say how big its camera strip is, and it says so late, which showed as the loading screen growing; the version number at its foot comes up a moment later for the same reason) */@keyframes ldf{from{opacity:0}}html.isa #ld:not(.out):not(.held) #ver{animation:ldf .35s .3s backwards}html.isa body{background:none}html.isa:has(.look[data-on][data-era=vintage]),html.isa[data-era=vintage]:not(:has(.look[data-on])){background:#2b1c13}html.isa .look,html.isa #ld{top:var(--bar);bottom:auto;height:calc(var(--sh) - var(--bar))}html.isa .look{contain:layout;overflow:hidden}html.isa #ld .lb{margin-top:calc(var(--sh) * -.06)}button{touch-action:manipulation}img,svg{-webkit-user-drag:none;pointer-events:none}
 #page{display:contents}
 html.bare #vig,html.bare #edge{display:none}
 /* each look is a full-screen layer; the one that isn't in use is put away */
@@ -266,7 +266,7 @@ html.bare #vig,html.bare #edge{display:none}
 @media(prefers-reduced-motion:no-preference){.play #ui:not(.again) #picks{visibility:inherit;animation:sink .38s cubic-bezier(.45,0,.9,.55) both}.play #ui:not(.again) #moves{animation:sink .38s .03s cubic-bezier(.45,0,.9,.55) both}.title #ui.back #picks{animation:sink_ .32s .02s cubic-bezier(.15,.6,.4,1) both}.title #ui.back #moves{animation:sink_ .32s .04s cubic-bezier(.15,.6,.4,1) both}}
 @media(prefers-reduced-motion:reduce){#cover,.tog:before,.tog *{transition:none}[data-hold] #ui #go:before{display:none}}''').replace('@@BOARD@@','')+tips.css()
 # What a posted link and Google show. The full public address everywhere: previews do not follow short ones. Raise SHAREV whenever icons/share-1200x630.png changes (share/make.py).
-SITE,SHAREV='https://dangle.city/',2
+SITE,SHAREV='https://dangle.city/',3
 _LINE='Dangle: Beat the tender with the silkiest of thumbs'
 _DESC='A free hockey penalty shot game you play with one thumb. Drag to dangle, toe drag around the goalie and flick to score. It plays right in your browser.'
 _IMG=f'{SITE}icons/share-1200x630.png?v={SHAREV}'
@@ -363,7 +363,7 @@ TURNCSS="""<style>#turn{display:none;position:fixed;inset:0;z-index:60;align-ite
 @media(prefers-reduced-motion:reduce){#turn .tu{animation:none;transform:none}#turn .ta{animation:none}}</style>"""
 assert html.count('</body>')==1
 html=html.replace('</body>',TURNCSS+TURN+'</body>')
-open(O+'index.html','w').write(html);open(O+'shell.js','w').write(open('/home/claude/duo/shell.js').read())
+open(O+'index.html','w').write(html);open(O+'shell.js','w').write(open('/home/claude/duo/shell.js').read().replace('@@LDRINK@@',open('/home/claude/duo/tips/ldrink.html').read().replace('\n',''))) # (the loading screen's rink is drawn in the page, not a background picture: a browser puts those up only when it has a moment, and it was seen coming late)
 shutil.copy('/home/claude/duo/prof.js',O+'prof.js')
 shutil.copy('/home/claude/duo/sound.js',O+'sound.js') # fetched only by an address with #sound-N
 # his recorded rink sounds, which take the made-up ones' places (rinkreal.js; clips cut by /home/claude/sfx/build.py): one script, fetched with sound.js
