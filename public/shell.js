@@ -140,7 +140,7 @@
   // ---------------------------------------------------------------- tips
   // A puck with a few words beside it, one at a time, at centre ice as a rush is about to set off: he skates up to the puck a bit slower while it is read (the game asks: lead),
   // and it has dropped away before the blue line. None on the first two rushes, of your life or of a visit, and never on two running; it is about
-  // the shot you just took, and they spread out to one every now and then, each only a few times ever, and a move you already do is not taught any more. The phone keeps the count.
+  // the shot you just took (nothing that fits: no tip), and they never stop altogether but come further and further apart the more you have played; a move you use is not taught. The phone keeps the count.
   // Words in <b> stand out. (#tips in the address starts the count over, for trying them.)
   const TIP = (() => {
     const ic = {
@@ -166,8 +166,8 @@
         reset: ['again', '<b>To reset the goalie,</b><br>tap the Dangle logo'],
       },
       FIRST = [3, 5, 8], // which of your rushes ever have one, to begin with: none before the third, never two running
-      MOST = 3, // times ever, each
-      APART = 5; // rushes from one tip to the next, once those are over
+      // rushes from one tip to the next, once those are over: more and more of them, for good ("tips shouldn't go away forever just become less and less as you play more")
+      apart = (n) => (n <= 25 ? 5 : n <= 60 ? 9 : n <= 150 ? 16 : n <= 400 ? 28 : 45);
     let m = { n: 0, last: 0, c: {}, d: {} },
       last = null, // what the last rush was
       hist = [], // the last few since the opening screen
@@ -215,14 +215,14 @@
         l = last,
         n = shots + 1, // this one, by the number on the scoreboard: the goalie learns by these, and going home resets him
         since = m.n - m.last,
-        done = (k) => (m.d[k] || 0) >= 2;
+        done = (k) => (m.d[k] || 0) >= 2 && (hist.length < 8 || hist.some((r) => r[k])); // he knows that one, and still uses it
       if (m.n < 3 || v < 3 || since < 2 || (m.n <= 8 && !FIRST.includes(m.n))) return;
       // he gets better: from the 10th shot and again from the 20th, the first time he has just made a save
       const save = l && l.k == 'save',
         g = n >= 20 && n < 30 ? 2 : n >= 10 && n < 20 ? 1 : 0;
-      if (save && g && m.g != g && c('goalie') < 4) return (m.g = g), 'goalie';
-      if (m.n > 8 && since < APART) return;
-      if (save && n >= 12 && c('reset') < Math.min(c('goalie'), MOST)) return 'reset'; // the next one after that one, and after a save too: how to start him over
+      if (save && g && m.g != g && (c('goalie') < 4 || (since >= apart(m.n) && m.p != 'goalie'))) return (m.g = g), 'goalie';
+      if (m.n > 8 && since < apart(m.n)) return;
+      if (save && n >= 12 && m.p != 'reset' && c('reset') < c('goalie')) return 'reset'; // the next one after that one, and after a save too: how to start him over
       const no = (k, q) => !done(k) && !hist.slice(-q).some((r) => r[k]),
         // in order of how well they fit what just happened
         fit = [
@@ -233,10 +233,8 @@
           no('toe', 3) && 'toe',
           no('fake', 4) && 'fake',
           no('wide', 3) && 'wide',
-        ].filter((id) => id && c(id) < (id == 'shoot' && m.d.shot >= 2 ? 0 : MOST)),
-        // nothing that fits: whichever of the general ones has been seen least
-        any = ['top', 'aim'].filter((id) => c(id) < MOST);
-      return (fit.length ? fit : any).sort((a, b) => c(a) - c(b))[0];
+        ].filter((id) => id && id != m.p && !(id == 'shoot' && m.d.shot >= 2)); // (never the same one twice running)
+      return fit.sort((a, b) => c(a) - c(b))[0]; // the one seen least. Nothing that fits: nothing
     };
     return {
       m,
@@ -248,7 +246,7 @@
         m.n++;
         v++;
         next = pick(shots) || '';
-        if (next) (m.last = m.n), (m.c[next] = (m.c[next] || 0) + 1);
+        if (next) (m.last = m.n), (m.p = next), (m.c[next] = (m.c[next] || 0) + 1);
         keep();
         return next ? 1 : 0;
       },
