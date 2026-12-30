@@ -112,7 +112,19 @@ button:focus-visible{outline:3px solid #ffb02e;outline-offset:2px}
     SKIN = '#e8b48c';
 
   // ---------- renderer ----------
-  const R = new T.WebGLRenderer({ canvas: $('c'), antialias: !/\blite(?!\d)|\blite\d*3/.test(location.hash), powerPreference: 'high-performance' });
+  // A slow device saves on three things by itself: no edge smoothing, only the goalie, the net and the puck in the ice, and lighter shapes (lite.js), and a late frame is caught up over the next few (his tablet: one frame in six came late, with either of these one in
+  // twelve to sixteen). It is slow when more than 7 in 100 frames of 900 in play miss the screen's beat. The ice changes at the next rush, the edges and shapes the next time the game is opened (that is
+  // settled when the 3D starts), and it is remembered for 30 days. Both rinks share it. #lite0 in the address: never; any other #lite: only what is asked for.
+  const SLOW = (window.DANGLESLOW ||= (() => {
+    let on = false;
+    try {
+      const q = JSON.parse(localStorage.getItem('dangle-q3') || '{}'); // (sharpness had to go below 1 today: that says it too)
+      on = Date.now() - (+localStorage.getItem('dangle-slow') || 0) < 30 * 864e5 || (q.d <= 0.85 && Date.now() - q.t < 864e5);
+    } catch {}
+    if (/\blite/.test(location.hash)) on = false;
+    return { on, ice: on, n: 0, late: 0 };
+  })());
+  const R = new T.WebGLRenderer({ canvas: $('c'), antialias: !SLOW.on && !/\blite(?!\d)|\blite\d*3/.test(location.hash), powerPreference: 'high-performance' });
   R.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
   R.autoClear = false;
   R.shadowMap.enabled = true;
@@ -500,8 +512,8 @@ diffuseColor.rgb=c;}`,
   };
   // test links: words after the # of the address (the pictures are painted in ordinary memory, which saved seconds of loading on slow Android tablets in Neil's other game; #gpu2d paints them the old way, to compare; #sharp2: up to 2 points of picture per point of screen, not 1.8)
   const link = (w) => new RegExp('\\b' + w + '\\b').test(location.hash);
-  // savings for slow devices, on trial: #lite1 fewer shapes, #lite2 only the goalie and the net in the ice, #lite3 no edge smoothing, #lite4 one sharpness for good, #lite5 late frames
-  // caught up gently. Several at once: #lite145. All: #lite
+  // savings for slow devices, on trial: #lite1 fewer shapes, #lite2 only the goalie and the net in the ice, #lite3 no edge smoothing, #lite5 late frames
+  // caught up gently. Several at once: #lite15. All: #lite (1, 2, 3 and 5 come on by themselves where they are needed: SLOW)
   const lite = (n) => {
     const m = location.hash.match(/\blite(\d*)/);
     return !!m && (!m[1] || m[1].includes(n));
@@ -6105,6 +6117,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     if (g) e.classList.add('hit');
   }
   function reset() {
+    SLOW.ice = SLOW.on;
     for (const o of [S, gl]) for (const k in o) if (k[0] == '_') o[k] = 0;
     for (let o = 6; o < SW.length; o += 10) SW[o] = 0;
     snowM.geometry.setDrawRange(0, 0); // none left lying about on the opening screen either
@@ -8478,13 +8491,13 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
   try {
     q0 = JSON.parse(localStorage.getItem('dangle-q3') || '{}');
   } catch {}
-  const Q = { dpr: LITE[4] ? Math.min(devicePixelRatio || 1, 1) : Math.min(devicePixelRatio || 1, (Date.now() - (q0.t || 0) < 864e5 && q0.d && Math.min(1.8, q0.d + 0.25)) || (link('sharp2') ? 2 : 1.8)), refl: true, deep: false, floor: false, n: -45, sum: 0, base: 16.7, q: 0, e: 0, off: 0, gaps: [], half: 0, fast: 0, tap: -1e4, seen: 0, miss: 0, held: 0, full: 0, cut: false, back: false, was: 0, slow: 0, hi: 0, twice: false, bad: false }; // the first moments after loading don't count; a slow day is forgotten the next
+  const Q = { dpr: Math.min(devicePixelRatio || 1, (Date.now() - (q0.t || 0) < 864e5 && q0.d && Math.min(1.8, q0.d + 0.25)) || (link('sharp2') ? 2 : 1.8)), refl: true, deep: false, floor: false, n: -45, sum: 0, base: 16.7, q: 0, e: 0, off: 0, gaps: [], half: 0, fast: 0, tap: -1e4, seen: 0, miss: 0, held: 0, full: 0, cut: false, back: false, was: 0, slow: 0, hi: 0, twice: false, bad: false }; // the first moments after loading don't count; a slow day is forgotten the next
   R.setPixelRatio(Q.dpr);
   // If the phone falls behind, give up sharpness at once, even mid-play: one resize is felt far less than a stutter. Never flips back mid-game.
   function pace(ms) {
     // Until the page has been touched for the first time the phone itself holds it to 30 a second (an embedded page nobody has touched yet: his reports show a steady 33 ms on
     // the opening screen however long he waits, and 60 the moment he taps). That says nothing about the picture, so nothing is judged before the first touch.
-    if (!Q.met || LITE[4]) return; // (#lite4: it stays as sharp as it began)
+    if (!Q.met) return;
     if (ms < 90 && performance.now() - Q.tap < 130) return; // an iPhone drops a frame or two as a thumb lands, however light the picture is: not the picture's fault, so it doesn't count
     if (ms > 120) return void (Q.n = Math.min(Q.n, -3)); // came back from another app, or a one-off hiccup (a longer grace already given stands)
     if (Q.n < 0) return void (Q.n = Math.min(0, Q.n + ms / 16.7)); // a grace is a stretch of time (counted in sixtieths): not twice as long on a phone that runs at half the pace, nor half as long on a fast screen
@@ -8552,6 +8565,21 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     try {
       localStorage.setItem('dangle-q3', JSON.stringify({ d: Q.dpr, t: Date.now() }));
     } catch {}
+  }
+  // Is this a slow device? (what follows from it: SLOW, by the renderer)
+  function slowly(ms) {
+    if (SLOW.on || !S.user || S.mode != 'play' || !Q.q || Q.n < 0 || ms > 120 || performance.now() - Q.tap < 130 || /\blite/.test(location.hash)) return;
+    SLOW.n++;
+    if (ms > 1.5 * Math.max(Q.q, 2 * (Q.half || 0))) SLOW.late++;
+    if (SLOW.n < 900) return;
+    if (SLOW.late > 63) {
+      SLOW.on = true;
+      try {
+        localStorage.setItem('dangle-slow', Date.now());
+      } catch {}
+      window.DANGLE?.prof?.event(`slow device: ${SLOW.late} of ${SLOW.n} frames late, saves from the next rush on`);
+    }
+    SLOW.n = SLOW.late = 0;
   }
   // Screens tick at a fixed beat and a frame is on show for whole beats, so motion steps by whole beats too. The clock's own reading wobbles:
   // what it is ahead or behind is carried over, so a frame noted late and the next one early still move the same distance. The beat is measured, not assumed.
@@ -8950,7 +8978,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
         ownWas[i] = own[i].visible;
         own[i].visible = false; // your own gloves always cover their reflection
       }
-      const rest = LITE[2] ? [...world.children.filter((o) => o !== sim && o !== net), rig, lower].filter((o) => o.visible) : 0; // #lite2: only him, the net and the puck
+      const rest = LITE[2] || SLOW.ice ? [...world.children.filter((o) => o !== sim && o !== net), rig, lower].filter((o) => o.visible) : 0; // #lite2: only him, the net and the puck
       if (rest) for (const o of rest) o.visible = false;
       cam.layers.disable(1);
       R.render(scene, cam);
@@ -9540,7 +9568,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
       });
     };
   })();
-  if (LITE[1]) slim(); // (in its own time: the picture is the same either way)
+  if (LITE[1] || SLOW.on) slim(); // (in its own time: the picture is the same either way)
   lean();
   if (!calm && $('home').animate) glints();
   $('msg').remove();
@@ -9566,9 +9594,10 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
       const gap = t - last;
       last = t;
       pace(gap);
+      slowly(gap);
       sm = beat(gap);
       let dt = sm;
-      if (LITE[5] && Q.q) {
+      if ((LITE[5] || SLOW.on) && Q.q) {
         // a late frame moves the picture on by little more than a usual one, and what is owed is made up over the next few: the stick slides through a hitch, it does not jump
         owe = owe + dt > 0.1 ? 0 : owe + dt;
         if (owe) owe -= dt = Math.min(owe, Math.max((Q.q / 1000) * 1.25, owe * 0.6));

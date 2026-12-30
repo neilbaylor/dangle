@@ -383,6 +383,7 @@
     p('');
     p('HOW THE GAME JUDGED THE PHONE');
     for (const [t, e, s] of lines) p(`${s1(t)} ${e}: ${s}`);
+    p(`savings for a slow device: ${window.DANGLESLOW?.on ? 'on' : 'off'}${window.DANGLESLOW ? ` (this round: ${window.DANGLESLOW.late} late of ${window.DANGLESLOW.n})` : ''}`);
     for (const h of hosts) if (h.x) p(`now ${h.era}: sharpness ${h.x.Q.dpr}, reflections ${h.x.Q.refl ? 'on' : 'off'}, beat ${h.x.Q.q ? (1000 / h.x.Q.q).toFixed(1) + ' a second' : 'not measured'}${h.x.Q.half ? ', every other beat' : ''}${h.x.Q.held ? ', pace held by the phone' : ''}`);
     try {
       p('kept from today: ' + (localStorage.getItem('dangle-q3') || 'nothing') + '; both rinks at once: ' + (localStorage.getItem('dangle-two') || 'no trouble'));
