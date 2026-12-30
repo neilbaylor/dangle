@@ -139,7 +139,7 @@
 
   // ---------------------------------------------------------------- tips
   // A puck with a few words beside it, one at a time, at centre ice as a rush is about to set off: he skates up to the puck a bit slower while it is read (the game asks: lead),
-  // and it has dropped away before the blue line. None on your first two rushes and never on two running; it is about
+  // and it has dropped away before the blue line. None on the first two rushes, of your life or of a visit, and never on two running; it is about
   // the shot you just took, and they spread out to one every now and then, each only a few times ever, and a move you already do is not taught any more. The phone keeps the count.
   // Words in <b> stand out. (#tips in the address starts the count over, for trying them.)
   const TIP = (() => {
@@ -163,7 +163,7 @@
         fake: ['hold', '<b>Flick up and hold</b> to fake'],
         wide: ['wide', '<b>Hold wide</b> to go around him'],
         top: ['top', '<b>Flick harder</b> to go top shelf'],
-        aim: ['aim', '<b>Flick to the side</b> you want to hit'],
+        aim: ['aim', '<b>Flick to a side</b> to pick a corner'],
         slide: ['slide', '<b>Shoot</b> while he\u2019s sliding'],
         high: ['top', '<b>Go high</b> when he\u2019s down'],
         poke: ['poke', '<b>Too close!</b> He\u2019ll poke it away'],
@@ -220,7 +220,7 @@
         n = AE.n + 1, // this one, counted from the opening screen: the goalie learns by these, and going home resets him
         since = m.n - m.last,
         done = (k) => (m.d[k] || 0) >= 2;
-      if (m.n < 3 || since < 2 || (m.n <= 8 && !FIRST.includes(m.n))) return;
+      if (m.n < 3 || n < 3 || since < 2 || (m.n <= 8 && !FIRST.includes(m.n))) return;
       // he gets better: about the 10th shot and about the 20th
       const g = n >= 20 && n < 25 ? 2 : n >= 10 && n < 15 ? 1 : 0;
       if (g && m.g != g && c('goalie') < 4) return (m.g = g), 'goalie';
