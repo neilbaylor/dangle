@@ -138,13 +138,14 @@
   const pictures = (h, ms) => Promise.race([Promise.all([...h.root.querySelectorAll('img')].map((i) => i.decode?.().catch(() => {}))), wait(ms)]);
 
   // ---------------------------------------------------------------- tips
-  // A puck with a few words beside it. Two of them as your first two rushes ever set off (how to play), then one every now and then between shots, picked by what just
-  // happened: never in the first few, never on two shots close together, each only a few times ever, and a move you already do is not taught any more. The phone keeps the count.
+  // A puck with a few words beside it, one at a time, at centre ice as a rush is about to set off: he waits a moment while it is read (the game asks for the pause: lead),
+  // pushes off while it is still up, and it has dropped away before the blue line. The very first rush has none: the second's is about how the first went, the third's about
+  // the second, then they spread out to one every now and then, each only a few times ever, and a move you already do is not taught any more. The phone keeps the count.
   // Words in <b> stand out. (#tips in the address starts the count over, for trying them.)
   const TIP = (() => {
     const ic = {
-        zig: ['b', '<path d="M8 38C14 16 24 16 30 32S46 48 52 24"/>'],
         up: ['r', '<path d="M30 52V12M17 25L30 11L43 25"/>'],
+        zig: ['b', '<path d="M8 38C14 16 24 16 30 32S46 48 52 24"/>'],
         toe: ['y', '<path d="M14 14C40 8 52 22 44 36C39 45 28 46 18 44M27 34L17 44L28 53"/>'],
         hold: ['p', '<path d="M30 54V26M19 36L30 25L41 36M14 11H46"/>'],
         wide: ['g', '<path d="M30 53C2 44 4 20 34 12M22 6L36 11.5L27 24"/>'],
@@ -154,36 +155,37 @@
         poke: ['r', '<path d="M12 12L48 48M48 12L12 48"/>'],
         mix: ['p', '<path d="M8 18H18C34 18 28 42 44 42H52M44 33L53 42L44 51M8 42H18C22 42 24 40 26 37M35 23C37 20 40 18 44 18H52M44 9L53 18L44 27"/>'],
         better: ['y', '<path d="M10 46L24 32L33 40L50 17M37 16H51V30"/>'],
-        again: ['b', '<path d="M48 22A20 20 0 1 0 50 34M49 9V23H35"/>'],
       },
       T = {
-        first: [['zig', '<b>Drag</b> to dangle'], ['up', '<b>Flick up and let go</b> to shoot']],
-        second: [['toe', '<b>Pull back</b> to toe drag'], ['hold', '<b>Flick up and hold</b> to fake'], ['wide', '<b>Hold wide</b> to go around him']],
-        toe: [['toe', '<b>Pull back</b> to toe drag']],
-        fake: [['hold', '<b>Flick up and hold</b> to fake a shot']],
-        wide: [['wide', '<b>Hold wide</b> to go around him']],
-        top: [['top', '<b>Flick harder</b> to go top shelf']],
-        aim: [['aim', '<b>Flick to the side</b> you want to hit']],
-        slide: [['slide', '<b>Shoot</b> while he\u2019s sliding']],
-        high: [['top', '<b>Go high</b> when he\u2019s down']],
-        poke: [['poke', '<b>Too close!</b> He\u2019ll poke it away']],
-        mix: [['mix', '<b>Mix it up.</b> He remembers']],
-        goalie: [['better', '<b>He gets better</b> as you shoot'], ['again', '<b>Tap the logo</b> to reset him']],
+        shoot: ['up', '<b>Flick up and let go</b> to shoot'],
+        drag: ['zig', '<b>Drag side to side</b> to dangle'],
+        toe: ['toe', '<b>Pull back</b> to toe drag'],
+        fake: ['hold', '<b>Flick up and hold</b> to fake'],
+        wide: ['wide', '<b>Hold wide</b> to go around him'],
+        top: ['top', '<b>Flick harder</b> to go top shelf'],
+        aim: ['aim', '<b>Flick to the side</b> you want to hit'],
+        slide: ['slide', '<b>Shoot</b> while he\u2019s sliding'],
+        high: ['top', '<b>Go high</b> when he\u2019s down'],
+        poke: ['poke', '<b>Too close!</b> He\u2019ll poke it away'],
+        mix: ['mix', '<b>Mix it up.</b> He remembers'],
+        goalie: ['better', '<b>He\u2019s getting better.</b> Tap the logo to reset'],
       },
+      FIRST = [2, 3, 5, 8], // which of your rushes ever have one, to begin with
       MOST = 3, // times ever, each
-      APART = 6, // shots between two tips, at least
-      EARLY = 5; // none before this many shots ever (but the first two)
+      APART = 5; // rushes from one tip to the next, once those are over
     let m = { n: 0, last: 0, c: {}, d: {} },
-      hist = [], // the last few rushes since the opening screen
+      last = null, // what the last rush was
+      hist = [], // the last few since the opening screen
+      next = '',
       el = null,
       tm = [];
     try {
-      if (/\btips\b/.test(location.hash)) localStorage.removeItem('dangle-tips');
-      m = { ...m, ...JSON.parse(localStorage.getItem('dangle-tips') || '{}') };
+      if (/\btips\b/.test(location.hash)) localStorage.removeItem('dangle-tips2');
+      m = { ...m, ...JSON.parse(localStorage.getItem('dangle-tips2') || '{}') };
     } catch {}
     const keep = () => {
       try {
-        localStorage.setItem('dangle-tips', JSON.stringify(m));
+        localStorage.setItem('dangle-tips2', JSON.stringify(m));
       } catch {}
     };
     const gone = () => {
@@ -193,72 +195,88 @@
       const e = el;
       el = null;
       e.classList.add('out'); // it lets go and falls
-      setTimeout(() => e.remove(), 520);
+      setTimeout(() => e.remove(), 400);
     };
-    // where: 'rush' (up on the far ice, clear of the stick) or 'wait' (over the switches)
-    const show = (h, id, where, after, stay) => {
+    const show = (h, id, after, stay) => {
       gone();
-      m.c[id] = (m.c[id] || 0) + 1;
-      if (where == 'wait') m.last = m.n;
-      keep();
       tm.push(
         setTimeout(() => {
           if (h != live) return;
-          const e = document.createElement('div');
-          e.className = 'tips ' + where;
+          const e = document.createElement('div'),
+            [i, w] = T[id];
+          e.className = 'tips';
           e.setAttribute('role', 'status');
-          e.innerHTML = T[id].map(([i, w], k) => `<div class="tip" style="--k:${k}"><i class="${ic[i][0]}"><svg viewBox="0 0 60 60" aria-hidden="true">${ic[i][1]}</svg></i><span>${w}</span></div>`).join('');
-          if (where == 'wait') {
-            const a = h.root.getBoundingClientRect(),
-              p = h.root.querySelector('#picks').getBoundingClientRect();
-            e.style.bottom = Math.max(12, a.bottom - p.top + 12) + 'px';
-          }
+          e.innerHTML = `<div class="tip"><i class="${ic[i][0]}"><svg viewBox="0 0 60 60" aria-hidden="true">${ic[i][1]}</svg></i><span>${w}</span></div>`;
           h.root.append(e);
           el = e;
           tm.push(setTimeout(gone, stay));
         }, after),
       );
     };
-    const pick = (l) => {
-      const n = AE.n, // shots since the opening screen: the goalie learns by these, and going home resets him
-        c = (id) => m.c[id] || 0,
-        since = m.n - m.last;
-      if (m.n < EARLY) return;
+    // the tip for the rush about to start, or none
+    const pick = () => {
+      const c = (id) => m.c[id] || 0,
+        l = last,
+        n = AE.n + 1, // this one, counted from the opening screen: the goalie learns by these, and going home resets him
+        since = m.n - m.last,
+        done = (k) => (m.d[k] || 0) >= 2;
+      if (m.n < 2 || (m.n <= 8 && !FIRST.includes(m.n))) return;
       // he gets better: about the 10th shot and about the 20th
-      if (((n >= 10 && n < 15) || (n >= 20 && n < 25)) && c('goalie') < 4 && since >= 3 && m.g != Math.floor(n / 10)) return (m.g = Math.floor(n / 10)), 'goalie';
-      if (since < APART || l.k == 'goal') return;
-      const none = (k, q) => hist.length >= q && !hist.slice(-q).some((r) => r[k]) && (m.d[k] || 0) < 2,
-        save = l.k == 'save',
-        fit = [l.why == 'poke' && 'poke', save && l.fake && l.y < 0.55 && 'high', l.same && 'mix', none('toe', 3) && 'toe', none('fake', 4) && 'fake', none('wide', 3) && 'wide', save && l.y < 0.45 && 'top', save && l.nx < 0.36 && 'aim', save && l.nx >= 0.36 && 'slide'].filter((id) => id && c(id) < MOST);
-      return fit.sort((a, b) => c(a) - c(b))[0]; // the one seen least (they are in order of how well they fit)
+      const g = n >= 20 && n < 25 ? 2 : n >= 10 && n < 15 ? 1 : 0;
+      if (g && m.g != g && c('goalie') < 4 && since >= 2) return (m.g = g), 'goalie';
+      if (m.n > 8 && since < APART) return;
+      const no = (k, q) => !done(k) && !hist.slice(-q).some((r) => r[k]),
+        save = l && l.k == 'save',
+        // in order of how well they fit what just happened
+        fit = [
+          l && !l.shot && 'shoot', // he had it taken off him without ever letting one go
+          l && l.why == 'poke' && 'poke',
+          save && l.fake && l.y < 0.55 && 'high',
+          l && !l.moves && !l.toe && 'drag',
+          l && l.same && 'mix',
+          save && l.y < 0.45 && 'top',
+          save && l.nx < 0.36 && 'aim',
+          no('toe', 3) && 'toe',
+          no('fake', 4) && 'fake',
+          no('wide', 3) && 'wide',
+          save && 'slide',
+        ].filter((id) => id && c(id) < (id == 'shoot' && m.d.shot >= 2 ? 0 : MOST)),
+        // nothing that fits: whichever of the general ones has been seen least
+        any = ['slide', 'mix', 'top', 'aim', 'high'].filter((id) => c(id) < MOST);
+      return (fit.length ? fit : any).sort((a, b) => c(a) - c(b))[0];
     };
     return {
       m,
       ids: Object.keys(T),
-      try: (id, where, stay) => live && show(live, id, where, 0, stay || 4000), // (for the checks)
+      try: (id, stay) => live && show(live, id, 0, stay || 4000), // (for the checks)
       gone,
-      // a rush sets off
+      // the game asks as a rush is about to set off: how long to wait at centre (s). It is also when the tip is chosen
+      lead() {
+        m.n++;
+        next = pick() || '';
+        if (next) (m.last = m.n), (m.c[next] = (m.c[next] || 0) + 1);
+        keep();
+        return next ? 0.85 : 0;
+      },
+      // and it does
       go(h, fromTitle) {
         gone();
-        m.n++;
-        keep();
-        if (m.n == 1) show(h, 'first', 'rush', fromTitle ? 520 : 260, 2100);
-        else if (m.n == 2) show(h, 'second', 'rush', fromTitle ? 520 : 260, 2500);
+        if (next) show(h, next, fromTitle ? 720 : 300, fromTitle ? 1850 : 1700);
+        next = '';
       },
-      // the result is in and the between-shots screen is up
+      // the result is in
       end(h) {
-        const l = h.last?.();
-        if (!l) return;
-        for (const k of ['toe', 'fake', 'wide']) if (l[k]) m.d[k] = (m.d[k] || 0) + 1;
-        hist.push(l);
+        last = h.last?.() || null;
+        if (!last) return;
+        for (const k of ['toe', 'fake', 'wide', 'shot']) if (last[k]) m.d[k] = (m.d[k] || 0) + 1;
+        hist.push(last);
         if (hist.length > 8) hist.shift();
-        const id = pick(l);
         keep();
-        if (id) show(h, id, 'wait', 650, T[id].length > 1 ? 4400 : 3400);
       },
       home() {
         gone();
         hist = [];
+        last = null;
         m.g = 0;
       },
     };

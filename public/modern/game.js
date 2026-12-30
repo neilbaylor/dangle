@@ -6220,7 +6220,8 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     snowM.geometry.setDrawRange(0, 0); // none left lying about on the opening screen either
     S.wait = false;
     tellT = -9;
-    S.pre = 0;
+    S.pre = S.lag = 0;
+    S.wk = 1; // how much of the skate-up is under way: 0 while he waits at centre
     S.fk = S.fq = S.fo = S.fl = S.fb = S.kg = S.kk = S.fw = S.ft = S.fv = S.fu = S._fv = S._fu = S.fc = S.fd = S._fc = S._fd = S.fa = S.fs = S._fs = S.cl = S._cl = 0;
     S.pa = 0;
     cut.k = 1;
@@ -7840,7 +7841,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     sp(S, 'opn', on ? clamp((S.px - S.bx) / GLD.w - GLD.fh * S.hand, -1, 1) : 0, on ? GLD.k : 2, dt); // (he shoots from the stance he was in: it is let go of slowly)
     // long pushes up the ice, then feet apart and on the edges once there is a goalie to beat
     sp(S, 'go', on ? smooth(6.5, 10.5, S.bz - gl.z) * (1 - S.busy * 0.35) : 0, on ? 6 : 9, dt);
-    stride += dt * mix(STR.fast, 5.7, smooth(4.2, 8.6, S.v)) * (S.go > 0.02 || legs[0].g + legs[1].g > 0.02 ? 1 : 0); // short quick strides off the mark, long ones at speed
+    stride += dt * S.wk * mix(STR.fast, 5.7, smooth(4.2, 8.6, S.v)) * (S.go > 0.02 || legs[0].g + legs[1].g > 0.02 ? 1 : 0); // short quick strides off the mark, long ones at speed
     // a push once begun is finished: each leg keeps the drive it set off with until it is back under him, and sets off again only from far enough out to be home before he is on the goalie (g0..g1 m);
     // so the last stride into the glide is a whole one, not a row of smaller and smaller ones. (Under the hip nothing of the stride shows, so the drive can change there unseen.)
     for (const o of legs) {
@@ -9098,7 +9099,8 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     if (S.pre > 0) {
       const bz = S.bz,
         pz = S.pz,
-        back = (S.pre = Math.max(0, S.pre - dt)) * PRE.v;
+        // (a rush with a tip waits a moment at centre while it is read: S.lag seconds, and he pushes off over the last third of a second of them)
+        back = (S.pre = Math.max(0, S.pre - dt * (S.wk = S.lag > 0 ? 1 - smooth(0, 0.34, (S.lag = Math.max(0, S.lag - dt))) : 1))) * PRE.v;
       S.t += dt;
       if (S.pa) nearing(dt);
       S.bz += back;
@@ -9232,6 +9234,8 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
   let P = null;
   await breathe();
   const cv = $('c');
+  await breathe();
+  const lead = () => window.DANGLE?.tips?.lead(!S.user || !S.shots) || 0; // the page may have a tip for this rush, and asks for a moment to read it (s)
   function takeOver() {
     if (!S.user) {
       cut.z = gl.z;
@@ -9250,6 +9254,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
         keep(S, PRE.S);
         keep(gl, PRE.gl);
         if (gl.vis) keep(gl.vis, PRE.vis);
+        S.lag = lead();
         S.cheer = Math.max(S.cheer, 0.2); // and the building stirs
       }
     } else if (S.wait) {
@@ -9272,6 +9277,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
         keep(S, PRE.S);
         keep(gl, PRE.gl);
         if (gl.vis) keep(gl.vis, PRE.vis);
+        S.lag = lead();
       } else cv.animate?.([{ opacity: 0.2 }, { opacity: 1 }], { duration: 300, easing: 'ease-out' }); // a soft cut to the next rush
     }
     SND && SND('go');
@@ -9756,7 +9762,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     }
   };
   // for the tips: what the last rush was made of and how it ended (why: which pot the line under the call came from)
-  host.last = () => ({ k: S.phase, why: Object.keys(SAY).find((k) => SAY[k].includes(said)), toe: !!S.dragged, fake: S.moves.includes('F'), wide: !!S.swung, y: S.shot ? S.shot.b.y : 0, nx: S.shot ? Math.abs(S.shot.nx) : 1, same: gl.mem.length > 1 && gl.mem[gl.mem.length - 1] == gl.mem[gl.mem.length - 2] && gl.mem[gl.mem.length - 1] != '-' });
+  host.last = () => ({ k: S.phase, shot: Object.keys(SAY).find((k) => SAY[k].includes(said)) != 'poke', moves: S.moves, why: Object.keys(SAY).find((k) => SAY[k].includes(said)), toe: !!S.dragged, fake: S.moves.includes('F'), wide: !!S.swung, y: S.shot ? S.shot.b.y : 0, nx: S.shot ? Math.abs(S.shot.nx) : 1, same: gl.mem.length > 1 && gl.mem[gl.mem.length - 1] == gl.mem[gl.mem.length - 2] && gl.mem[gl.mem.length - 1] != '-' });
   await breathe();
   host.eye = () => [cam.position.x, cam.position.y, cam.position.z, cam.rotation.x, cam.rotation.y, cam.fov, S.bz, S.px, S.pz, S.pre]; // for the checks: where the camera is
   DANGLE.prof?.rink(host, { Q, R, S });

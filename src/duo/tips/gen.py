@@ -81,15 +81,15 @@ body:has(.look[data-on][data-era=vintage]):before{background-image:url(vintage/s
 html:not(.ld) body:has(.look[data-on].title) #inst.can{opacity:1;transform:none;pointer-events:auto;transition:opacity .3s .45s,transform .42s .45s cubic-bezier(.2,.8,.3,1)}
 body:has(.look[data-on][data-era=vintage]) #inst{color:#241a14;background:#dca545;border-color:#efe2c4;box-shadow:0 0 0 2.5px #2b1c13,0 8px 16px #1a100a55}
 @media(prefers-reduced-motion:reduce){#inst{transition:opacity .2s!important;transform:none!important}}
-/* tips: a puck with a few words (shell.js, TIP). They come in from top to bottom, quickly one after the other, and drop away when they are done */
-.tips{--bg:#2350b8;--tx:#fff;--st:#ffe2a0;--ed:#f3f6f8;--ou:#14202b;position:absolute;left:0;right:0;z-index:4;display:flex;flex-direction:column;align-items:center;gap:7px;pointer-events:none}.tips.rush{top:calc(25.5% + var(--sat))}.look[data-era=vintage] .tips{--bg:#f1e8d2;--tx:#2b1c13;--st:#2f5a41;--ed:#2f5a41;--ou:#f1e8d2}
-.tip{display:flex;align-items:center;width:min(332px,calc(100% - 40px));animation:tipin .24s calc(var(--k)*85ms) cubic-bezier(.2,.9,.3,1.15) both;will-change:transform,opacity}.tips:has(.tip:only-child) .tip{width:auto;max-width:calc(100% - 40px)}
-.tip i{flex:none;width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 38% 30%,#3a434c,#171c22 62%);border:3.5px solid #0c1116;box-shadow:inset 0 0 0 3px #2b333b,0 5px 10px #0a162455;display:grid;place-items:center;z-index:1;color:#8fd0ff}.tip i.r{color:#ff8d84}.tip i.y{color:#ffc65a}.tip i.p{color:#c9b2ff}.tip i.g{color:#7fe0a8}
+/* tips: a puck with a few words (shell.js, TIP), small and up against the glass, clear of the ice. It drops in and falls away */
+.tips{--bg:#2350b8;--tx:#fff;--st:#ffe2a0;--ed:#f3f6f8;--ou:#14202b;position:absolute;left:0;right:0;top:calc(14.4% + var(--sat));z-index:4;display:flex;justify-content:center;pointer-events:none}.look[data-era=vintage] .tips{--bg:#f1e8d2;--tx:#2b1c13;--st:#2f5a41;--ed:#2f5a41;--ou:#f1e8d2}
+.tip{display:flex;align-items:center;max-width:calc(100% - 28px);animation:tipin .26s cubic-bezier(.2,.9,.3,1.15) both;will-change:transform,opacity}
+.tip i{flex:none;width:38px;height:38px;border-radius:50%;background:radial-gradient(circle at 38% 30%,#3a434c,#171c22 62%);border:3px solid #0c1116;box-shadow:inset 0 0 0 2px #2b333b,0 4px 8px #0a162455;display:grid;place-items:center;z-index:1;color:#8fd0ff}.tip i.r{color:#ff8d84}.tip i.y{color:#ffc65a}.tip i.p{color:#c9b2ff}.tip i.g{color:#7fe0a8}
 .look[data-era=vintage] .tip i{color:#9cc3b0}.look[data-era=vintage] .tip i.r{color:#e08a72}.look[data-era=vintage] .tip i.y{color:#e3b45c}.look[data-era=vintage] .tip i.p{color:#d9c6a5}.look[data-era=vintage] .tip i.g{color:#a9c27c}
-.tip svg{width:29px;height:29px;display:block;fill:none;stroke:currentColor;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
-.tip span{margin-left:-20px;padding:9px 18px 9px 30px;background:var(--bg);color:var(--tx);border:2.5px solid var(--ed);box-shadow:0 0 0 2.5px var(--ou),0 7px 14px #0a162440;border-radius:0 99px 99px 0;font:700 16px/1.15 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;text-align:left}.tip b{font-weight:800;color:var(--st)}
-.tips.out .tip{animation:tipout .42s calc(var(--k)*45ms) cubic-bezier(.5,0,.9,.55) both}
-@keyframes tipin{from{opacity:0;transform:translateY(-16px)}}@keyframes tipout{35%{opacity:1}to{opacity:0;transform:translateY(120px) rotate(7deg)}}
+.tip svg{width:21px;height:21px;display:block;fill:none;stroke:currentColor;stroke-width:5.5;stroke-linecap:round;stroke-linejoin:round}
+.tip span{margin-left:-15px;padding:6px 14px 6px 22px;background:var(--bg);color:var(--tx);border:2px solid var(--ed);box-shadow:0 0 0 2px var(--ou),0 5px 10px #0a162440;border-radius:0 99px 99px 0;font:700 14.5px/1.15 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;white-space:nowrap}.tip b{font-weight:800;color:var(--st)}
+.tips.out .tip{animation:tipout .34s cubic-bezier(.5,0,.9,.55) both}
+@keyframes tipin{from{opacity:0;transform:translateY(-14px)}}@keyframes tipout{35%{opacity:1}to{opacity:0;transform:translateY(60px) rotate(5deg)}}
 @media(prefers-reduced-motion:reduce){@keyframes tipin{from{opacity:0}}@keyframes tipout{to{opacity:0}}}
 @keyframes ldin{from{transform:translateY(-70vh) rotate(-3deg);opacity:0}}@media(prefers-reduced-motion:no-preference){#ld:not(.out):not(.held) .lb{animation:ldin .5s cubic-bezier(.2,.85,.3,1) backwards}}
 @media(prefers-reduced-motion:no-preference){.play #home{transition:opacity 0s .44s}.play #ui.fly:not(.again){transition:opacity .12s .46s,visibility 0s .58s}.play #ui.fly:not(.again) h1{animation:none!important}}
@@ -125,12 +125,12 @@ body:has(.look[data-on][data-era=vintage]) #inst{color:#241a14;background:#dca54
 .title #ui:not(.again) h1,.title #ui:not(.again) #picks,.title #ui:not(.again) #moves,.title #ui:not(.again) #go,.wait #ui.again #picks,.wait #ui.again #go{will-change:transform,opacity}
 @keyframes pin{from{transform:translateY(20px) scale(.965);opacity:0}to{transform:translateY(0) scale(1);opacity:1}}@keyframes gfa{from{opacity:0}to{opacity:1}}@keyframes gsl{from{translate:0 22px}to{translate:0 0}}@keyframes win{from{transform:translateY(16px);opacity:0}to{transform:translateY(0);opacity:1}}
 @media(prefers-reduced-motion:no-preference){
-[data-in] #ui:not(.again):not(.back) .tog{animation:pin .46s calc(var(--td,0s) + .07s) cubic-bezier(.2,.8,.3,1) backwards}[data-in] #ui:not(.again):not(.back) #hand{animation-delay:calc(var(--td,0s) + .07s)}
-[data-in].title #ui:not(.back) #moves{animation:pin .46s calc(var(--td,0s) + .14s) cubic-bezier(.2,.8,.3,1) backwards}[data-in].play #ui:not(.again) #moves{animation:pin .46s calc(var(--td,0s) + .8s) cubic-bezier(.2,.8,.3,1) backwards,sinki .38s .03s cubic-bezier(.45,0,.9,.55) both}
-[data-in].title:not([data-hold]) #ui:not(.back) #go{animation:beat 1.9s cubic-bezier(.4,0,.3,1) infinite,gfa .4s calc(var(--td,0s) + .22s) ease-out backwards}
-[data-in][data-hold].title #ui:not(.back) #go{animation:gfa .4s calc(var(--td,0s) + .22s) ease-out backwards}
+[data-in] #ui:not(.again):not(.back) .tog{animation:pin .46s calc(var(--td,0s) + .13s) cubic-bezier(.2,.8,.3,1) backwards}[data-in] #ui:not(.again):not(.back) #hand{animation-delay:calc(var(--td,0s) + .13s)}
+[data-in].title #ui:not(.back) #moves{animation:pin .46s calc(var(--td,0s) + .28s) cubic-bezier(.2,.8,.3,1) backwards}[data-in].play #ui:not(.again) #moves{animation:pin .46s calc(var(--td,0s) + .8s) cubic-bezier(.2,.8,.3,1) backwards,sinki .38s .03s cubic-bezier(.45,0,.9,.55) both}
+[data-in].title:not([data-hold]) #ui:not(.back) #go{animation:beat 1.9s cubic-bezier(.4,0,.3,1) infinite,gfa .4s calc(var(--td,0s) + .45s) ease-out backwards}
+[data-in][data-hold].title #ui:not(.back) #go{animation:gfa .4s calc(var(--td,0s) + .45s) ease-out backwards}
 .play #ui:not(.again) #go{animation:beat 1.9s cubic-bezier(.4,0,.3,1) infinite paused,press .42s cubic-bezier(.35,0,.7,.6) both;animation-composition:replace}.title #ui.back #go{animation:beat 1.9s cubic-bezier(.4,0,.3,1) infinite,sink_ .32s .06s cubic-bezier(.15,.6,.4,1) both;animation-composition:replace}
-[data-in].play #ui:not(.again) #go{animation:beat 1.9s cubic-bezier(.4,0,.3,1) infinite paused,gfa .4s calc(var(--td,0s) + .22s) ease-out backwards,pressi .42s cubic-bezier(.35,0,.7,.6) both;animation-composition:replace}
+[data-in].play #ui:not(.again) #go{animation:beat 1.9s cubic-bezier(.4,0,.3,1) infinite paused,gfa .4s calc(var(--td,0s) + .45s) ease-out backwards,pressi .42s cubic-bezier(.35,0,.7,.6) both;animation-composition:replace}
 #ui.again.in #picks{animation:win .32s cubic-bezier(.2,.8,.3,1) backwards}#ui.again.in #go{animation:beat 1.9s cubic-bezier(.4,0,.3,1) infinite,gfa .26s .05s ease-out backwards,gsl .36s .05s cubic-bezier(.2,.8,.3,1) backwards}
 /* ---- the title's own entrance: test links #title-a to #title-d (shell.js puts t-a ... t-d on the page; without one the title stands still) ----
    a  the word comes in off the left wing, fakes right, cuts back and settles; the puck slides in along the line after it
