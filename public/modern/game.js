@@ -45,20 +45,37 @@ const root = host.root,
   // ---------- renderer ----------
   // A slow device saves by itself, one step at a time, and takes a step back when it goes well: 1 a late frame is caught up over the next few, 2 only the goalie, the net and the puck in the ice,
   // 3 no edge smoothing, 4 lighter shapes (lite.js). 1 and 2 change with the next rush, 3 and 4 the next time the game is opened (they are settled when the 3D starts), and until then nothing more
-  // is changed that way. How it is judged: slowly(). l the step, start the one this visit opened with, w how many smooth rounds a step back takes. Both rinks share it, and it is remembered.
+  // is changed at all. How it is judged: slowly(). l the step, edge and light what this visit opened with, w how many smooth rounds a step back takes. Both rinks share it, and it is remembered.
   // #lite0 in the address: never; any other #lite: only what is asked for.
   const SLOW = (window.DANGLESLOW ||= (() => {
-    const o = { l: 0, w: 4, up: 0, good: 0, bad: 0 };
+    const o = { l: 0, w: 4, up: 0, good: 0, bad: 0, x: 0, b: 0, a: 0, an: 0, d: 0 };
     try {
       const k = JSON.parse(localStorage.getItem('dangle-slow') || '{}');
       if (typeof k == 'number') o.l = 4; // (as it was noted before there were steps)
       else for (const q in o) if (k[q] >= 0) o[q] = +k[q];
     } catch {}
-    if (/\blite/.test(location.hash)) o.l = 0;
-    return Object.assign(o, { l: Math.min(4, o.l), start: Math.min(4, o.l), ice: o.l >= 2, n: 0, late: 0 });
+    if (/\blite/.test(location.hash)) o.l = o.x = o.b = 0;
+    o.l = Math.min(4, o.l);
+    // is step k in use? (up to l, less those that turned out to change nothing: x, one bit each)
+    o.has = (k) => o.l >= k && !((o.x >> k) & 1);
+    return Object.assign(o, { edge: o.has(3), light: o.has(4), ice: o.has(2), n: 0, late: 0 });
   })());
+  // The library looks 16 times into the shadow picture for every point that can be in shadow. Nearly all of them are wholly in the light or wholly out of it: the middle and the four outermost
+  // looks say so, and only where those five differ (the soft edge) are the 16 taken.
+  {
+    const K = 'shadowmap_pars_fragment',
+      was = T.ShaderChunk[K],
+      at = was.indexOf('PCF_SOFT'),
+      i = was.indexOf('shadow = (', at),
+      j = was.indexOf('( 1.0 / 9.0 );', i);
+    if (at > 0 && i > 0 && j > 0)
+      T.ShaderChunk[K] =
+        was.slice(0, i) +
+        'float five=texture2DCompare(shadowMap,uv,shadowCoord.z)+texture2DCompare(shadowMap,uv-texelSize,shadowCoord.z)+texture2DCompare(shadowMap,uv+vec2(2.*dx,-dy),shadowCoord.z)+texture2DCompare(shadowMap,uv+vec2(-dx,2.*dy),shadowCoord.z)+texture2DCompare(shadowMap,uv+2.*texelSize,shadowCoord.z);if(five<.5)shadow=0.;else if(five>4.5)shadow=1.;else ' +
+        was.slice(i);
+  }
   await breathe();
-  const R = new T.WebGLRenderer({ canvas: $('c'), antialias: SLOW.start < 3 && !/\blite(?!\d)|\blite\d*3/.test(location.hash), powerPreference: 'high-performance' });
+  const R = new T.WebGLRenderer({ canvas: $('c'), antialias: !SLOW.edge && !/\blite(?!\d)|\blite\d*3/.test(location.hash), powerPreference: 'high-performance' });
   await breathe();
   R.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
   await breathe();
@@ -6237,7 +6254,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     if (g) e.classList.add('hit');
   }
   function reset() {
-    SLOW.ice = SLOW.l >= 2;
+    SLOW.ice = SLOW.has(2);
     for (const o of [S, gl]) for (const k in o) if (k[0] == '_') o[k] = 0;
     for (let o = 6; o < SW.length; o += 10) SW[o] = 0;
     snowM.geometry.setDrawRange(0, 0); // none left lying about on the opening screen either
@@ -8635,11 +8652,41 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
   } catch {}
   const Q = { dpr: Math.min(devicePixelRatio || 1, (Date.now() - (q0.t || 0) < 864e5 && q0.d && Math.min(1.8, q0.d + 0.25)) || (link('sharp2') ? 2 : 1.8)), refl: true, deep: false, floor: false, n: -45, sum: 0, base: 16.7, q: 0, e: 0, off: 0, gaps: [], half: 0, fast: 0, tap: -1e4, seen: 0, miss: 0, held: 0, full: 0, cut: false, back: false, was: 0, slow: 0, hi: 0, twice: false, bad: false }; // the first moments after loading don't count; a slow day is forgotten the next
   R.setPixelRatio(Q.dpr);
-  // If the phone falls behind, give up sharpness at once, even mid-play: one resize is felt far less than a stutter. Never flips back mid-game.
+  await breathe();
+  Q.top = Math.min(devicePixelRatio || 1, link('sharp2') ? 2 : 1.8);
+  await breathe();
+  Q.up = window.DANGLERISE ||= { ms: 0, n: 0, late: 0, wait: 8000, cut: -1e9, at: -1e9, hold: 0, fails: 0, go: false }; // (one phone, one judgement: both rinks share it)
+  // And sharpness comes back in play too, slowly (the golf game's rules): 8 s of rushes with fewer than 8 in 100 frames late, at least 30 s after the last cut, and it goes up a quarter
+  // the next time he waits for a tap (never in a rush: the change itself can cost a frame). Cut again within 20 s: the wait doubles, up to a minute; twice running, and it is left alone for 10 minutes.
+  function rising(ms, late) {
+    const u = Q.up;
+    if (!S.user || S.mode != 'play' || S.wait) return;
+    u.ms += ms;
+    u.n++;
+    if (late) u.late++;
+    if (u.ms < u.wait) return;
+    const now = performance.now();
+    u.go = u.late < 0.08 * u.n && Q.dpr < Q.top - 0.04 && now - u.cut > 3e4 && now > u.hold;
+    u.ms = u.n = u.late = 0;
+  }
+  function rise() {
+    Q.up.go = Q.cut = Q.deep = Q.floor = Q.twice = false;
+    Q.up.at = performance.now();
+    Q.dpr = Math.min(Q.top, Math.round((Q.dpr + 0.25) * 20) / 20);
+    R.setPixelRatio(Q.dpr);
+    size();
+    Q.n = -20;
+    try {
+      if (Q.dpr > Q.top - 0.04) localStorage.removeItem('dangle-q3');
+      else localStorage.setItem('dangle-q3', JSON.stringify({ d: Q.dpr, t: Date.now() }));
+    } catch {}
+  }
+  // If the phone falls behind, give up sharpness at once, even mid-play: one resize is felt far less than a stutter. Back up: rising().
   function pace(ms) {
     // Until the page has been touched for the first time the phone itself holds it to 30 a second (an embedded page nobody has touched yet: his reports show a steady 33 ms on
     // the opening screen however long he waits, and 60 the moment he taps). That says nothing about the picture, so nothing is judged before the first touch.
     if (!Q.met) return;
+    if (Q.up.go && S.wait) return rise();
     if (ms < 90 && performance.now() - Q.tap < 130) return; // an iPhone drops a frame or two as a thumb lands, however light the picture is: not the picture's fault, so it doesn't count
     if (ms > 120) return void (Q.n = Math.min(Q.n, -3)); // came back from another app, or a one-off hiccup (a longer grace already given stands)
     if (Q.n < 0) return void (Q.n = Math.min(0, Q.n + ms / 16.7)); // a grace is a stretch of time (counted in sixtieths): not twice as long on a phone that runs at half the pace, nor half as long on a fast screen
@@ -8647,7 +8694,11 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     if (Q.n == 1) Q.sum = Q.slow = Q.hi = 0;
     Q.sum += ms;
     Q.hi = Math.max(Q.hi, ms);
-    if (ms > 22) Q.slow++;
+    // late by the beat of the screen itself: past 22 ms on one of 60, past 14 on one of 90, where 22 ms is a whole beat missed (a 120 one is drawn at 60 before it loses any sharpness)
+    const quick = Q.q > 9 && Q.q < 15,
+      late = ms > (quick ? 1.3 * Q.q : 22);
+    if (late) Q.slow++;
+    rising(ms, late);
     if (Q.n < 30) return;
     const a = Q.sum / Q.n;
     Q.n = 0;
@@ -8656,7 +8707,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     // uneven picture, 11 ms then 22: there it goes on giving up sharpness, and only sharpness (reflections and shadows stay), as long as a quarter of the
     // frames are late. If a step down buys nothing it is taken back and not tried again (Q.floor).
     const deep = Q.dpr <= 1.3 && a < 20 && Q.q > 0 && Q.q < 14 && Q.slow >= 8 && !Q.floor;
-    if (Q.slow < 4 || (Q.dpr <= 1.3 && a < 20 && !deep)) return;
+    if (Q.slow < (quick ? 8 : 4) || (Q.dpr <= 1.3 && a < 20 && !deep)) return;
     // A handful of late frames in half a second may be one hiccup (letters, a change of screen): it has to happen again in the next half second. Where every third frame is late there is no doubt
     if (Q.slow < 10 && !Q.twice) return void (Q.twice = true);
     Q.twice = false;
@@ -8697,6 +8748,15 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     if (Q.dpr <= low) return;
     Q.deep = Q.dpr <= 1.3;
     Q.cut = true;
+    const u = Q.up,
+      now = performance.now();
+    if (now - u.at < 2e4) {
+      u.wait = Math.min(6e4, u.wait * 2);
+      if (++u.fails > 1) (u.hold = now + 6e5), (u.fails = 0);
+    }
+    u.cut = now;
+    u.go = false;
+    u.ms = u.n = u.late = 0;
     Q.was = a;
     Q.full = Q.dpr;
     Q.dpr = Math.max(low, Math.round(Math.min(Q.dpr - 0.2, Q.dpr * Math.sqrt(15 / a)) * 20) / 20);
@@ -8709,33 +8769,63 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     } catch {}
   }
   // Is this a slow device? Counted in rounds of 900 frames in play. Slow: more than 7 in 100 late; two such rounds running make the first step, one is enough for each after it.
+  // A step has to prove itself (the golf game's rule: nobody should get a plainer picture for nothing): over the next two rounds a quarter fewer late frames than before it, and at least 4 in 100
+  // fewer, or it is undone and passed over from then on, until all is back to normal. (Not the first: it only softens what a late frame looks like.)
   // Smooth: fewer than 2.5 in 100, at full sharpness; so many of those running (w) and it goes one step back up. If that does not hold, the next try takes twice as many.
   function slowly(ms) {
+    const o = SLOW;
     if (!S.user || S.mode != 'play' || !Q.q || Q.n < 0 || ms > 120 || performance.now() - Q.tap < 130 || /\blite/.test(location.hash)) return;
-    SLOW.n++;
-    if (ms > 1.5 * Math.max(Q.q, 2 * (Q.half || 0))) SLOW.late++;
-    if (SLOW.n < 900) return;
-    const late = SLOW.late / SLOW.n,
-      was = SLOW.l,
-      waits = (SLOW.l > 2 || SLOW.start > 2) && SLOW.l != SLOW.start ? Math.sign(SLOW.l - SLOW.start) : 0; // a step that only shows the next time it is opened: 1 down, -1 up
-    SLOW.n = SLOW.late = 0;
-    SLOW.bad = late > 0.07 ? SLOW.bad + 1 : 0;
-    SLOW.good = late < 0.025 && !Q.cut && Q.refl ? SLOW.good + 1 : 0;
-    if (SLOW.bad >= (SLOW.l ? 1 : 2) && SLOW.l < 4 && waits < 1) {
-      SLOW.l++;
-      if (SLOW.up) SLOW.w = Math.min(32, SLOW.w * 2);
-      SLOW.up = 0;
-    } else if (SLOW.good >= SLOW.w && SLOW.l > 0 && waits > -1) {
-      SLOW.l--;
-      SLOW.up = 1;
-    }
-    if (SLOW.l != was) {
-      SLOW.good = SLOW.bad = 0;
-      window.DANGLE?.prof?.event(`savings: step ${was} -> ${SLOW.l} (${Math.round(late * 1000) / 10}% late)`);
+    o.n++;
+    if (ms > 1.5 * Math.max(Q.q, 2 * (Q.half || 0))) o.late++;
+    if (o.n < 900) return;
+    const late = o.late / o.n,
+      was = o.l,
+      say = (s) => window.DANGLE?.prof?.event(`savings: ${s} (${(late * 100).toFixed(1)}% late)`),
+      free = (k, by) => {
+        for (k += by; k > 0 && k < 5; k += by) if (!((o.x >> k) & 1)) return k;
+        return by < 0 ? 0 : 5;
+      };
+    o.n = o.late = 0;
+    if (o.has(3) == o.edge && o.has(4) == o.light) {
+      // (otherwise something waits for the next time the game is opened, and till then there is nothing to judge)
+      o.bad = late > 0.07 ? o.bad + 1 : 0;
+      o.good = late < 0.025 && !Q.cut && Q.refl ? o.good + 1 : 0;
+      let on = true;
+      if (o.b) {
+        // the last step is on trial
+        o.a += late;
+        o.an++;
+        on = o.an > 1;
+        if (on) {
+          const a = o.a / o.an;
+          if (Math.abs(Q.dpr - o.d) < 0.04 && (a > 0.75 * o.b || o.b - a < 0.04)) {
+            o.x |= 1 << o.l;
+            say(`step ${o.l} undone: ${(o.b * 100).toFixed(1)}% late before it, ${(a * 100).toFixed(1)}% with it`);
+          }
+          o.b = 0;
+        }
+      }
+      if (on && o.bad >= (o.l ? 1 : 2)) {
+        const k = free(o.l, 1);
+        if (k < 5) {
+          o.l = k;
+          if (k > 1) Object.assign(o, { b: late, a: 0, an: 0, d: Q.dpr });
+          if (o.up) o.w = Math.min(32, o.w * 2);
+          o.up = 0;
+        }
+      } else if (on && o.good >= o.w && o.l > 0) {
+        o.l = free(o.l, -1);
+        o.up = 1;
+        if (!o.l) o.x = 0;
+      }
+      if (o.l != was) {
+        o.good = o.bad = 0;
+        say(`step ${was} -> ${o.l}`);
+      }
     }
     try {
-      const { l, w, up, good, bad } = SLOW;
-      if (l || up || bad || localStorage.getItem('dangle-slow')) localStorage.setItem('dangle-slow', JSON.stringify({ l, w, up, good, bad }));
+      const { l, w, up, good, bad, x, b, a, an, d } = o;
+      if (l || up || bad || localStorage.getItem('dangle-slow')) localStorage.setItem('dangle-slow', JSON.stringify({ l, w, up, good, bad, x, b, a, an, d }));
     } catch {}
   }
   // Screens tick at a fixed beat and a frame is on show for whole beats, so motion steps by whole beats too. The clock's own reading wobbles:
@@ -9394,7 +9484,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
         cut.live = false;
         // and here too the puck lies at centre and you skate on to it, only shorter. With a tip to read he starts from further back, at the same pace as ever: time to read it with
         // nothing slowed down (he used to skate the short way at a third of the pace, and then had to leap up to speed at the puck: "It feels a bit weird")
-        S.pre = lead() ? 1.45 : 0.72;
+        S.pre = lead() ? 1.6 : 0.72;
         keep(S, PRE.S);
         keep(gl, PRE.gl);
         if (gl.vis) keep(gl.vis, PRE.vis);
@@ -9776,7 +9866,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     };
   })();
   await breathe();
-  if (LITE[1] || SLOW.start >= 4) slim(); // (in its own time: the picture is the same either way)
+  if (LITE[1] || SLOW.light) slim(); // (in its own time: the picture is the same either way)
   lean();
   await breathe();
   if (!calm && $('home').animate) glints();

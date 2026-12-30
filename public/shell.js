@@ -158,7 +158,7 @@
         shoot: ['up', '<b>Flick up and let go</b> to shoot'],
         drag: ['zig', '<b>Drag side to side</b> to dangle'],
         toe: ['toe', '<b>Pull back</b> to toe drag'],
-        fake: ['hold', '<b>Flick up and hold</b> to fake'],
+        fake: ['hold', '<b>Flick up and hold</b><br>to fake a shot'],
         wide: ['wide', '<b>Move thumb to one side</b><br>to go wide'],
         top: ['top', '<b>Flick harder</b> to go top shelf'],
         aim: ['aim', '<b>Flick to a side</b> to pick a corner'],
@@ -255,7 +255,7 @@
       // and it does
       go(h, fromTitle) {
         gone();
-        if (next) show(h, next, fromTitle ? 720 : 300, fromTitle ? 2000 : 1800);
+        if (next) show(h, next, fromTitle ? 760 : 380, fromTitle ? 2150 : 1950);
         next = '';
       },
       // the result is in

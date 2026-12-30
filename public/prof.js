@@ -180,7 +180,7 @@
     const { Q } = x,
       o = x.o;
     let s = '';
-    if (Q.dpr != o.d) s += `sharpness ${o.d} -> ${Q.dpr} (${Q.dpr > o.d ? 'given back: less of it changed nothing, the phone itself holds this pace' : Q.cut ? `frames took ${Q.was.toFixed(1)} ms on average over half a second, ${Q.slow} of 30 over 22 ms` : 'taken over from the other rink'}) `;
+    if (Q.dpr != o.d) s += `sharpness ${o.d} -> ${Q.dpr} (${Q.dpr > o.d && performance.now() - (Q.up?.at || -1e9) < 500 ? 'a step back up: smooth for a while' : Q.dpr > o.d ? 'given back: less of it changed nothing, the phone itself holds this pace' : Q.cut ? `frames took ${Q.was.toFixed(1)} ms on average over half a second, ${Q.slow} of 30 over 22 ms` : 'taken over from the other rink'}) `;
     if (Q.refl != o.r) s += 'reflections given up (still slow at the lowest sharpness) ';
     if (Q.half != o.h) s += `settles for every other beat of a ${(1000 / Q.half).toFixed(0)} Hz screen (over a quarter of the frames late, two seconds running) `;
     if (Q.q && Math.abs(Q.q - o.q) > 0.4) s += `screen beat ${(1000 / Q.q).toFixed(1)} a second `;
@@ -384,7 +384,7 @@
     p('HOW THE GAME JUDGED THE PHONE');
     for (const [t, e, s] of lines) p(`${s1(t)} ${e}: ${s}`);
     const sl = window.DANGLESLOW;
-    if (sl) p(`savings for a slow device: step ${sl.l} of 4 (this visit opened at ${sl.start}); this round ${sl.late} late of ${sl.n}; smooth rounds running ${sl.good} of the ${sl.w} for a step back, slow ones ${sl.bad}`);
+    if (sl) p(`savings for a slow device: step ${sl.l} of 4${sl.x ? ` (of no use here: ${[2, 3, 4].filter((k) => (sl.x >> k) & 1).join(', ')})` : ''}${sl.b ? ' (the last one on trial)' : ''}, edges ${sl.edge ? 'plain' : 'smooth'}, shapes ${sl.light ? 'light' : 'full'}; this round ${sl.late} late of ${sl.n}; smooth rounds running ${sl.good} of the ${sl.w} for a step back, slow ones ${sl.bad}`);
     for (const h of hosts) if (h.x) p(`now ${h.era}: sharpness ${h.x.Q.dpr}, reflections ${h.x.Q.refl ? 'on' : 'off'}, beat ${h.x.Q.q ? (1000 / h.x.Q.q).toFixed(1) + ' a second' : 'not measured'}${h.x.Q.half ? ', every other beat' : ''}${h.x.Q.held ? ', pace held by the phone' : ''}`);
     try {
       p('kept from today: ' + (localStorage.getItem('dangle-q3') || 'nothing') + '; both rinks at once: ' + (localStorage.getItem('dangle-two') || 'no trouble'));
