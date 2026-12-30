@@ -9175,7 +9175,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
       const bz = S.bz,
         pz = S.pz,
         // (a rush with a tip: he skates up to the puck at half the pace while it is read, S.lag 1, and is up to speed as he gets there; sideways he goes as always)
-        back = (S.pre = Math.max(0, S.pre - dt * (S.wk = S.lag ? mix(1, 0.5, smooth(0.06, 0.42, S.pre)) : 1))) * PRE.v;
+        back = (S.pre = Math.max(0, S.pre - dt * (S.wk = S.lag ? mix(1, 0.37, smooth(0.06, 0.42, S.pre)) : 1))) * PRE.v;
       S.t += dt;
       if (S.pa) nearing(dt);
       S.bz += back;
@@ -9310,7 +9310,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
   await breathe();
   const cv = $('c');
   await breathe();
-  const lead = () => window.DANGLE?.tips?.lead(!S.user || !S.shots) || 0; // the page may have a tip for this rush: 1, he takes it a bit slower up to the puck while it is read
+  const lead = () => window.DANGLE?.tips?.lead(S.shots) || 0; // the page may have a tip for this rush: 1, he takes it a bit slower up to the puck while it is read
   function takeOver() {
     if (!S.user) {
       cut.z = gl.z;

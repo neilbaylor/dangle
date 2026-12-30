@@ -151,9 +151,8 @@
         wide: ['g', '<path d="M30 53C2 44 4 20 34 12M22 6L36 11.5L27 24"/>'],
         top: ['r', '<path d="M12 50V14H48V50M12 28H48"/><path d="M24 14V50M36 14V50" stroke-width="2.5"/>'],
         aim: ['r', '<path d="M30 52C30 36 24 26 14 16M12 30V14H28M34 40C36 32 40 26 47 20" />'],
-        slide: ['b', '<path d="M50 22H12M23 11L12 22L23 33M12 44H34"/>'],
-        poke: ['r', '<path d="M12 12L48 48M48 12L12 48"/>'],
         mix: ['p', '<path d="M8 18H18C34 18 28 42 44 42H52M44 33L53 42L44 51M8 42H18C22 42 24 40 26 37M35 23C37 20 40 18 44 18H52M44 9L53 18L44 27"/>'],
+        again: ['g', '<path d="M46 20A20 20 0 1 0 50 34M47 7V21H33"/>'],
         better: ['y', '<path d="M10 46L24 32L33 40L50 17M37 16H51V30"/>'],
       },
       T = {
@@ -161,14 +160,12 @@
         drag: ['zig', '<b>Drag side to side</b> to dangle'],
         toe: ['toe', '<b>Pull back</b> to toe drag'],
         fake: ['hold', '<b>Flick up and hold</b> to fake'],
-        wide: ['wide', '<b>Hold wide</b> to go around him'],
+        wide: ['wide', '<b>Move thumb to one side</b><br>to go wide'],
         top: ['top', '<b>Flick harder</b> to go top shelf'],
         aim: ['aim', '<b>Flick to a side</b> to pick a corner'],
-        slide: ['slide', '<b>Shoot</b> while he\u2019s sliding'],
-        high: ['top', '<b>Go high</b> when he\u2019s down'],
-        poke: ['poke', '<b>Too close!</b> He\u2019ll poke it away'],
         mix: ['mix', '<b>Mix it up.</b> He remembers'],
-        goalie: ['better', '<b>He\u2019s learning.</b> Tap logo to reset'],
+        goalie: ['better', '<b>He\u2019s learning,</b><br>switch up your moves'],
+        reset: ['again', '<b>To reset the goalie,</b><br>tap Dangle logo'],
       },
       FIRST = [3, 5, 8], // which of your rushes ever have one, to begin with: none before the third, never two running
       MOST = 3, // times ever, each
@@ -177,6 +174,7 @@
       last = null, // what the last rush was
       hist = [], // the last few since the opening screen
       next = '',
+      v = 0, // rushes since the opening screen, the ones he stopped before a shot too
       el = null,
       tm = [];
     try {
@@ -214,24 +212,23 @@
       );
     };
     // the tip for the rush about to start, or none
-    const pick = () => {
+    const pick = (shots) => {
       const c = (id) => m.c[id] || 0,
         l = last,
-        n = AE.n + 1, // this one, counted from the opening screen: the goalie learns by these, and going home resets him
+        n = shots + 1, // this one, by the number on the scoreboard: the goalie learns by these, and going home resets him
         since = m.n - m.last,
         done = (k) => (m.d[k] || 0) >= 2;
-      if (m.n < 3 || n < 3 || since < 2 || (m.n <= 8 && !FIRST.includes(m.n))) return;
+      if (m.n < 3 || v < 3 || since < 2 || (m.n <= 8 && !FIRST.includes(m.n))) return;
       // he gets better: about the 10th shot and about the 20th
       const g = n >= 20 && n < 25 ? 2 : n >= 10 && n < 15 ? 1 : 0;
       if (g && m.g != g && c('goalie') < 4) return (m.g = g), 'goalie';
       if (m.n > 8 && since < APART) return;
+      if (n >= 12 && c('reset') < Math.min(c('goalie'), MOST)) return 'reset'; // the next one after that one: how to start him over
       const no = (k, q) => !done(k) && !hist.slice(-q).some((r) => r[k]),
         save = l && l.k == 'save',
         // in order of how well they fit what just happened
         fit = [
           l && !l.shot && 'shoot', // he had it taken off him without ever letting one go
-          l && l.why == 'poke' && 'poke',
-          save && l.fake && l.y < 0.55 && 'high',
           l && !l.moves && !l.toe && 'drag',
           l && l.same && 'mix',
           save && l.y < 0.45 && 'top',
@@ -239,10 +236,9 @@
           no('toe', 3) && 'toe',
           no('fake', 4) && 'fake',
           no('wide', 3) && 'wide',
-          save && 'slide',
         ].filter((id) => id && c(id) < (id == 'shoot' && m.d.shot >= 2 ? 0 : MOST)),
         // nothing that fits: whichever of the general ones has been seen least
-        any = ['slide', 'mix', 'top', 'aim', 'high'].filter((id) => c(id) < MOST);
+        any = ['mix', 'top', 'aim'].filter((id) => c(id) < MOST);
       return (fit.length ? fit : any).sort((a, b) => c(a) - c(b))[0];
     };
     return {
@@ -251,9 +247,10 @@
       try: (id, stay) => live && show(live, id, 0, stay || 4000), // (for the checks)
       gone,
       // the game asks as a rush is about to set off: whether to take it slower up to the puck (1) or not (0). It is also when the tip is chosen
-      lead() {
+      lead(shots) {
         m.n++;
-        next = pick() || '';
+        v++;
+        next = pick(shots) || '';
         if (next) (m.last = m.n), (m.c[next] = (m.c[next] || 0) + 1);
         keep();
         return next ? 1 : 0;
@@ -261,7 +258,7 @@
       // and it does
       go(h, fromTitle) {
         gone();
-        if (next) show(h, next, fromTitle ? 720 : 300, fromTitle ? 1600 : 1400);
+        if (next) show(h, next, fromTitle ? 720 : 300, fromTitle ? 1950 : 1750);
         next = '';
       },
       // the result is in
@@ -277,7 +274,7 @@
         gone();
         hist = [];
         last = null;
-        m.g = 0;
+        v = m.g = 0;
       },
     };
   })();
