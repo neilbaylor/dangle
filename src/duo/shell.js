@@ -243,7 +243,7 @@
       ids: Object.keys(T),
       try: (id, stay) => live && show(live, id, 0, stay || 4000), // (for the checks)
       gone,
-      // the game asks as a rush is about to set off: whether to take it slower up to the puck (1) or not (0). It is also when the tip is chosen
+      // the game asks as a rush is about to set off: whether to start from further back, for the time to read a tip (1), or not (0). It is also when the tip is chosen
       lead(shots) {
         m.n++;
         v++;

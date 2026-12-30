@@ -43,20 +43,22 @@ const root = host.root,
     SKIN = '#e8b48c';
 
   // ---------- renderer ----------
-  // A slow device saves on three things by itself: no edge smoothing, only the goalie, the net and the puck in the ice, and lighter shapes (lite.js), and a late frame is caught up over the next few (his tablet: one frame in six came late, with either of these one in
-  // twelve to sixteen). It is slow when more than 7 in 100 frames of 900 in play miss the screen's beat. The ice changes at the next rush, the edges and shapes the next time the game is opened (that is
-  // settled when the 3D starts), and it is remembered for 30 days. Both rinks share it. #lite0 in the address: never; any other #lite: only what is asked for.
+  // A slow device saves by itself, one step at a time, and takes a step back when it goes well: 1 a late frame is caught up over the next few, 2 only the goalie, the net and the puck in the ice,
+  // 3 no edge smoothing, 4 lighter shapes (lite.js). 1 and 2 change with the next rush, 3 and 4 the next time the game is opened (they are settled when the 3D starts), and until then nothing more
+  // is changed that way. How it is judged: slowly(). l the step, start the one this visit opened with, w how many smooth rounds a step back takes. Both rinks share it, and it is remembered.
+  // #lite0 in the address: never; any other #lite: only what is asked for.
   const SLOW = (window.DANGLESLOW ||= (() => {
-    let on = false;
+    const o = { l: 0, w: 4, up: 0, good: 0, bad: 0 };
     try {
-      const q = JSON.parse(localStorage.getItem('dangle-q3') || '{}'); // (sharpness had to go below 1 today: that says it too)
-      on = Date.now() - (+localStorage.getItem('dangle-slow') || 0) < 30 * 864e5 || (q.d <= 0.85 && Date.now() - q.t < 864e5);
+      const k = JSON.parse(localStorage.getItem('dangle-slow') || '{}');
+      if (typeof k == 'number') o.l = 4; // (as it was noted before there were steps)
+      else for (const q in o) if (k[q] >= 0) o[q] = +k[q];
     } catch {}
-    if (/\blite/.test(location.hash)) on = false;
-    return { on, ice: on, n: 0, late: 0 };
+    if (/\blite/.test(location.hash)) o.l = 0;
+    return Object.assign(o, { l: Math.min(4, o.l), start: Math.min(4, o.l), ice: o.l >= 2, n: 0, late: 0 });
   })());
   await breathe();
-  const R = new T.WebGLRenderer({ canvas: $('c'), antialias: !SLOW.on && !/\blite(?!\d)|\blite\d*3/.test(location.hash), powerPreference: 'high-performance' });
+  const R = new T.WebGLRenderer({ canvas: $('c'), antialias: SLOW.start < 3 && !/\blite(?!\d)|\blite\d*3/.test(location.hash), powerPreference: 'high-performance' });
   await breathe();
   R.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
   await breathe();
@@ -473,7 +475,7 @@ diffuseColor.rgb=c;}`,
   // test links: words after the # of the address (the pictures are painted in ordinary memory, which saved seconds of loading on slow Android tablets in Neil's other game; #gpu2d paints them the old way, to compare; #sharp2: up to 2 points of picture per point of screen, not 1.8)
   const link = (w) => new RegExp('\\b' + w + '\\b').test(location.hash);
   // savings for slow devices, on trial: #lite1 fewer shapes, #lite2 only the goalie and the net in the ice, #lite3 no edge smoothing, #lite5 late frames
-  // caught up gently. Several at once: #lite15. All: #lite (1, 2, 3 and 5 come on by themselves where they are needed: SLOW)
+  // caught up gently. Several at once: #lite15. All: #lite (1, 2, 3 and 5 come on by themselves, one at a time, where they are needed: SLOW)
   const lite = (n) => {
     const m = location.hash.match(/\blite(\d*)/);
     return !!m && (!m[1] || m[1].includes(n));
@@ -6294,14 +6296,13 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     if (g) e.classList.add('hit');
   }
   function reset() {
-    SLOW.ice = SLOW.on;
+    SLOW.ice = SLOW.l >= 2;
     for (const o of [S, gl]) for (const k in o) if (k[0] == '_') o[k] = 0;
     for (let o = 6; o < SW.length; o += 10) SW[o] = 0;
     snowM.geometry.setDrawRange(0, 0); // none left lying about on the opening screen either
     S.wait = false;
     tellT = -9;
-    S.pre = S.lag = 0;
-    S.wk = 1; // the pace of the skate up to the puck
+    S.pre = 0;
     S.fk = S.fq = S.fo = S.fl = S.fb = S.kg = S.kk = S.fw = S.ft = S.fv = S.fu = S._fv = S._fu = S.fc = S.fd = S._fc = S._fd = S.fa = S.fs = S._fs = S.cl = S._cl = 0;
     S.pa = 0;
     cut.k = 1;
@@ -7924,7 +7925,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     sp(S, 'opn', on ? clamp((S.px - S.bx) / GLD.w - GLD.fh * S.hand, -1, 1) : 0, on ? GLD.k : 2, dt); // (he shoots from the stance he was in: it is let go of slowly)
     // long pushes up the ice, then feet apart and on the edges once there is a goalie to beat
     sp(S, 'go', on ? smooth(6.5, 10.5, S.bz - gl.z) * (1 - S.busy * 0.35) : 0, on ? 6 : 9, dt);
-    stride += dt * S.wk * mix(STR.fast, 5.7, smooth(4.2, 8.6, S.v)) * (S.go > 0.02 || legs[0].g + legs[1].g > 0.02 ? 1 : 0); // short quick strides off the mark, long ones at speed
+    stride += dt * mix(STR.fast, 5.7, smooth(4.2, 8.6, S.v)) * (S.go > 0.02 || legs[0].g + legs[1].g > 0.02 ? 1 : 0); // short quick strides off the mark, long ones at speed
     // a push once begun is finished: each leg keeps the drive it set off with until it is back under him, and sets off again only from far enough out to be home before he is on the goalie (g0..g1 m);
     // so the last stride into the glide is a whole one, not a row of smaller and smaller ones. (Under the hip nothing of the stride shows, so the drive can change there unseen.)
     for (const o of legs) {
@@ -8766,20 +8767,35 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
       localStorage.setItem('dangle-q3', JSON.stringify({ d: Q.dpr, t: Date.now() }));
     } catch {}
   }
-  // Is this a slow device? (what follows from it: SLOW, by the renderer)
+  // Is this a slow device? Counted in rounds of 900 frames in play. Slow: more than 7 in 100 late; two such rounds running make the first step, one is enough for each after it.
+  // Smooth: fewer than 2.5 in 100, at full sharpness; so many of those running (w) and it goes one step back up. If that does not hold, the next try takes twice as many.
   function slowly(ms) {
-    if (SLOW.on || !S.user || S.mode != 'play' || !Q.q || Q.n < 0 || ms > 120 || performance.now() - Q.tap < 130 || /\blite/.test(location.hash)) return;
+    if (!S.user || S.mode != 'play' || !Q.q || Q.n < 0 || ms > 120 || performance.now() - Q.tap < 130 || /\blite/.test(location.hash)) return;
     SLOW.n++;
     if (ms > 1.5 * Math.max(Q.q, 2 * (Q.half || 0))) SLOW.late++;
     if (SLOW.n < 900) return;
-    if (SLOW.late > 63) {
-      SLOW.on = true;
-      try {
-        localStorage.setItem('dangle-slow', Date.now());
-      } catch {}
-      window.DANGLE?.prof?.event(`slow device: ${SLOW.late} of ${SLOW.n} frames late, saves from the next rush on`);
-    }
+    const late = SLOW.late / SLOW.n,
+      was = SLOW.l,
+      waits = (SLOW.l > 2 || SLOW.start > 2) && SLOW.l != SLOW.start ? Math.sign(SLOW.l - SLOW.start) : 0; // a step that only shows the next time it is opened: 1 down, -1 up
     SLOW.n = SLOW.late = 0;
+    SLOW.bad = late > 0.07 ? SLOW.bad + 1 : 0;
+    SLOW.good = late < 0.025 && !Q.cut && Q.refl ? SLOW.good + 1 : 0;
+    if (SLOW.bad >= (SLOW.l ? 1 : 2) && SLOW.l < 4 && waits < 1) {
+      SLOW.l++;
+      if (SLOW.up) SLOW.w = Math.min(32, SLOW.w * 2);
+      SLOW.up = 0;
+    } else if (SLOW.good >= SLOW.w && SLOW.l > 0 && waits > -1) {
+      SLOW.l--;
+      SLOW.up = 1;
+    }
+    if (SLOW.l != was) {
+      SLOW.good = SLOW.bad = 0;
+      window.DANGLE?.prof?.event(`savings: step ${was} -> ${SLOW.l} (${Math.round(late * 1000) / 10}% late)`);
+    }
+    try {
+      const { l, w, up, good, bad } = SLOW;
+      if (l || up || bad || localStorage.getItem('dangle-slow')) localStorage.setItem('dangle-slow', JSON.stringify({ l, w, up, good, bad }));
+    } catch {}
   }
   // Screens tick at a fixed beat and a frame is on show for whole beats, so motion steps by whole beats too. The clock's own reading wobbles:
   // what it is ahead or behind is carried over, so a frame noted late and the next one early still move the same distance. The beat is measured, not assumed.
@@ -9262,8 +9278,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     if (S.pre > 0) {
       const bz = S.bz,
         pz = S.pz,
-        // (a rush with a tip: he skates up to the puck at half the pace while it is read, S.lag 1, and is up to speed as he gets there; sideways he goes as always)
-        back = (S.pre = Math.max(0, S.pre - dt * (S.wk = S.lag ? mix(1, 0.37, smooth(0.06, 0.42, S.pre)) : 1))) * PRE.v;
+        back = (S.pre = Math.max(0, S.pre - dt)) * PRE.v;
       S.t += dt;
       if (S.pa) nearing(dt);
       S.bz += back;
@@ -9398,7 +9413,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
   await breathe();
   const cv = $('c');
   await breathe();
-  const lead = () => window.DANGLE?.tips?.lead(S.shots) || 0; // the page may have a tip for this rush: 1, he takes it a bit slower up to the puck while it is read
+  const lead = () => window.DANGLE?.tips?.lead(S.shots) || 0; // the page may have a tip for this rush: 1, and he starts from further back so that there is time to read it
   function takeOver() {
     if (!S.user) {
       cut.z = gl.z;
@@ -9417,7 +9432,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
         keep(S, PRE.S);
         keep(gl, PRE.gl);
         if (gl.vis) keep(gl.vis, PRE.vis);
-        S.lag = lead();
+        lead();
         S.cheer = Math.max(S.cheer, 0.2); // and the building stirs
       }
     } else if (S.wait) {
@@ -9436,11 +9451,12 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
         cut.d = 0.42;
         cut.w = 9;
         cut.live = false;
-        S.pre = 0.72; // and here too the puck lies at centre and you skate on to it, only shorter
+        // and here too the puck lies at centre and you skate on to it, only shorter. With a tip to read he starts from further back, at the same pace as ever: time to read it with
+        // nothing slowed down (he used to skate the short way at a third of the pace, and then had to leap up to speed at the puck: "It feels a bit weird")
+        S.pre = lead() ? 1.45 : 0.72;
         keep(S, PRE.S);
         keep(gl, PRE.gl);
         if (gl.vis) keep(gl.vis, PRE.vis);
-        S.lag = lead();
       } else cv.animate?.([{ opacity: 0.2 }, { opacity: 1 }], { duration: 300, easing: 'ease-out' }); // a soft cut to the next rush
     }
     SND && SND('go');
@@ -9819,7 +9835,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     };
   })();
   await breathe();
-  if (LITE[1] || SLOW.on) slim(); // (in its own time: the picture is the same either way)
+  if (LITE[1] || SLOW.start >= 4) slim(); // (in its own time: the picture is the same either way)
   lean();
   await breathe();
   if (!calm && $('home').animate) glints();
@@ -9858,7 +9874,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
       slowly(gap);
       sm = beat(gap);
       let dt = sm;
-      if ((LITE[5] || SLOW.on) && Q.q) {
+      if ((LITE[5] || SLOW.l >= 1) && Q.q) {
         // a late frame moves the picture on by little more than a usual one, and what is owed is made up over the next few: the stick slides through a hitch, it does not jump
         owe = owe + dt > 0.1 ? 0 : owe + dt;
         if (owe) owe -= dt = Math.min(owe, Math.max((Q.q / 1000) * 1.25, owe * 0.6));
