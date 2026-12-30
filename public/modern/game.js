@@ -43,7 +43,7 @@ const root = host.root,
     SKIN = '#e8b48c';
 
   // ---------- renderer ----------
-  const R = new T.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
+  const R = new T.WebGLRenderer({ canvas: $('c'), antialias: !/\blite(?!\d)|\blite\d*3/.test(location.hash), powerPreference: 'high-performance' });
   await breathe();
   R.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
   await breathe();
@@ -459,6 +459,13 @@ diffuseColor.rgb=c;}`,
   };
   // test links: words after the # of the address (the pictures are painted in ordinary memory, which saved seconds of loading on slow Android tablets in Neil's other game; #gpu2d paints them the old way, to compare; #sharp2: up to 2 points of picture per point of screen, not 1.8)
   const link = (w) => new RegExp('\\b' + w + '\\b').test(location.hash);
+  // savings for slow devices, on trial: #lite1 fewer shapes, #lite2 only the goalie and the net in the ice, #lite3 no edge smoothing, #lite4 one sharpness for good, #lite5 late frames
+  // caught up gently. Several at once: #lite145. All: #lite
+  const lite = (n) => {
+    const m = location.hash.match(/\blite(\d*)/);
+    return !!m && (!m[1] || m[1].includes(n));
+  },
+    LITE = [0, 1, 2, 3, 4, 5].map(lite);
   await breathe();
   const canvasTex = (w, h, f) => {
     const c = document.createElement('canvas');
@@ -6221,7 +6228,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     S.wait = false;
     tellT = -9;
     S.pre = S.lag = 0;
-    S.wk = 1; // how much of the skate-up is under way: 0 while he waits at centre
+    S.wk = 1; // the pace of the skate up to the puck
     S.fk = S.fq = S.fo = S.fl = S.fb = S.kg = S.kk = S.fw = S.ft = S.fv = S.fu = S._fv = S._fu = S.fc = S.fd = S._fc = S._fd = S.fa = S.fs = S._fs = S.cl = S._cl = 0;
     S.pa = 0;
     cut.k = 1;
@@ -7043,11 +7050,14 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     }
     return { o, p, I, L };
   }
+  await breathe();
+  const solidify = () =>
+    solids.length ||
+    G.traverse((o) => {
+      if (o.isMesh && o.material !== ink) solids.push(patches(o));
+    });
   function solid(x, y, z) {
-    if (!solids.length)
-      G.traverse((o) => {
-        if (o.isMesh && o.material !== ink) solids.push(patches(o));
-      });
+    solidify();
     sim.updateWorldMatrix(true, false);
     G.updateMatrixWorld(true);
     const x1 = outX(S.px, S.pz),
@@ -8608,13 +8618,13 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
   try {
     q0 = JSON.parse(localStorage.getItem('dangle-q3') || '{}');
   } catch {}
-  const Q = { dpr: Math.min(devicePixelRatio || 1, (Date.now() - (q0.t || 0) < 864e5 && q0.d && Math.min(1.8, q0.d + 0.25)) || (link('sharp2') ? 2 : 1.8)), refl: true, deep: false, floor: false, n: -45, sum: 0, base: 16.7, q: 0, e: 0, off: 0, gaps: [], half: 0, fast: 0, tap: -1e4, seen: 0, miss: 0, held: 0, full: 0, cut: false, back: false, was: 0, slow: 0, hi: 0, twice: false, bad: false }; // the first moments after loading don't count; a slow day is forgotten the next
+  const Q = { dpr: LITE[4] ? Math.min(devicePixelRatio || 1, 1) : Math.min(devicePixelRatio || 1, (Date.now() - (q0.t || 0) < 864e5 && q0.d && Math.min(1.8, q0.d + 0.25)) || (link('sharp2') ? 2 : 1.8)), refl: true, deep: false, floor: false, n: -45, sum: 0, base: 16.7, q: 0, e: 0, off: 0, gaps: [], half: 0, fast: 0, tap: -1e4, seen: 0, miss: 0, held: 0, full: 0, cut: false, back: false, was: 0, slow: 0, hi: 0, twice: false, bad: false }; // the first moments after loading don't count; a slow day is forgotten the next
   R.setPixelRatio(Q.dpr);
   // If the phone falls behind, give up sharpness at once, even mid-play: one resize is felt far less than a stutter. Never flips back mid-game.
   function pace(ms) {
     // Until the page has been touched for the first time the phone itself holds it to 30 a second (an embedded page nobody has touched yet: his reports show a steady 33 ms on
     // the opening screen however long he waits, and 60 the moment he taps). That says nothing about the picture, so nothing is judged before the first touch.
-    if (!Q.met) return;
+    if (!Q.met || LITE[4]) return; // (#lite4: it stays as sharp as it began)
     if (ms < 90 && performance.now() - Q.tap < 130) return; // an iPhone drops a frame or two as a thumb lands, however light the picture is: not the picture's fault, so it doesn't count
     if (ms > 120) return void (Q.n = Math.min(Q.n, -3)); // came back from another app, or a one-off hiccup (a longer grace already given stands)
     if (Q.n < 0) return void (Q.n = Math.min(0, Q.n + ms / 16.7)); // a grace is a stretch of time (counted in sixtieths): not twice as long on a phone that runs at half the pace, nor half as long on a fast screen
@@ -8840,6 +8850,68 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
       o.onAfterShadow = () => (g.index = all);
     });
   }
+  // #lite1: the picture itself from lighter shapes too: fewer triangles over the same points, chosen so that form, colour and stripes stay put; most kept for your own gloves
+  // and stick, fewer for him, fewest for the ink line round things, which only shows at an edge.
+  async function slim() {
+    if (!window.MESHOPT)
+      await new Promise((ok) => {
+        const e = document.createElement('script');
+        e.src = 'lite.js';
+        e.onload = e.onerror = ok;
+        document.head.append(e);
+      });
+    const MO = window.MESHOPT;
+    if (!MO || !MO.supported) return;
+    await MO.ready;
+    solidify(); // what the puck hits stays his full shape: nothing about saves or goals may change
+    const seen = new Map(),
+      mine = new Set(),
+      all = [];
+    rig.traverse((o) => mine.add(o));
+    head.traverse((o) => (o.whole = true)); // his mask: a cage of thin bars has nothing to spare
+    scene.traverse((o) => o.whole || all.push(o));
+    for (const o of all) {
+      const g = o.geometry;
+      if (!o.isMesh || !g.index || g.index.count < 900 || !g.attributes.normal || o.material.transparent) continue;
+      const hull = o.material.side == T.BackSide && o.material.isShaderMaterial;
+      if (!o.isInstancedMesh && !hull && !o.material.isMeshToonMaterial) continue;
+      const [part, err] = o.isInstancedMesh ? [0.26, 0.09] : mine.has(o) ? (hull ? [0.22, 0.015] : [0.42, 0.007]) : hull ? [0.16, 0.03] : [0.32, 0.014],
+        k = g.uuid + part;
+      let e = seen.get(k);
+      if (!e) {
+        const A = g.attributes,
+          P = A.position,
+          N = P.count,
+          use = [['normal', 0.35], ...(hull ? [] : [['color', 1.6], ['uv', 1]])].filter(([n]) => A[n] && A[n].count == N),
+          w = use.flatMap(([n, q]) => Array(Math.min(3, A[n].itemSize)).fill(q)),
+          at = new Float32Array(N * w.length),
+          ps = new Float32Array(N * 3);
+        for (let i = 0; i < N; i++) {
+          ps[i * 3] = P.getX(i);
+          ps[i * 3 + 1] = P.getY(i);
+          ps[i * 3 + 2] = P.getZ(i);
+          let c = i * w.length;
+          for (const [n] of use) for (let d = 0; d < Math.min(3, A[n].itemSize); d++) at[c++] = A[n].getComponent(i, d);
+        }
+        const ix = new Uint32Array(g.index.array),
+          [few] = MO.simplifyWithAttributes(ix, ps, 3, at, w.length, w, null, Math.floor((ix.length * part) / 3) * 3, err);
+        e = new T.BufferGeometry();
+        for (const p in g) if (Object.hasOwn(g, p) && !Object.hasOwn(e, p)) e[p] = g[p]; // whatever the game has hung on it
+        e.userData = g.userData;
+        e.attributes = A;
+        e.setIndex(new T.BufferAttribute(N > 65535 ? few : new Uint16Array(few), 1));
+        if (!g.boundingSphere) g.computeBoundingSphere();
+        e.boundingSphere = g.boundingSphere;
+        e.boundingBox = g.boundingBox;
+        e.drawRange = g.drawRange;
+        seen.set(k, e);
+        await new Promise((ok) => setTimeout(ok));
+      }
+      if (e.index.count > 60) o.geometry = e;
+    }
+    light.length = 0; // (the reflection's own light shapes are worked out again, from these)
+    window.SLIMMED = true;
+  }
   // The ice only shows a reflection within 8 m of the camera (rf in its shader), so only the part of the mirror picture that such ice can read is drawn: everything
   // below the line where the ice is 8 m deep in the picture. How many rows of the mirror that is, the few the blur reaches over included.
   const mirrorRows = () => {
@@ -9022,8 +9094,11 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
         ownWas[i] = own[i].visible;
         own[i].visible = false; // your own gloves always cover their reflection
       }
+      const rest = LITE[2] ? [...world.children.filter((o) => o !== sim && o !== net), rig, lower].filter((o) => o.visible) : 0; // #lite2: only him, the net and the puck
+      if (rest) for (const o of rest) o.visible = false;
       cam.layers.disable(1);
       R.render(scene, cam);
+      if (rest) for (const o of rest) o.visible = true;
       for (let i = 0; i < light.length; i++) light[i][0].geometry = light[i][1];
       for (let i = 0; i < own.length; i++) own[i].visible = ownWas[i];
       R.setRenderTarget(null);
@@ -9099,8 +9174,8 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     if (S.pre > 0) {
       const bz = S.bz,
         pz = S.pz,
-        // (a rush with a tip waits a moment at centre while it is read: S.lag seconds, and he pushes off over the last third of a second of them)
-        back = (S.pre = Math.max(0, S.pre - dt * (S.wk = S.lag > 0 ? 1 - smooth(0, 0.34, (S.lag = Math.max(0, S.lag - dt))) : 1))) * PRE.v;
+        // (a rush with a tip: he skates up to the puck at half the pace while it is read, S.lag 1, and is up to speed as he gets there; sideways he goes as always)
+        back = (S.pre = Math.max(0, S.pre - dt * (S.wk = S.lag ? mix(1, 0.5, smooth(0.06, 0.42, S.pre)) : 1))) * PRE.v;
       S.t += dt;
       if (S.pa) nearing(dt);
       S.bz += back;
@@ -9235,7 +9310,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
   await breathe();
   const cv = $('c');
   await breathe();
-  const lead = () => window.DANGLE?.tips?.lead(!S.user || !S.shots) || 0; // the page may have a tip for this rush, and asks for a moment to read it (s)
+  const lead = () => window.DANGLE?.tips?.lead(!S.user || !S.shots) || 0; // the page may have a tip for this rush: 1, he takes it a bit slower up to the puck while it is read
   function takeOver() {
     if (!S.user) {
       cut.z = gl.z;
@@ -9656,6 +9731,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     };
   })();
   await breathe();
+  if (LITE[1]) slim(); // (in its own time: the picture is the same either way)
   lean();
   await breathe();
   if (!calm && $('home').animate) glints();
@@ -9679,6 +9755,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     frame(1e-5); // one whole frame now, mirror and shadows included: the first one you see is like all the others
     lean();
     let last = 0,
+      owe = 0,
       sm = 0.0167;
     requestAnimationFrame(function loop(t) {
       if (Q.half && t - last < Q.half * 1.5) return void requestAnimationFrame(loop);
@@ -9691,7 +9768,12 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
       last = t;
       pace(gap);
       sm = beat(gap);
-      const dt = sm;
+      let dt = sm;
+      if (LITE[5] && Q.q) {
+        // a late frame moves the picture on by little more than a usual one, and what is owed is made up over the next few: the stick slides through a hitch, it does not jump
+        owe = owe + dt > 0.1 ? 0 : owe + dt;
+        if (owe) owe -= dt = Math.min(owe, Math.max((Q.q / 1000) * 1.25, owe * 0.6));
+      }
       if (!(still && !S.user && S.mode == 'play' && t > 400)) frame(dt);
       requestAnimationFrame(loop);
     });

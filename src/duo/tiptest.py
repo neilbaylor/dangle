@@ -18,8 +18,8 @@ with sync_playwright() as p:
         step();t+=25;a=tx();n=any_();y=z();most=max(most,n)
         if a and a not in r['w']: r['w'].append(a);r['on']=t
         if r['on'] and r['off'] is None and not n: r['off']=t
-        if p0 is None: p0=y[9]
-        if r['go'] is None and y[9]<p0-.05: r['go']=t
+        p0=y[9] if p0 is None else p0
+        if r['go'] is None and y[9]<p0-.02: r['go']=t
         if r['blue'] is None and y[9]==0 and y[8]<17.6: r['blue']=t
         if film and t%200==0 and t<=3800: M.append((t,shot()))
         if at(pg)=='wait': break
@@ -27,11 +27,11 @@ with sync_playwright() as p:
     pg.wait_for_timeout(500);pg.evaluate("V.start()");step(104);ok(e+': none on the opening screen',tx()==[])
     got=[]
     for k in range(1,9):
-      r=rush(k==2 and e=='modern');got.append(r['w'][0][0] if r['w'] else '');print('    rush',k,r)
-      if r['w']: ok('  one at a time, read at centre, gone before the blue line',r['most']==1 and len(r['w'])==1 and r['off']<r['blue'] and r['go']<r['off'],(r['go'],r['off'],r['blue']))
+      r=rush(k==3 and e=='modern');got.append(r['w'][0][0] if r['w'] else '');print('    rush',k,r)
+      if r['w']: ok('  one at a time, he keeps skating, gone before the blue line',r['most']==1 and len(r['w'])==1 and r['off']<r['blue'] and r['go']<200,(r['go'],r['off'],r['blue']))
       ok('  none after the shot',tx()==[])
-    ok('spread out',[bool(x) for x in got]==[False,True,True,False,True,False,False,True],got)
-    ok('the second is about the first (it was poked away, no shot)',got[1]=='Flick up and let go to shoot',got)
+    ok('spread out',[bool(x) for x in got]==[False,False,True,False,True,False,False,True],got)
+    ok('about the shot before (poked away, no shot)',got[2]=='Flick up and let go to shoot',got)
     pg.evaluate("DANGLE.tips.m.n=40;DANGLE.tips.m.last=30;DANGLE.tips.m.g=2");r=rush();ok('later on one that fits',len(r['w'])==1,r['w']);r=rush();ok('not two rushes running',not r['w'],r['w'])
     for i in pg.evaluate("DANGLE.tips.ids"):
       pg.evaluate(f"DANGLE.tips.try('{i}',9000)");step(16);I.append(shot());q=pg.evaluate("(()=>{const a=document.querySelector('.tips:not(.out) .tip').getBoundingClientRect();return [a.left,a.right,a.top,a.bottom].map(Math.round)})()");ok('  fits: '+i,q[0]>=8 and q[1]<=382,q)

@@ -138,9 +138,9 @@
   const pictures = (h, ms) => Promise.race([Promise.all([...h.root.querySelectorAll('img')].map((i) => i.decode?.().catch(() => {}))), wait(ms)]);
 
   // ---------------------------------------------------------------- tips
-  // A puck with a few words beside it, one at a time, at centre ice as a rush is about to set off: he waits a moment while it is read (the game asks for the pause: lead),
-  // pushes off while it is still up, and it has dropped away before the blue line. The very first rush has none: the second's is about how the first went, the third's about
-  // the second, then they spread out to one every now and then, each only a few times ever, and a move you already do is not taught any more. The phone keeps the count.
+  // A puck with a few words beside it, one at a time, at centre ice as a rush is about to set off: he skates up to the puck a bit slower while it is read (the game asks: lead),
+  // and it has dropped away before the blue line. None on your first two rushes and never on two running; it is about
+  // the shot you just took, and they spread out to one every now and then, each only a few times ever, and a move you already do is not taught any more. The phone keeps the count.
   // Words in <b> stand out. (#tips in the address starts the count over, for trying them.)
   const TIP = (() => {
     const ic = {
@@ -168,9 +168,9 @@
         high: ['top', '<b>Go high</b> when he\u2019s down'],
         poke: ['poke', '<b>Too close!</b> He\u2019ll poke it away'],
         mix: ['mix', '<b>Mix it up.</b> He remembers'],
-        goalie: ['better', '<b>He\u2019s getting better.</b> Tap the logo to reset'],
+        goalie: ['better', '<b>He\u2019s learning.</b> Tap logo to reset'],
       },
-      FIRST = [2, 3, 5, 8], // which of your rushes ever have one, to begin with
+      FIRST = [3, 5, 8], // which of your rushes ever have one, to begin with: none before the third, never two running
       MOST = 3, // times ever, each
       APART = 5; // rushes from one tip to the next, once those are over
     let m = { n: 0, last: 0, c: {}, d: {} },
@@ -220,10 +220,10 @@
         n = AE.n + 1, // this one, counted from the opening screen: the goalie learns by these, and going home resets him
         since = m.n - m.last,
         done = (k) => (m.d[k] || 0) >= 2;
-      if (m.n < 2 || (m.n <= 8 && !FIRST.includes(m.n))) return;
+      if (m.n < 3 || since < 2 || (m.n <= 8 && !FIRST.includes(m.n))) return;
       // he gets better: about the 10th shot and about the 20th
       const g = n >= 20 && n < 25 ? 2 : n >= 10 && n < 15 ? 1 : 0;
-      if (g && m.g != g && c('goalie') < 4 && since >= 2) return (m.g = g), 'goalie';
+      if (g && m.g != g && c('goalie') < 4) return (m.g = g), 'goalie';
       if (m.n > 8 && since < APART) return;
       const no = (k, q) => !done(k) && !hist.slice(-q).some((r) => r[k]),
         save = l && l.k == 'save',
@@ -250,18 +250,18 @@
       ids: Object.keys(T),
       try: (id, stay) => live && show(live, id, 0, stay || 4000), // (for the checks)
       gone,
-      // the game asks as a rush is about to set off: how long to wait at centre (s). It is also when the tip is chosen
+      // the game asks as a rush is about to set off: whether to take it slower up to the puck (1) or not (0). It is also when the tip is chosen
       lead() {
         m.n++;
         next = pick() || '';
         if (next) (m.last = m.n), (m.c[next] = (m.c[next] || 0) + 1);
         keep();
-        return next ? 0.85 : 0;
+        return next ? 1 : 0;
       },
       // and it does
       go(h, fromTitle) {
         gone();
-        if (next) show(h, next, fromTitle ? 720 : 300, fromTitle ? 1850 : 1700);
+        if (next) show(h, next, fromTitle ? 720 : 300, fromTitle ? 1600 : 1400);
         next = '';
       },
       // the result is in

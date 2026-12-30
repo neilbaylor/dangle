@@ -383,6 +383,7 @@ for f in sorted(glob.glob('/home/claude/duo/music/*/*.mp3')):
 subprocess.run([sys.executable,'/home/claude/duo/lamps/gen.py'],check=True)
 # on a phone's home screen: the icons (icons/make.py) and what the phone needs to know to open the game as an app, upright and full screen
 os.makedirs(O+'icons',exist_ok=True)
+shutil.copyfile('/home/claude/hockey/lite.js',O+'lite.js') # (the slow-device trial, #lite1; not kept for offline)
 open(O+'robots.txt','w').write(f'User-agent: *\nAllow: /\n\nSitemap: {SITE}sitemap.xml\n')
 open(O+'sitemap.xml','w').write(f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>{SITE}</loc></url></urlset>\n')
 for _f in ('share-1200x630.png','icon-192.png','icon-512.png','icon-maskable-512.png','apple-touch-icon.png'): shutil.copyfile('/home/claude/duo/icons/'+_f,O+'icons/'+_f)
@@ -392,7 +393,7 @@ _p=open(O+'index.html').read();_k='env(safe-area-inset-top)';assert _p.count(_k)
 open(O+'index.html','w').write(_p.replace(_k,'var(--sat)')) # (the two definitions of it are written with a fallback, so they stay)
 # the build's name (a fingerprint of every file), the list the offline copy is made from, and the two files the update check reads
 import hashlib,json
-_F=sorted(os.path.relpath(os.path.join(d,f),O) for d,_,fs in os.walk(O) for f in fs if f not in('sw.js','version.json','robots.txt','sitemap.xml','share-1200x630.png') and not f.startswith('.'))
+_F=sorted(os.path.relpath(os.path.join(d,f),O) for d,_,fs in os.walk(O) for f in fs if f not in('sw.js','version.json','robots.txt','sitemap.xml','share-1200x630.png','lite.js') and not f.startswith('.'))
 _h=hashlib.sha1()
 for f in _F:_h.update(f.encode());_h.update(open(O+f,'rb').read())
 BUILD=_h.hexdigest()[:12]

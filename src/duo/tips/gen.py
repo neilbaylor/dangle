@@ -88,6 +88,7 @@ body:has(.look[data-on][data-era=vintage]) #inst{color:#241a14;background:#dca54
 .look[data-era=vintage] .tip i{color:#9cc3b0}.look[data-era=vintage] .tip i.r{color:#e08a72}.look[data-era=vintage] .tip i.y{color:#e3b45c}.look[data-era=vintage] .tip i.p{color:#d9c6a5}.look[data-era=vintage] .tip i.g{color:#a9c27c}
 .tip svg{width:21px;height:21px;display:block;fill:none;stroke:currentColor;stroke-width:5.5;stroke-linecap:round;stroke-linejoin:round}
 .tip span{margin-left:-15px;padding:6px 14px 6px 22px;background:var(--bg);color:var(--tx);border:2px solid var(--ed);box-shadow:0 0 0 2px var(--ou),0 5px 10px #0a162440;border-radius:0 99px 99px 0;font:700 14.5px/1.15 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;white-space:nowrap}.tip b{font-weight:800;color:var(--st)}
+.tip span:before{content:'TIP';display:inline-block;margin-right:7px;padding:2.5px 5px 2px 6px;border-radius:4px;background:var(--st);color:var(--bg);font-weight:900;font-size:10.5px;line-height:1;letter-spacing:.09em;vertical-align:1.5px}
 .tips.out .tip{animation:tipout .34s cubic-bezier(.5,0,.9,.55) both}
 @keyframes tipin{from{opacity:0;transform:translateY(-14px)}}@keyframes tipout{35%{opacity:1}to{opacity:0;transform:translateY(60px) rotate(5deg)}}
 @media(prefers-reduced-motion:reduce){@keyframes tipin{from{opacity:0}}@keyframes tipout{to{opacity:0}}}
