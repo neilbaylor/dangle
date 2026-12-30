@@ -258,7 +258,7 @@
       // and it does
       go(h, fromTitle) {
         gone();
-        if (next) show(h, next, fromTitle ? 720 : 300, fromTitle ? 1950 : 1750);
+        if (next) show(h, next, fromTitle ? 720 : 300, fromTitle ? 2000 : 1800);
         next = '';
       },
       // the result is in

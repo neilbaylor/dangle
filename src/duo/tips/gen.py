@@ -83,15 +83,16 @@ body:has(.look[data-on][data-era=vintage]) #inst{color:#241a14;background:#dca54
 @media(prefers-reduced-motion:reduce){#inst{transition:opacity .2s!important;transform:none!important}}
 /* tips: a puck with a few words (shell.js, TIP), small and up against the glass, clear of the ice. It drops in and falls away */
 .tips{--bg:#2350b8;--tx:#fff;--st:#ffe2a0;--ed:#f3f6f8;--ou:#14202b;position:absolute;left:0;right:0;top:calc(13.6% + var(--sat));z-index:4;display:flex;justify-content:center;pointer-events:none}.look[data-era=vintage] .tips{--bg:#f1e8d2;--tx:#2b1c13;--st:#2f5a41;--ed:#2f5a41;--ou:#f1e8d2}
-.tip{display:flex;align-items:center;max-width:calc(100% - 16px);animation:tipin .26s cubic-bezier(.2,.9,.3,1.15) both;will-change:transform,opacity}
+.tip{display:flex;align-items:center;max-width:calc(100% - 16px);animation:tipin .62s cubic-bezier(.16,1,.3,1) both;will-change:transform,opacity}
 .tip i{flex:none;width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 38% 30%,#3a434c,#171c22 62%);border:3.5px solid #0c1116;box-shadow:inset 0 0 0 2.5px #2b333b,0 5px 10px #0a162455;display:grid;place-items:center;z-index:1;color:#8fd0ff}.tip i.r{color:#ff8d84}.tip i.y{color:#ffc65a}.tip i.p{color:#c9b2ff}.tip i.g{color:#7fe0a8}
 .look[data-era=vintage] .tip i{color:#9cc3b0}.look[data-era=vintage] .tip i.r{color:#e08a72}.look[data-era=vintage] .tip i.y{color:#e3b45c}.look[data-era=vintage] .tip i.p{color:#d9c6a5}.look[data-era=vintage] .tip i.g{color:#a9c27c}
 .tip svg{width:32px;height:32px;display:block;fill:none;stroke:currentColor;stroke-width:5.5;stroke-linecap:round;stroke-linejoin:round}
 .tip span{margin-left:-20px;padding:8px 16px 8px 27px;background:var(--bg);color:var(--tx);border:2px solid var(--ed);box-shadow:0 0 0 2px var(--ou),0 5px 10px #0a162440;border-radius:0 99px 99px 0;font:700 min(16.5px,4.2vw)/1.15 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;white-space:nowrap}.tip b{font-weight:800;color:var(--st)}
 .tip span{display:flex;align-items:center}.tip em{flex:none;display:grid;place-items:center;height:1.2em;margin-right:.46em;padding:0 .36em;border-radius:.27em;background:var(--st)}.tip em svg{width:1.42em;height:.54em;fill:var(--bg);stroke:none}.tip u{text-decoration:none;display:block}.tip span:has(br){font-size:min(14.5px,3.8vw);padding-top:6px;padding-bottom:6px;border-radius:26px} /* the word TIP is drawn, not set in type: every phone's own font sits at another height, and it has to be in the very middle of its box */
+.tip span{animation:tipbar .6s .1s cubic-bezier(.16,1,.3,1) both} /* the puck settles in, and the words glide out from behind it */
 .tips.out .tip{animation:tipout .34s cubic-bezier(.5,0,.9,.55) both}
-@keyframes tipin{from{opacity:0;transform:translateY(-14px)}}@keyframes tipout{35%{opacity:1}to{opacity:0;transform:translateY(60px) rotate(5deg)}}
-@media(prefers-reduced-motion:reduce){@keyframes tipin{from{opacity:0}}@keyframes tipout{to{opacity:0}}}
+@keyframes tipin{from{opacity:0;transform:translateY(-16px) scale(.94)}}@keyframes tipbar{from{opacity:0;transform:translateX(-22px)}}@keyframes tipout{35%{opacity:1}to{opacity:0;transform:translateY(60px) rotate(5deg)}}
+@media(prefers-reduced-motion:reduce){@keyframes tipin{from{opacity:0}}@keyframes tipbar{from{opacity:0}}@keyframes tipout{to{opacity:0}}}
 @keyframes ldin{from{transform:translateY(-70vh) rotate(-3deg);opacity:0}}@media(prefers-reduced-motion:no-preference){#ld:not(.out):not(.held) .lb{animation:ldin .5s cubic-bezier(.2,.85,.3,1) backwards}}
 @media(prefers-reduced-motion:no-preference){.play #home{transition:opacity 0s .44s}.play #ui.fly:not(.again){transition:opacity .12s .46s,visibility 0s .58s}.play #ui.fly:not(.again) h1{animation:none!important}}
 #ui{--gb:3vh}@media(max-height:700px){#ui{--gb:2vh}}#ui.again{padding-bottom:calc(var(--gb) + env(safe-area-inset-bottom))}
