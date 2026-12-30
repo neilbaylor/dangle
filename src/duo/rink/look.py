@@ -1,12 +1,13 @@
-# a look at each clip: length, loudness over time, where the hits are (look.py)
-import numpy as np,glob,os
-from scipy.io import wavfile
-from scipy.signal import stft
-for f in sorted(glob.glob('/home/claude/sfx/src/*.wav')):
-    sr,x=wavfile.read(f);x=x.astype(np.float64)/32768;m=x.mean(1);n=sr//10
-    q=[np.sqrt((m[i:i+n]**2).mean()) for i in range(0,len(m)-n+1,n)];pk=np.abs(m).max()
-    e=np.convolve(np.abs(m),np.ones(220)/220,'same');d=np.diff(e[::220]);thr=max(d.max()*0.35,1e-4)
-    hits=[round(i*220/sr,2) for i in range(1,len(d)-1) if d[i]>thr and d[i]>=d[i-1] and d[i]>d[i+1]]
-    fq,t,Z=stft(m,sr,nperseg=2048);P=(np.abs(Z)**2).mean(1);cen=(fq*P).sum()/P.sum()
-    step=max(1,len(q)//40)
-    print('%-7s %5.2f s peak %.2f centre %4d Hz | level by %.1f s: %s | hits %s'%(os.path.basename(f)[:-4],len(m)/sr,pk,cen,step/10,' '.join('%d'%min(9,int(v/max(q)*9.99)) for v in q[::step]),hits[:14]))
+src=open('/home/claude/duo/test.py').read();exec(src[:src.index("def main():")])
+import io;from PIL import Image
+with sync_playwright() as p:
+  b=p.chromium.launch(args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']);I=[]
+  for era,w,h,isa,desk in(('modern',393,852,1,0),('vintage',390,664,0,0),('modern',375,553,0,0),('vintage',430,932,1,0),('modern',800,1180,0,0),('modern',1280,800,0,1),('vintage',844,390,0,0)):
+    c=b.new_context(viewport={'width':w,'height':h},screen={'width':w,'height':h},has_touch=not desk,is_mobile=not desk,device_scale_factor=1.5)
+    c.add_init_script(f"localStorage.setItem('dangle-era','{era}');"+("Object.defineProperty(navigator,'standalone',{get:()=>true})" if isa else ''))
+    pg=c.new_page();pg.set_default_timeout(120000);pg.goto(U+'#nosw-holdload');pg.wait_for_function("window.DANGLE&&parseInt(document.querySelector('#ld em')?.textContent)>=60");pg.wait_for_timeout(300);I.append(Image.open(io.BytesIO(pg.screenshot())).convert('RGB'));c.close()
+  b.close()
+H=560;I=[a.resize((round(a.width*H/a.height),H),Image.LANCZOS) if a.width<a.height else a.resize((560,round(a.height*560/a.width)),Image.LANCZOS) for a in I];o=Image.new('RGB',(sum(a.width+8 for a in I[:5]),H+370),'white');x=0
+for a in I[:5]: o.paste(a,(x,0));x+=a.width+8
+o.paste(I[5],(0,H+8));o.paste(I[6],(570,H+8));o.save('/tmp/m2/tt.jpg',quality=90)
+import os;os._exit(0)
