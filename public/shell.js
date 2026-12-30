@@ -206,7 +206,7 @@
             [i, w] = T[id];
           e.className = 'tips';
           e.setAttribute('role', 'status');
-          e.innerHTML = `<div class="tip"><i class="${ic[i][0]}"><svg viewBox="0 0 60 60" aria-hidden="true">${ic[i][1]}</svg></i><span>${w}</span></div>`;
+          e.innerHTML = `<div class="tip"><i class="${ic[i][0]}"><svg viewBox="0 0 60 60" aria-hidden="true">${ic[i][1]}</svg></i><span><em role="img" aria-label="Tip"><svg viewBox="0 0 26.3 10"><path fill-rule="evenodd" d="M0 0H9.4V2.6H6.2V10H3.2V2.6H0ZM11.6 0H14.6V10H11.6ZM17.2 0H22.2C24.9 0 26.3 1.4 26.3 3.5S24.9 7 22.2 7H20.2V10H17.2ZM20.2 2.4V4.7H21.8C22.8 4.7 23.3 4.3 23.3 3.55S22.8 2.4 21.8 2.4Z"/></svg></em><u>${w}</u></span></div>`;
           h.root.append(e);
           el = e;
           tm.push(setTimeout(gone, stay));

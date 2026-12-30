@@ -7,7 +7,7 @@ with sync_playwright() as p:
   b=p.chromium.launch(args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
   for e in ERAS:
     pg=page(b,390,760,1.5,init=CLOCK+f"localStorage.setItem('dangle-era','{e}');localStorage.setItem('dangle-two','2,'+Date.now())");I=[];M=[]
-    tx=lambda:pg.evaluate("[...document.querySelectorAll('.tips:not(.out) .tip span')].map(x=>x.textContent)")
+    tx=lambda:pg.evaluate("[...document.querySelectorAll('.tips:not(.out) .tip u')].map(x=>x.textContent)")
     any_=lambda:pg.evaluate("document.querySelectorAll('.tips').length");shot=lambda:pg.screenshot(timeout=120000);z=lambda:pg.evaluate("DANGLE.eye()")
     def step(n=1,ms=25):
       for _ in range(n): pg.evaluate(f"V.step({ms})")
