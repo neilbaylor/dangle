@@ -5559,7 +5559,7 @@ c=mix(c,mix(#6b5a46,#b0a184,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
             .add(tv(s * 0.2, -0.12, -0.18))
             .lerp((i ? tv(-0.105, -0.24, -0.27) : tv(-0.06, -0.38, -0.27)).applyMatrix4(o.matrix), 0.5)
             .lerp(tv(s * -0.05, 0.3, -0.26).add(h), lo);
-        skin(arms[i], sh, m, h);
+        gkArm(i, sh, m, h);
       }
       gl['w' + i] = want[i];
     });
@@ -5593,6 +5593,1212 @@ c=mix(c,mix(#6b5a46,#b0a184,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
       E.set(outX(E.x, E.z), outZ(E.x, E.z), Math.max(0, E.y - 0.04));
     }
     suit.pose();
+  }
+
+  // ---------- the goalie as he is shown ----------
+  // The play keeps the goalie it has always had: poseGoalie() stands him where saves are judged, and what the puck hits is tested against that pose (gkHit).
+  // What you see is worked out here, after it: a man with weight. He sits deep with his chest over his knees, his skates bite and push and glide, a deke takes his weight with it, beaten he
+  // stretches, topples, ends on his side or his heels, looks back at it and gathers himself up over one knee. Where the puck is about to meet him each part goes to where the play has it
+  // (see kmeet), so it is stopped by what you see stopping it and never goes in through him. Nothing here is read by the play. GKX.on = 0: he is drawn as he was before, to the last digit.
+  const GKX = (window.GKX = Object.assign({ on: 1 }, window.GKX));
+  await breathe();
+  const KN = [torso, head, pads[0], pads[1], thigh[0], thigh[1], mitt, block, gStick, gBlade],
+    kset = () => ({ P: KN.map(() => V()), Q: KN.map(() => new T.Quaternion()), L: [1, 1], A: [0, 1].map(() => [V(), V(), V()]) }),
+    KJ = kset(), // where the play has each part
+    KS = kset(), // where it is shown
+    KE = kset(); // where it was shown when a new rush was called for
+  const ktake = (K) => {
+      for (let i = 0; i < KN.length; i++) {
+        K.P[i].copy(KN[i].position);
+        K.Q[i].copy(KN[i].quaternion);
+      }
+      K.L[0] = thigh[0].scale.y;
+      K.L[1] = thigh[1].scale.y;
+    },
+    kput = (K) => {
+      for (let i = 0; i < KN.length; i++) {
+        KN[i].position.copy(K.P[i]);
+        KN[i].quaternion.copy(K.Q[i]);
+      }
+      thigh[0].scale.y = K.L[0];
+      thigh[1].scale.y = K.L[1];
+    };
+  // What is kept from frame to frame. X: the numbers of his pose, U: how fast each is going, T: where each is heading, W: how quickly, Z: how much it is held back (under 1 it swings past and settles).
+  // 0-2 hips, 3-5 chest (bow, turn, tip), 6-10 and 11-15 the pads when down (own side, ahead, lean, toe out, flare), 16 17 how far down on each leg, 18 19 pad lifted,
+  // 20-22 glove, 23-25 blocker, 26-28 head (turn, down, tilt), 29-31 blade of the stick (across, up, ahead), 32 33 stance: half width, hips' height; 34 the hands and board turned as the play has them; 35 36 toes out
+  const KOLD = ICEMSG ? 0 : 1, // the old barn: he stands up more, feet closer, and kicks at it rather than going down
+    KST = new Float64Array(37), // his stance, for when he gets back up into it
+    KX = 37,
+    K = {
+      X: new Float64Array(KX), U: new Float64Array(KX), T: new Float64Array(KX), W: new Float64Array(KX), Z: new Float64Array(KX),
+      on: false, run: -1, ph: '', t1: 0, m: 1, how: 0, wx: 0, wz: 0, wd: 0, vl: 0, va: 0, vz: 0, F: [0.45, -0.45], fu: [1, 1], ft: [0.2, 0.2], fl: [0, 0], cc: 0, ca: 0, w: 0, _w: 0, hx: 0, hy: 0, hz: 0, _hx: 0, _hy: 0, _hz: 0, nu: false, up: 0, rx: 0, rv: 0, nod: 0, shake: 0, la: -9, cn: 0, dl: 0, sl: 0, r0: 0.5, r1: 0.5, r2: 0.5, ex: 0, ez: 0, ey: 0, et: -99, hi: 0, pk: 0,
+    };
+  // The key poses, given for the side it happens on (m): p hips [toward m, up, ahead], t chest [bow, turn toward m, tip toward m], a the pad on that side and b the other one
+  // [out to its own side, ahead, lean, toe out and back, flare], A the hand on that side and B the other one [out to its own side, up, ahead]
+  const KP = {
+    fly: { p: [0, 0.47, -0.14], t: [0.34, 0, 0], a: [0.08, 0.1, -0.06, 0.06, 1.3], b: [0.08, 0.1, -0.06, 0.06, 1.3], A: [0.53, 0.62, 0.5], B: [0.5, 0.5, 0.5] },
+    slide: { p: [0.1, 0.42, -0.12], t: [0.42, 0.22, 0.26], a: [0.16, 0.18, -0.08, 0.06, 1.36], b: [0.2, -0.04, 0.05, 0.25, 0.98], A: [0.6, 0.5, 0.58], B: [0.42, 0.5, 0.52] },
+    split: { p: [0.14, 0.3, -0.12], t: [0.5, 0.28, 0.5], a: [0.34, 0.2, -0.1, 0.02, 1.47], b: [0.1, -0.06, 0.0, 0.4, 1.24], A: [0.86, 0.46, 0.5], B: [0.2, 0.34, 0.56] },
+    hip: { p: [0.2, 0.35, -0.16], t: [0.62, 0.42, 0.62], a: [0.36, 0.12, -0.1, 0.0, 1.5], b: [0.2, -0.16, 0.0, 0.7, 1.3], A: [0.86, 0.1, 0.42], B: [-0.18, 0.13, 0.62], s: [0.72, 0.98, -0.28, 0.85] },
+    fours: { p: [0.12, 0.42, -0.2], t: [1.02, 0.6, 0.1], a: [0.16, 0.02, 0.0, 0.0, 1.32], b: [0.16, -0.12, 0.0, 0.6, 1.25], A: [0.62, 0.1, 0.52], B: [0.0, 0.12, 0.66], s: [0.62, 1.0, -0.1, 0.95] },
+    heels: { p: [0, 0.36, -0.2], t: [0.16, 0.12, 0.05], a: [0.1, 0.08, -0.06, 0.02, 1.32], b: [0.1, 0.08, -0.06, 0.02, 1.32], A: [0.44, 0.36, 0.3], B: [0.46, 0.34, 0.34], s: [-0.1, 0.8, -0.1, 0.8] },
+    fold: { p: [0, 0.38, -0.24], t: [1.12, 0.08, 0.04], a: [0.02, 0.06, -0.06, 0.04, 1.25], b: [0.02, 0.06, -0.06, 0.04, 1.25], A: [0.3, 0.1, 0.62], B: [0.3, 0.12, 0.62], s: [0.3, 0.98, 0.3, 0.98] },
+    knee: { p: [-0.05, 0.5, -0.12], t: [0.42, 0.05, -0.08], a: [0.3, 0.4, 0.3, 0.1, 0.12], b: [0.08, -0.04, 0.0, 0.3, 1.2], A: [0.4, 0.62, 0.34], B: [0.46, 0.42, 0.44] },
+    lunge: { p: [0, 0.42, 0.02], t: [0.86, 0, 0], a: [0.12, 0.06, 0, 0.05, 1.28], b: [0.1, -0.1, 0, 0.3, 1.15], A: [0.5, 0.4, 0.5], B: [0.4, 0.4, 0.7] },
+    smother: { p: [0, 0.42, -0.12], t: [1.08, 0, 0.05], a: [0.06, 0.1, -0.06, 0.06, 1.3], b: [0.06, 0.1, -0.06, 0.06, 1.3], A: [0.2, 0.1, 0.6], B: [0.4, 0.2, 0.62] },
+  };
+  function kpose(p, m, k) {
+    const { T: D } = K,
+      go = (i, v) => (D[i] += (v - D[i]) * k),
+      a = m > 0 ? 0 : 1,
+      b = 1 - a;
+    go(0, m * p.p[0]), go(1, p.p[1]), go(2, p.p[2]);
+    go(3, p.t[0]), go(4, m * p.t[1]), go(5, m * p.t[2]);
+    for (let j = 0; j < 5; j++) go(6 + a * 5 + j, p.a[j]), go(6 + b * 5 + j, p.b[j]);
+    go(20 + a * 3, m * p.A[0]), go(21 + a * 3, p.A[1]), go(22 + a * 3, p.A[2]);
+    if (p.s) go(29, p.s[m > 0 ? 0 : 2]), go(31, p.s[m > 0 ? 1 : 3]); // the blade of his stick: where it lies when he falls to the glove side, and to the other
+    go(20 + b * 3, -m * p.B[0]), go(21 + b * 3, p.B[1]), go(22 + b * 3, p.B[2]);
+  }
+  await breathe();
+  const kq = [0, 1, 2, 3, 4, 5].map(() => new T.Quaternion()),
+    kv = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(() => V()),
+    ke = new T.Euler(),
+    km = new T.Matrix4(),
+    kp = [V(), V()],
+    krnd = (n) => {
+      const v = Math.sin(S.run * 12.9898 + n * 78.233) * 43758.5453;
+      return v - Math.floor(v);
+    };
+  // the points of a pad that can touch the ice, and with them how high it has to be so that it lies or stands on it
+  let kfeet = null;
+  function kground(p, q) {
+    if (!kfeet) {
+      const A = pads[0].children[0].children[0].geometry.attributes.position,
+        s = new Set();
+      for (let i = 0; i < 125; i++) {
+        const x = (i % 5) - 2,
+          y = (Math.floor(i / 5) % 5) - 2,
+          z = Math.floor(i / 25) - 2;
+        let b = 0,
+          e = -9;
+        for (let j = 0; j < A.count; j++) {
+          const d = A.getX(j) * x + A.getY(j) * y * 1.0001 + A.getZ(j) * z;
+          if (d > e) (e = d), (b = j);
+        }
+        s.add(b);
+      }
+      kfeet = Float32Array.from([...s].flatMap((j) => [A.getX(j), A.getY(j), A.getZ(j)]));
+    }
+    // second row of the turn
+    const { x, y, z, w } = q,
+      a = 2 * (x * y + w * z),
+      b = 1 - 2 * (x * x + z * z),
+      c = 2 * (y * z - w * x);
+    let l = 9;
+    for (let i = 0; i < kfeet.length; i += 3) l = Math.min(l, a * kfeet[i] + b * kfeet[i + 1] + c * kfeet[i + 2]);
+    return p - l;
+  }
+  // ---- his parts do not go through each other ----
+  // The outline of a part, height by height in its own frame, taken once from its real shape: x from, to, z from, to, every 5 cm.
+  function kshape(o) {
+    let g = null;
+    o.traverse((m) => {
+      if (!g && m.isMesh && m.material !== ink) g = m.geometry.attributes.position;
+    });
+    let lo = 9,
+      hi = -9;
+    for (let i = 0; i < g.count; i++) (lo = Math.min(lo, g.getY(i))), (hi = Math.max(hi, g.getY(i)));
+    const n = Math.ceil((hi - lo) / 0.05) + 1,
+      a = new Float32Array(n * 4).map((_, i) => (i % 2 ? -9 : 9));
+    for (let i = 0; i < g.count; i++) {
+      const u = (g.getY(i) - lo) / 0.05,
+        x = g.getX(i),
+        z = g.getZ(i);
+      for (let k = Math.max(0, Math.floor(u)); k <= Math.min(n - 1, Math.ceil(u)); k++) {
+        const j = k * 4;
+        a[j] = Math.min(a[j], x);
+        a[j + 1] = Math.max(a[j + 1], x);
+        a[j + 2] = Math.min(a[j + 2], z);
+        a[j + 3] = Math.max(a[j + 3], z);
+      }
+    }
+    return { lo, hi, n, a };
+  }
+  await breathe();
+  let kpadS = null,
+    kbelS = null;
+  await breathe();
+  const KPO = V(),
+    KT = V(),
+    KU = V(),
+    KI = new T.Quaternion();
+  // How far a ball (p, r) has to go to be clear of part o (outline h, m: mirrored): into KPO. Out by the front or a side, whichever is nearer, never back through it; near an edge it turns from one to the other softly.
+  function kpush(h, o, m, p, r, front, deep) {
+    KU.copy(p).sub(o.position);
+    if (KU.lengthSq() > 1.7) return 0;
+    KU.applyQuaternion(KI.copy(o.quaternion).conjugate());
+    const top = h.hi + r - KU.y,
+      bot = KU.y - h.lo + r;
+    if (top <= 0 || bot <= 0) return 0;
+    const u = clamp((KU.y - h.lo) / 0.05, 0, h.n - 1.001),
+      k = Math.floor(u),
+      f = u - k,
+      A = h.a,
+      j = k * 4,
+      x = KU.x * m,
+      a = A[j + 1] + (A[j + 5] - A[j + 1]) * f + r - x,
+      b = x - A[j] - (A[j + 4] - A[j]) * f + r,
+      c = A[j + 3] + (A[j + 7] - A[j + 3]) * f + r - KU.z,
+      e = KU.z - A[j + 2] - (A[j + 6] - A[j + 2]) * f + r;
+    if (a <= 0 || b <= 0 || c <= 0 || e <= 0) return 0;
+    const wa = front ? 0 : Math.exp(-a * 28),
+      wb = front == 1 ? 0 : Math.exp(-b * 28),
+      wc = Math.exp(-c * 20),
+      wt = front ? 0 : Math.exp(-top * 28),
+      w = smooth(0, deep || 0.08, e) / (wa + wb + wc + wt);
+    KPO.set(m * (wa * a - wb * b) * w, wt * top * w, wc * c * w).applyQuaternion(o.quaternion);
+    return 1;
+  }
+  // his gloves as a few balls: x, y, z, radius
+  const KB = [
+    [-0.08, 0.15, -0.02, 0.085, 0.1, 0.15, -0.02, 0.085, -0.08, 0.02, -0.015, 0.085, 0.11, 0.02, -0.015, 0.085, -0.07, -0.1, -0.02, 0.085, 0.06, -0.1, -0.02, 0.085, -0.04, -0.19, -0.065, 0.08],
+    [-0.1, 0.15, 0.025, 0.07, 0.01, 0.15, 0.025, 0.07, -0.11, 0.01, 0.02, 0.075, 0.005, 0.01, 0.02, 0.075, -0.11, -0.11, 0.015, 0.075, 0.005, -0.11, 0.015, 0.075, -0.06, -0.08, -0.09, 0.075],
+  ];
+  await breathe();
+  const kaway = (p, q, d, k) => {
+    // p at least d from q
+    KPO.copy(p).sub(q);
+    const l = KPO.length();
+    if (l >= d || l < 1e-5) return 0;
+    KPO.multiplyScalar((k * (d - l)) / l);
+    return 1;
+  };
+  // the point of the line a-b nearest to p, into KT
+  const knear = (p, a, b) => {
+    KT.copy(b).sub(a);
+    const t = clamp(KPO.copy(p).sub(a).dot(KT) / (KT.lengthSq() + 1e-9), 0, 1);
+    KT.multiplyScalar(t).add(a);
+  };
+  // an offset with some weight to it: o goes after a, its speed in v
+  function kease(o, v, a, w, dt) {
+    if (!(dt > 0)) return;
+    if (K.nu) {
+      o.copy(a);
+      v.set(0, 0, 0);
+      return;
+    }
+    const e = Math.exp(-w * dt);
+    KPO.copy(o).sub(a);
+    KT.copy(v).addScaledVector(KPO, w).multiplyScalar(dt);
+    o.copy(a).addScaledVector(KPO, e).addScaledVector(KT, e);
+    v.addScaledVector(KT, -w).multiplyScalar(e);
+  }
+  await breathe();
+  const KLE = [0, 0, 0, 0, 0, 0, 0],
+    lift_ = [0, 0],
+    KPV = [0, 0, 1];
+  await breathe();
+  const KTO = V();
+  await breathe();
+  const KE_ = [0, 1, 2, 3, 4].map(() => [V(), V()]), // the same as shown: hands and stick
+    KHD = V(),
+    KES = 60,
+    KG = [V(), V()], // how far each hand is held off where it wanted to be: it is let go of softly
+    KHS = V(),
+    KBS = V(),
+    KBT = V(),
+    KBL = V(),
+    KWA = V(),
+    KEL = V(),
+    KTB = V(),
+    KTD = V(),
+    KSH = [V(), V(), V()]; // where hands and heel were last shown
+  // The stick stands in front of his pads: the heel goes out over the ice until shaft and blade are clear of them, and the hand lets the top of the shaft pass beside his mask.
+  function kstick(dt, by) {
+    KHS.multiplyScalar(dt > 0 ? Math.exp(-dt * 13) : 1);
+    KWA.copy(HEEL);
+    HEEL.add(KHS);
+    for (let n = 0; n < 4; n++) {
+      let any = 0;
+      for (let k = 0; k < 8; k++)
+        for (let i = 0; i < 2; i++) {
+          const u = k < 6 ? k * 0.15 : 0;
+          if (k < 6) KBL.copy(HEEL).lerp(block.position, u);
+          else KBL.set(HEEL.x + (k - 5) * 0.19, HEEL.y, HEEL.z);
+          if (!kpush(kpadS, pads[i], i ? -1 : 1, KBL, k < 6 ? 0.045 : 0.03)) continue;
+          any = 1;
+          HEEL.x += (0.7 * KPO.x) / (1 - u);
+          HEEL.z += (0.7 * KPO.z) / (1 - u);
+        }
+      if (!any) break;
+    }
+    HEEL.y = Math.max(HEEL.y, by);
+    KHS.copy(HEEL).sub(KWA);
+  }
+  // past his mask on the stick's side, or in front of it
+  function kpast(p, r) {
+    const x = p.x - KHD.x,
+      y = p.y - KHD.y,
+      z = p.z - KHD.z,
+      a = r * r - y * y;
+    if (a <= 0 || x * x + z * z >= a) return 0;
+    const b = Math.sqrt(a - z * z) + x,
+      c = Math.sqrt(a - x * x) - z,
+      u = Math.exp(-b * 20),
+      v = 0.12 * Math.exp(-c * 20);
+    KPO.set((-b * u) / (u + v), 0, (c * v) / (u + v));
+    return 1;
+  }
+  // The top end of it, above his hand, goes past his chest, his mask and his knees: the stick turns in the hand, the hand gives a little.
+  function kshaft() {
+    for (let n = 0; n < 8; n++) {
+      let any = 0;
+      for (let k = 0; k < 5; k++)
+        for (let i = 0; i < 4; i++) {
+          const q = 0.1 + k * 0.14;
+          KEL.copy(block.position).sub(HEEL).normalize();
+          KBL.copy(block.position).addScaledVector(KEL, q);
+          if (!(i == 0 ? kpush(kbelS, torso, 1, KBL, 0.04, 2) : i == 3 ? kpast(KBL, 0.23) : kpush(kpadS, pads[i - 1], i == 1 ? 1 : -1, KBL, 0.035))) continue;
+          any = 1;
+          KPO.multiplyScalar(0.7);
+          const h = 0.45,
+            e = h - ((1 - h) * 0.7) / q;
+          // sideways it turns in the hand, forward the whole stick goes
+          block.position.x += KPO.x * h;
+          HEEL.x += KPO.x * Math.max(e, -2.5);
+          block.position.z += Math.max(0, KPO.z);
+          HEEL.z += Math.max(0, KPO.z);
+        }
+      if (!any) break;
+    }
+  }
+  function khands(i, dt) {
+    const o = i ? block : mitt,
+      B = KB[i],
+      g = KG[i];
+    g.multiplyScalar(dt > 0 ? Math.exp(-dt * 13) : 1);
+    KWA.copy(o.position);
+    o.position.add(g);
+    for (let n = 0; n < 5; n++) {
+      let any = 0;
+      for (let j = 0; j < B.length; j += 4) {
+        const r = B[j + 3];
+        for (let k = 0; k < 7; k++) {
+          KBL.set(B[j], B[j + 1], B[j + 2]).applyQuaternion(o.quaternion).add(o.position);
+          let y = 0;
+          if (k < 2) y = kpush(kpadS, pads[k], k ? -1 : 1, KBL, r);
+          else if (k == 2) y = kpush(kbelS, torso, 1, KBL, r);
+          else if (k < 5) {
+            const t = thigh[k - 3];
+            KEL.set(0, 0.9 * t.scale.y, 0).applyQuaternion(t.quaternion).add(t.position);
+            knear(KBL, t.position, KEL);
+            y = kaway(KBL, KT, r + 0.1, 0.8);
+          } else if (k == 5) y = kaway(KBL, KHD, r + 0.17, 1);
+          else if (!i) {
+            // the catching hand keeps off the stick
+            knear(KBL, HEEL, KBT);
+            y = kaway(KBL, KT, r + 0.035, 1);
+            if (!y) {
+              KTB.set(HEEL.x + 0.4, HEEL.y - 0.01, HEEL.z);
+              knear(KBL, HEEL, KTB);
+              y = kaway(KBL, KT, r + 0.03, 1);
+            }
+          }
+          if (y) o.position.addScaledVector(KPO, 0.7), (any = 1);
+        }
+      }
+      o.position.y = Math.max(i ? 0.12 : 0.09, o.position.y);
+      if (!any) break;
+    }
+    g.copy(o.position).sub(KWA);
+    const [e, v] = KE_[i];
+    kease(e, v, g, KES, dt);
+    o.position.copy(KWA).add(e);
+  }
+  // before poseGoalie: everything back where the play had it
+  function gkBack() {
+    if (!K.on) return;
+    if (gl.vrun != S.run && (S.pre > 0 || !S.user)) {
+      for (let i = 0; i < KN.length; i++) KE.P[i].copy(KS.P[i]), KE.Q[i].copy(KS.Q[i]);
+      K.ex = G.position.x;
+      K.ez = G.position.z;
+      K.ey = G.rotation.y;
+      K.ea = EZ.a;
+      K.et = S.t;
+    }
+    kput(KJ);
+    K.on = false;
+    if (!GKX.on) gl.n = 0; // (switched off in the middle: his sleeves are drawn afresh at once)
+  }
+  // the play asks what the puck has touched: that is judged where it always was
+  function gkHit(judge) {
+    if (!K.on) return;
+    const k = judge ? KJ : KS;
+    kput(k);
+    for (let i = 0; i < 2; i++) skin(arms[i], k.A[i][0], k.A[i][1], k.A[i][2]);
+  }
+  function gkArm(i, a, b, c) {
+    const A = KJ.A[i];
+    A[0].copy(a);
+    A[1].copy(b);
+    A[2].copy(c);
+    if (!GKX.on || S.mode != 'play') skin(arms[i], A[0], A[1], A[2]);
+  }
+  function ksnow(x, z, vx, vy, vz, n, k) {
+    const was = Math.random; // (the play's own luck is not touched)
+    Math.random = krand;
+    if (n) spray(x, 0, z, vx, vy, vz, n, k);
+    else puff(x, z, vx, vy, vz, k);
+    Math.random = was;
+  }
+  await breathe();
+  let kseed = 7;
+  await breathe();
+  const krand = () => (kseed = (kseed * 16807) % 2147483647) / 2147483647;
+  await breathe();
+  const bump = (x) => (x <= 0 || x >= 1 ? 0 : 0.5 - 0.5 * Math.cos(x * 6.28319));
+  function gkShow(t) {
+    if (!GKX.on || S.mode != 'play') return;
+    ktake(KJ);
+    K.on = true;
+    const { X, U, T: D, W, Z, F } = K,
+      dt = Math.min(S.dt || 0, 0.05),
+      fresh = K.run != S.run,
+      yaw = G.rotation.y,
+      cy = Math.cos(yaw),
+      sy = Math.sin(yaw),
+      dx = S.px - G.position.x,
+      dz = S.pz - gl.z,
+      rx = dx * cy - dz * sy, // the puck, seen from him
+      rz = dx * sy + dz * cy,
+      gap = dz,
+      ox = (gl.x - G.position.x) * cy, // the play rocks him a little as he shuffles; his own feet do that here
+      sk = S.phase == 'skate',
+      sh = S.phase == 'shot',
+      sv = S.phase == 'save',
+      go = S.phase == 'goal',
+      mi = S.phase == 'miss',
+      wave = Math.sin(t * 0.83 + K.r0 * 6) * 0.6 + Math.sin(t * 0.31 + 1.3) * 0.4;
+    // ---- what is going on ----
+    if (fresh) {
+      K.run = S.run;
+      K.ph = '';
+      K.w = K._w = K.sl = K.pk = K.up = 0;
+      KG[0].set(0, 0, 0);
+      KTD.set(0, 0, 0);
+      KG[1].set(0, 0, 0);
+      KHS.set(0, 0, 0);
+      KBS.set(0, 0, 0);
+      KTO.set(0, 0, 0);
+      for (const [e, v] of KE_) e.set(0, 0, 0), v.set(0, 0, 0);
+      for (let i = 0; i < 7; i++) KLE[i] = 0;
+      K.nu = true;
+      K.r0 = krnd(1);
+      K.r1 = krnd(2);
+      K.r2 = krnd(3);
+      K.cc = K.r0 * 6;
+      K.m = K.r1 < 0.5 ? -1 : 1;
+    }
+    if (K.ph != S.phase) {
+      K.ph = S.phase;
+      K.t1 = S.t;
+      if (go) {
+        const at = S.bx2 === undefined || !S.tw ? rx : onTable(S.bx2, 0, 0).x - gl.x;
+        K.m = Math.abs(at) > 0.06 ? Math.sign(at) : gl.side || 1;
+        K.hi = S.by2 > 0.55 ? 1 : 0;
+        // how he ends up: on his hip, on all fours, back on his heels, folded over
+        K.how = Math.abs(at) < 0.26 ? (K.hi ? 2 : 3) : K.hi ? (K.r2 < 0.55 ? 2 : 0) : K.r2 < 0.5 ? 0 : 1;
+      }
+    }
+    const t1 = S.t - K.t1,
+      // sideways over the ice as he feels it, round the net included
+      A_ = yaw + arc.a,
+      wx = outX(gl.x, gl.z),
+      wz = outZ(gl.x, gl.z);
+    if (fresh || !(dt > 0)) K.vl = K.va = K.vz = 0;
+    else {
+      const e = 1 - Math.exp(-dt * 30),
+        v = clamp(((wx - K.wx) * Math.cos(A_) - (wz - K.wz) * Math.sin(A_)) / dt, -4, 4),
+        o = K.vl;
+      K.vl += (v - K.vl) * e;
+      K.va += (clamp((K.vl - o) / dt, -20, 20) - K.va) * (1 - Math.exp(-dt * 14));
+      K.vz += (clamp((K.wd - gl.z) / dt, -1, 2) - K.vz) * (1 - Math.exp(-dt * 8));
+    }
+    K.wx = wx;
+    K.wz = wz;
+    K.wd = gl.z;
+    const vl = K.vl,
+      sp_ = Math.abs(vl),
+      set = S.user ? 0.35 + 0.65 * smooth(17, 11.5 - 1.5 * K.r0, S.bz - gl.z) : 0.55, // from waiting for you to down in his crouch
+      over = sv || go || mi;
+    let dn = clamp(gl.d, 0, 1); // how far down the play has him
+    if (gl.flinch > 0 && sk) dn = Math.max(dn, 0.5 * gl.flinch * (1 - gl.flinch) * 2);
+    // a save made on his feet: a kicked leg takes him down on the other knee, a blocker save carries him that way, with the puck in the glove he goes down on one knee or stands and shows it
+    if (sv && !gl.cover) {
+      const e = gl.ks ? (1 - 0.6 * KOLD) * smooth(0, 0.13, t1) * (1 - smooth(0.5, 0.95, t1)) : gl.caught ? (K.r0 < 0.55 ? smooth(0.1, 0.4, t1) * (1 - smooth(1.5, 2.1, t1)) : 0) : 0.9 * smooth(0, 0.22, t1) * (1 - smooth(0.5, 0.95, t1));
+      dn = Math.max(dn, e);
+    }
+    // ---- the stance: hips back and low, chest over the knees, gloves out in front ----
+    const step = Math.max(K.fu[0] < 1 ? bump(K.fu[0]) : 0, K.fu[1] < 1 ? bump(K.fu[1]) : 0),
+      idle = smooth(0.5, 0.1, sp_),
+      wide = mix(0.46, 0.6, set) - KOLD * 0.07 + (K.r1 - 0.5) * 0.05,
+      lead = clamp(vl * 0.05, -0.1, 0.1);
+    D[32] = wide;
+    D[33] = mix(0.78, 0.64, set) + KOLD * 0.065 + (K.r2 - 0.5) * 0.03;
+    // his weight goes from skate to skate with the cuts he makes to hold his place and to back in (kdraw turns the skates)
+    const live = K.ca * (Math.max(0, Math.sin(K.cc)) - Math.max(0, -Math.sin(K.cc)));
+    D[0] = lead + wave * 0.03 * idle - live * 0.09 + 0.16 * (F[0] + F[1]);
+    D[1] = D[33] - 0.02 * step - 0.018 * Math.abs(live) - 0.2 * Math.max(0, F[0] - F[1] - 1.14) + Math.sin(t * 2.3) * 0.005;
+    D[2] = mix(-0.22, -0.28, set);
+    D[3] = mix(0.46, 0.62, set) - KOLD * 0.09 + Math.sin(t * 2.3) * 0.012;
+    D[4] = clamp(rx * 0.05, -0.12, 0.12);
+    D[5] = clamp(vl * 0.05 + K.va * 0.012, -0.22, 0.22) - wave * 0.02 * idle - live * 0.07;
+    D[20] = mix(0.55, 0.6, set) + clamp(vl * 0.05, -0.08, 0.1);
+    D[21] = mix(0.76, 0.77, set) - live * 0.02 + (K.r0 - 0.5) * 0.08 + gl.high * 0.1 + Math.sin(t * 2.3 + 0.6) * 0.008;
+    D[22] = mix(0.5, 0.62, set);
+    D[23] = -mix(0.5, 0.55, set) + clamp(vl * 0.05, -0.1, 0.08);
+    D[24] = mix(0.7, 0.63, set) + live * 0.02;
+    D[25] = mix(0.5, 0.62, set);
+    if (dt > 0) {
+      const v = fresh ? 0 : clamp((rx - K.rx) / dt, -6, 6);
+      K.rv += (v - K.rv) * (1 - Math.exp(-dt * 16));
+    }
+    K.rx = rx;
+    {
+      const a = clamp(K.va * 0.007, -0.045, 0.045),
+        j = clamp((K.rv + vl) * 0.022, -0.06, 0.06) * smooth(11, 6, gap);
+      D[20] += j - a;
+      D[23] += j - a;
+      D[21] += Math.abs(j) * 0.35;
+      D[22] += Math.abs(j) * 0.4;
+      D[25] += Math.abs(j) * 0.3;
+    }
+    // the blade of his stick: flat on the ice ahead of his skates, sweeping after the puck; now and then he raps the ice with it
+    const tap = sk || !S.user ? ((t * 0.42 + K.r1 * 3) % 1) * 2.4 : 9,
+      rap = (bump(tap / 0.2) + 0.8 * bump((tap - 0.26) / 0.2)) * (S.user ? smooth(6, 9, gap) : 1);
+    D[29] = -0.18 + clamp(rx * 0.22, -0.2, 0.2) + wave * 0.05 * idle + live * 0.05;
+    D[30] = 0.05 + rap * 0.07;
+    D[31] = mix(0.8, 0.92, set);
+    D[35] = D[36] = 0.12;
+    for (let i = 0; i < KX; i++) KST[i] = D[i];
+    // ---- down: from here on the poses, laid over each other ----
+    if (dn > 0.001) {
+      const s0 = D[1],
+        s3 = D[3];
+      kpose(KP.fly, 1, 1);
+      // (hips and chest come down with the legs)
+      const e = smooth(0, 0.8, dn);
+      D[1] = mix(s0, D[1], e);
+      D[3] = mix(s3, D[3], e);
+      D[0] = lead;
+      D[30] = 0.05;
+      D[31] = 0.62;
+    } else kpads();
+    let fast = 26,
+      ks_ = 0,
+      kx_ = 0,
+      m = K.m;
+    if (sk) {
+      if (gl.bite > 0 && gl.dir) {
+        if (gl.bite > gl.bt) {
+          m = gl.dir;
+          ks_ = 1;
+        } else {
+          m = Math.sign(rx) || 1;
+          kx_ = smooth(0.25, 0.7, Math.abs(rx)) * smooth(6, 4, gap);
+          ks_ = (1 - kx_) * 0.6;
+        }
+      } else if (gl.bite > 0) {
+        m = Math.sign(gl.ba) || 1;
+        ks_ = 0.5 * Math.abs(gl.ba);
+      } else if (dn > 0.3) {
+        m = Math.sign(rx) || 1;
+        kx_ = smooth(0.42, 0.85, Math.abs(rx)) * smooth(3.4, 2.6, gap);
+        ks_ = smooth(0.5, 1.4, sp_) * (1 - kx_);
+        if (sp_ > 0.5 && kx_ < 0.1) m = Math.sign(vl);
+      }
+    } else if (sh && S.shot && S.t >= gl.st + gl.blind) {
+      const s = S.shot,
+        k = clamp((s.a.z - gl.z - 0.2) / (s.a.z - s.b.z), 0, 1),
+        lx = mix(s.a.x, s.b.x, k) - gl.x;
+      m = Math.sign(lx) || 1;
+      const lo = smooth(0.6, 0.35, s.b.y);
+      kx_ = smooth(0.4, 0.8, Math.abs(lx)) * lo * 0.8;
+      ks_ = smooth(0.2, 0.5, Math.abs(lx)) * (1 - kx_) * 0.6;
+    } else if (sv && gl.ks) {
+      m = gl.ks;
+      kx_ = 0.9 * (1 - smooth(0.4, 0.75, t1));
+      ks_ = 0;
+    } else if (sv && !gl.cover) {
+      m = gl.caught ? 1 : -1;
+      ks_ = (gl.caught ? 0.4 : 0.85) * (1 - smooth(0.4, 0.8, t1));
+    } else if (go) {
+      m = K.m;
+      kx_ = 1 - smooth(0.35, 0.7, t1);
+    }
+    K.m = m;
+    if (dn > 0.001) {
+      if (ks_ > 0) kpose(KP.slide, m, ks_ * smooth(0.1, 0.7, dn));
+      if (kx_ > 0) kpose(KP.split, m, kx_ * smooth(0.1, 0.7, dn));
+      if (sv && gl.caught && K.r0 < 0.55) kpose(KP.knee, -1, smooth(0.15, 0.5, t1));
+      if (sv && gl.cover) kpose(gl.cover == 'C' ? KP.smother : KP.heels, 1, smooth(0, 0.25, t1) * (1 - smooth(GUP.t, GUP.t + 0.5, t1)));
+      if (go) {
+        const e = smooth(0.35, 0.75, t1),
+          p = [KP.hip, KP.fours, KP.heels, KP.fold][K.how];
+        if (e > 0) kpose(p, m, e);
+        const q = smooth(1.5, 2.1, t1);
+        if (q > 0) kpose(K.how == 2 ? KP.heels : KP.fours, m, q * (K.how == 2 ? 1 : 0.6));
+        fast = mix(26, 7, smooth(0.25, 0.8, t1));
+      }
+    }
+    // getting up: over one knee
+    const rise = over && gl.d < VGd() + 0.02 ? 1 : 0;
+    D[16] = D[17] = dn;
+    if (over || (sk && gl.bite <= 0)) {
+      // the leg on the far side of where he fell comes under him first
+      const a = m > 0 ? 1 : 0,
+        going = (go && t1 > 2.3) || (!go && gl.d < X[16 + (1 - a)] - 0.02);
+      K.up += ((going ? 1 : 0) - K.up) * (dt > 0 ? 1 - Math.exp(-dt * 9) : 0);
+      if (K.up > 0.01) {
+        const e_ = K.up;
+        const f = go ? 1 - smooth(2.4, 3.4, t1) : dn;
+        const up = go ? 1 - smooth(2.4, 4.2, t1) : dn;
+        D[16 + a] = mix(D[16 + a], smooth(0.55, 1, go ? f : dn), e_);
+        D[17 - a] = mix(D[17 - a], smooth(0, 0.6, up), e_);
+        const k = bump(clamp(1 - up, 0, 1) * 0.9 + 0.05);
+        kpose(KP.knee, a ? -1 : 1, k * 0.9 * e_);
+        fast = mix(fast, Math.min(fast, go ? 6 : 12), e_);
+        // and with his legs under him the rest of him comes up over them, a little lower and slower than before if he was beaten
+        const st = smooth(0.35, 1, 1 - up) * e_;
+        for (let i = 0; i < 32; i++) if (i < 6 || i > 19) D[i] = mix(D[i], KST[i] + (go ? (i == 1 ? -0.03 : i == 3 ? 0.12 : 0) : 0), st);
+      }
+    }
+    // a poke check comes from the whole body: down on a knee and out after it
+    if (gl.poke > 0 && sk) kpose(KP.lunge, -1, Math.sin(clamp(gl.poke, 0, 1) * Math.PI) * 0.85);
+    else if (mi && KJ.P[7].z > 0.6) kpose(KP.lunge, -1, 1 - smooth(0.05, 0.45, t1));
+    snowy(dt, m, Math.max(ks_, kx_), dn, vl, gap);
+    if (GKX.dbg) GKX.dbg(D, kpose, KP);
+    // his reach stops short of a puck that is going round him
+    // the hands go to the puck when a shot is on its way and stay with it in a save
+    const shot = (sh && S.t >= gl.st) || (sv && (gl.caught || gl.cover || t1 < 0.4)),
+      pk = K.pk = Math.max(Math.sin(clamp(gl.poke, 0, 1) * Math.PI), K.pk + ((mi ? smooth(0.6, 0.85, KJ.P[7].z) : 0) - K.pk) * (dt > 0 ? 1 - Math.exp(-dt * 14) : 0));
+    if (over && t1 > 0.5) {
+      // out of breath
+      const e = smooth(0.5, 1.2, t1),
+        b = Math.sin(t * 5.2);
+      D[3] += 0.03 * e * b;
+      D[1] += 0.008 * e * b;
+      D[21] += 0.012 * e * b;
+      D[24] += 0.01 * e * b;
+    }
+    if (go && K.hi) {
+      // beaten up high: the hand on that side goes up after it, too late
+      const e = smooth(0, 0.12, t1) * (1 - smooth(0.5, 0.95, t1));
+      if (m > 0) (D[20] = mix(D[20], 1.04, e)), (D[21] = mix(D[21], 0.84, e)), (D[22] = mix(D[22], 0.5, e));
+      else (D[23] = mix(D[23], -0.98, e)), (D[24] = mix(D[24], 0.76, e)), (D[25] = mix(D[25], 0.44, e));
+    }
+    // forty pounds of gear come down on his knees, and give
+    if (X[16] > 0.86 && K.dl <= 0.86 && !fresh) K.la = S.t;
+    K.dl = X[16];
+    if (S.t - K.la < 0.42) {
+      const e = bump((S.t - K.la) / 0.42 + 0.12) * (1 - K.w);
+      D[1] -= 0.045 * e;
+      D[3] += 0.09 * e;
+      D[21] -= 0.05 * e;
+      D[24] -= 0.04 * e;
+    }
+    kchar(sv, go, t1, m);
+    if (sv) {
+      // he gives with the puck, he is not a wall
+      const e = bump(t1 / 0.34);
+      D[2] -= 0.06 * e;
+      D[3] += 0.04 * e;
+    }
+    if (shot) {
+      D[20] = KJ.P[6].x;
+      D[21] = KJ.P[6].y;
+      D[22] = KJ.P[6].z;
+      D[23] = KJ.P[7].x;
+      D[24] = KJ.P[7].y;
+      D[25] = KJ.P[7].z;
+      if (sv && gl.caught && !gl.cover) {
+        // what he has caught he shows (up and out), or takes in to his chest
+        const e = smooth(0.35, 0.8, t1) * (1 - smooth(1.5, 2.1, t1)),
+          up = K.r2 < 0.5;
+        D[20] = mix(D[20], up ? 0.66 : 0.3, e);
+        D[21] = mix(D[21], X[1] + (up ? 0.52 : 0.2), e);
+        D[22] = mix(D[22], up ? 0.36 : 0.52, e);
+      }
+    }
+    D[34] = shot || gl.poke > 0 ? 1 : 0;
+    // ---- the head: eyes on the puck ----
+    {
+      const VG = gl.vis,
+        up = sv ? smooth(0.85, 1.5, t1) : go ? smooth(4.6, 5.6, t1) : 0,
+        you = !S.user,
+        X_ = you ? cam.position.x : mix(S.px, S.bx, up),
+        Z_ = you ? cam.position.z : mix(S.pz, S.bz, up),
+        Y_ = you ? cam.position.y : mix(S.py, 1.62, up),
+        a = X_ - gl.x,
+        b = Z_ - gl.z,
+        lx = a * cy - b * sy,
+        lz = a * sy + b * cy;
+      D[26] = clamp(Math.atan2(lx, Math.max(0.3, lz)), -1.1, 1.1);
+      D[27] = clamp(Math.atan2(X[1] + 0.62 - Y_, Math.hypot(lx, Math.max(0.3, lz))), -0.25, 0.75);
+      D[28] = X[5] * 0.35;
+      if (go) {
+        // back over his shoulder at it, then it hangs, and in the end he looks up at you
+        const l = smooth(0.5, 0.95, t1) * (1 - smooth(1.35 + K.r0 * 0.6, 2.1 + K.r0 * 0.6, t1)),
+          h = smooth(1.35 + K.r0 * 0.6, 2.1 + K.r0 * 0.6, t1) * (1 - smooth(4.6, 5.6, t1));
+        D[26] = mix(D[26], m * 1.9, l);
+        D[27] = mix(D[27], 0.2, l);
+        D[26] = mix(D[26], 0, h);
+        D[27] = mix(D[27], 0.6, h);
+      }
+      D[27] += K.nod;
+      D[26] += K.shake;
+      K.nod = K.shake = 0;
+    }
+    // ---- how quickly each part answers ----
+    for (let i = 0; i < KX; i++) (W[i] = fast), (Z[i] = 1);
+    W[1] = fast * 1.25;
+    W[3] = W[4] = W[5] = fast * 0.7;
+    Z[3] = Z[5] = 0.8;
+    W[16] = W[17] = go && t1 > 2 ? 9 : 34;
+    for (let i = 20; i < 26; i++) (W[i] = shot ? (sv && t1 > 0.35 ? 12 : 40) : go && t1 < 0.5 ? 36 : fast * 0.75), (Z[i] = shot ? 1 : 0.85);
+    W[26] = go && t1 > 0.4 ? 7 : 18;
+    W[27] = go && t1 > 0.4 ? 6 : 15;
+    W[28] = 10;
+    W[29] = 9;
+    W[30] = 40;
+    W[31] = 9;
+    W[32] = W[33] = 7;
+    Z[33] = 0.65;
+    W[34] = 25;
+    if (fresh) {
+      for (let i = 0; i < KX; i++) (X[i] = D[i]), (U[i] = 0);
+      F[0] = D[32];
+      F[1] = -D[32];
+      K.fu[0] = K.fu[1] = 1;
+    } else if (dt > 0) {
+      const n = Math.ceil(dt * 240 - 0.01),
+        h = dt / n;
+      for (let i = 0; i < KX; i++) {
+        let x = X[i],
+          u = U[i];
+        const w = W[i],
+          c = 2 * Z[i] * w,
+          a = w * w,
+          d = D[i];
+        for (let k = 0; k < n; k++) {
+          u += (a * (d - x) - c * u) * h;
+          x += u * h;
+        }
+        X[i] = x;
+        U[i] = u;
+      }
+      kstep(dt, vl);
+    }
+    kdraw(t, dt, ox, pk, sh, sv, go, t1);
+  }
+  // A little of the man, once it is decided; never the same twice running.
+  function kchar(sv, go, t1, m) {
+    const { T: D, X } = K,
+      a = K.r1,
+      b = (t, d) => bump((t1 - t) / d);
+    if (sv && !gl.cover) {
+      // a short nod to himself; or he raps the ice with his stick, left, right
+      if (a < 0.45) K.nod = 0.3 * b(1.1, 0.34) + 0.2 * b(1.42, 0.3);
+      else {
+        const e = b(1.15, 0.3) + b(1.5, 0.3);
+        D[24] += 0.1 * e;
+        D[30] += 0.13 * e;
+        D[29] += 0.16 * smooth(1.1, 1.4, t1) * (1 - smooth(1.5, 2, t1));
+      }
+      // and he shrugs the pads back into place
+      const s = b(1.9 + a * 0.4, 0.5);
+      D[1] += 0.03 * s;
+      D[5] += 0.06 * s * m;
+    } else if (go) {
+      if (K.how == 2) {
+        // back on his heels: head back, the breath goes out of him, his hands drop on his pads
+        const e = smooth(0.7, 1.15, t1) * (1 - smooth(1.7, 2.2, t1));
+        D[3] -= 0.16 * e;
+        D[1] += 0.02 * e;
+        D[2] -= 0.05 * e;
+        K.nod = -0.5 * e;
+        const f = smooth(1.7, 2.15, t1) * (1 - smooth(2.5, 3, t1));
+        D[3] += 0.3 * f;
+        D[21] -= 0.06 * f;
+      }
+      if (a > 0.42) {
+        // the stick comes up and down on the ice, once
+        const u = smooth(1.62, 1.86, t1) * (1 - smooth(1.9, 1.99, t1));
+        D[24] += 0.3 * u;
+        D[30] += 0.3 * u;
+        D[25] += 0.06 * u;
+        if (t1 > 1.95 && t1 - (S.dt || 0) <= 1.95) ksnow(gl.x + X[29], gl.z + 0.75, 0, 0.7, 0.5, 6, 0.6);
+      } else {
+        // or he only shakes his head
+        K.shake = 0.28 * Math.sin((t1 - 2.3) * 9) * smooth(2.3, 2.6, t1) * (1 - smooth(3, 3.5, t1));
+      }
+    }
+  }
+  // the snow he throws: the pad that goes down and slides, the skate that pushes off
+  function snowy(dt, m, k, dn, vl, gap) {
+    if (!(dt > 0) || gap > 15) return;
+    const go = k > 0.45 && dn > 0.55 ? m : 0;
+    if (go && K.sl != go && S.phase != 'save') ksnow(gl.x + go * 0.75, gl.z + 0.22, go * 2.2, 1.5, 0.8, 12, 0.8);
+    K.sl = go || (dn > 0.3 ? K.sl : 0);
+    const s = Math.abs(vl);
+    if (dn > 0.6 && s > 0.7 && (K.snow += dt * s) > 0.09) {
+      K.snow = 0;
+      const e = Math.sign(vl);
+      ksnow(gl.x + e * (0.5 + 0.4 * krand()), gl.z + 0.2, vl * 0.7, 0.35, 0.5, 0, 0.09);
+      ksnow(gl.x + e * 0.6, gl.z + 0.2, vl * 0.9, 0.9, 0.7, 2, 0.6);
+    }
+    if (S.phase == 'skate' && dn < 0.3 && K.ca > 0.4) {
+      const c = Math.floor(K.cc / Math.PI);
+      if (c != K.cn) {
+        const i = c & 1 ? 1 : 0;
+        ksnow(gl.x + K.F[i] + (i ? -0.12 : 0.12), gl.z + 0.2, (i ? -1 : 1) * 0.9, 0.5, 0.9, 3, 0.45);
+      }
+      K.cn = c;
+    }
+    for (let i = 0; i < 2; i++) {
+      // pushing off: a little off the edge of the skate that is left behind
+      const e = i ? -1 : 1;
+      if (dn < 0.4 && s > 0.9 && vl * e < 0 && K.fu[i] === 0) ksnow(gl.x + K.F[i], gl.z + 0.1, -vl * 0.9, 0.9, 0.3, 4, 0.6);
+    }
+  }
+  await breathe();
+  const VGd = () => (gl.vis ? gl.vis.d : 0);
+  // the pads' numbers for when he goes down, while he stands
+  function kpads() {
+    const { T: D } = K;
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 5; j++) D[6 + i * 5 + j] = KP.fly.a[j];
+  }
+  // His skates. One bites and pushes while the other glides out ahead, then it is drawn in after him: he goes across in steps, never at one even slide.
+  function kstep(dt, vl) {
+    const { X, F, fu, ft, fl } = K,
+      s = Math.abs(vl),
+      dn = Math.max(X[16], X[17]);
+    let pick = -1,
+      far = 0.055 + 0.06 * Math.min(1, s / 1.5);
+    for (let i = 0; i < 2; i++) {
+      const e = i ? -1 : 1,
+        ahead = vl * e > 0,
+        to = e * X[32] + 0.05 * Math.sin(S.t * (1.9 + 0.5 * K.r2) + i * 2.4 + K.r0 * 9) + clamp(vl * (ahead ? 0.13 : 0.05), -0.2, 0.2),
+        u = fu[i];
+      if (u < 1) {
+        const v = Math.min(1, u + dt / ft[i]);
+        F[i] += (to - F[i]) * (1 - Math.exp((-3.4 * 1.5708 * dt * Math.sin(3.14159 * (u + v) * 0.5)) / ft[i]));
+        fu[i] = v;
+      } else {
+        F[i] -= vl * dt * (ahead ? 0.55 : 1) * (1 - clamp(dn, 0, 1));
+        const q = Math.abs(to - F[i]) * (ahead ? 1.25 : 1);
+        if (fu[1 - i] > 0.6 && q > far) (far = q), (pick = i);
+      }
+      F[i] += (e * X[32] - F[i]) * Math.min(1, dt * 12 * clamp(dn, 0, 1));
+      F[i] = e * clamp(F[i] * e, 0.28, 0.95);
+    }
+    if (pick >= 0 && dn < 0.4) {
+      fu[pick] = 0;
+      ft[pick] = mix(0.24, 0.17, Math.min(1, s / 1.8));
+      fl[pick] = 0.006 + 0.02 * Math.min(1, s);
+    }
+  }
+  await breathe();
+  const KLS = 0.52,
+    KLT = 0.46;
+  function kdraw(t, dt, ox, pk, sh, sv, go, t1) {
+    const { X, F } = K,
+      [H, A, N, P, U_, B, E, O, C] = kv,
+      sway = 0;
+    // hips and chest
+    torso.position.set(X[0] + ox, X[1] + 0.03, X[2]);
+    torso.quaternion.setFromEuler(ke.set(X[3], X[4], -X[5], 'YXZ'));
+    torso.updateMatrix();
+    // the cuts he backs in with: one skate and then the other draws a C, out and in again
+    const cc = sh || S.phase != 'skate' ? 0 : Math.max(S.user ? 0.6 : 0.35, smooth(0.1, 0.6, K.vz)) * smooth(1.6, 0.6, Math.abs(K.vl));
+    K.ca += (cc - K.ca) * (1 - Math.exp(-dt * 6));
+    K.cc += dt * (S.user ? 7.4 + K.r1 * 1.6 : 4.5);
+    for (let i = 0; i < 2; i++) {
+      const s = i ? -1 : 1,
+        d = clamp(X[16 + i], 0, 1),
+        j = 6 + i * 5,
+        o = pads[i];
+      const cut = Math.max(0, Math.sin(K.cc + i * Math.PI)) * K.ca,
+        lift = K.fu[i] < 1 ? bump(K.fu[i]) * K.fl[i] : 0,
+        fast = smooth(1.1, 2.4, K.vl * s);
+      // standing: skate, knee and hip
+      H.set(s * 0.14, -0.06, 0).applyMatrix4(torso.matrix);
+      A.set(F[i] + ox + s * 0.2 * cut, 0.02, 0.12 + 0.07 * Math.sin(K.cc * 2 + 0.6) * (cut > 0 ? K.ca : 0) * cut);
+      N.copy(H).sub(A);
+      let l = N.length();
+      const L = Math.min(l, (KLS + KLT) * 0.985);
+      N.divideScalar(l);
+      const e = (KLS * KLS + L * L - KLT * KLT) / (2 * L);
+      P.set(s * 0.3, 0.25, 1);
+      P.addScaledVector(N, -P.dot(N)).normalize();
+      U_.copy(N).multiplyScalar(e).addScaledVector(P, Math.sqrt(Math.max(0, KLS * KLS - e * e))).normalize(); // up the shin
+      const toe = s * (X[35 + i] + cut * 0.5 + fast * 0.55);
+      B.set(Math.sin(toe), 0, Math.cos(toe));
+      B.addScaledVector(U_, -B.dot(U_)).normalize();
+      kq[0].setFromRotationMatrix(km.makeBasis(C.crossVectors(U_, B), U_, B));
+      P.set(0, -0.94, 0.05).applyQuaternion(kq[0]);
+      P.set(A.x - P.x, 0, A.z - P.z);
+      // down
+      kq[1].setFromEuler(ke.set(X[j + 2], s * X[j + 3], s * X[j + 4], 'YZX'));
+      E.set(X[0] * 0.6 + ox + s * X[j], 0, X[j + 1]);
+      const k = d * d * (3 - 2 * d);
+      o.quaternion.copy(kq[0]).slerp(kq[1], k);
+      o.position.copy(P).lerp(E, k);
+      // knees do not go through each other: the more upright a pad is the more room it takes
+      A.set(0, 1, 0).applyQuaternion(o.quaternion);
+      const room = 0.175 * Math.abs(A.y) + 0.1 * Math.abs(A.x) + 0.005 - s * (o.position.x - ox - X[0] * 0.6 * k);
+      if (room > 0) o.position.x += s * room;
+      lift_[i] = lift * (1 - d) + X[18 + i];
+      o.position.y = kground(lift_[i], o.quaternion);
+      kp[i].copy(o.position);
+    }
+    // ---- where the puck is about to meet him, each part goes to where the play has it ----
+    const w = kmeet(dt, sh, sv, go, t1);
+    // head
+    head.position.set(0, 0.735, 0.07);
+    kq[2].setFromEuler(ke.set(X[27], X[26], -X[28], 'YXZ'));
+    // The moment it meets him, or goes by, he is as tall, as wide and as far over as the play has him: out of his crouch he comes up to a high one, or drops onto a low one, in good time (see kmeet).
+    if (w)
+      for (const j of [0, 2, 3]) {
+        const k = j ? w : w * KPV[2];
+        KN[j].position.lerp(KJ.P[j], k);
+        KN[j].quaternion.slerp(KJ.Q[j], k);
+      }
+    torso.updateMatrix();
+    kpadS ??= kshape(pads[0]);
+    kbelS ??= kshape(torso);
+    torso.position.y += KLE[4] * 0.5 * (1 - w);
+    torso.position.z -= KLE[4] * 0.6 * (1 - w);
+    torso.updateMatrix();
+    let rest = 0;
+    // lying on his pads, not in them
+    KTO.multiplyScalar(dt > 0 ? Math.exp(-dt * 6) : 1);
+    KWA.copy(torso.position);
+    torso.position.add(KTO);
+    for (let n = 0; n < 4; n++)
+      for (let i = 0; i < 2; i++) {
+        const d = smooth(0.4, 0.9, X[16 + i]) * (1 - w);
+        if (d < 0.01) continue;
+        for (let k = 0; k < 4; k++) {
+          KBL.set(0.01 * (i ? -1 : 1), 0.02 - 0.16 * k, 0.04).applyQuaternion(pads[i].quaternion).add(pads[i].position);
+          KBL.y += 0.07;
+          if (!kpush(kbelS, torso, 1, KBL, 0.12)) continue;
+          torso.position.x -= KPO.x * d * 0.5;
+          torso.position.z -= KPO.z * d * 0.5;
+          torso.position.y += Math.max(0, -KPO.y) * d * 0.5 + Math.hypot(KPO.x, KPO.z) * d * 0.2;
+        }
+      }
+    KTO.copy(torso.position).sub(KWA);
+    if (KTO.length() > 0.3) KTO.setLength(0.3);
+    kease(KE_[4][0], KE_[4][1], KTO, 22, dt);
+    torso.position.copy(KWA).add(KE_[4][0]);
+    torso.updateMatrix();
+    // The pads stand in front of his belly, not in it: on his feet the knees go forward until they are clear of it, on the ice they lie in front of it.
+    for (let i = 0; i < 2; i++) {
+      const o = pads[i],
+        d = clamp(X[16 + i], 0, 1) * (1 - w) + clamp(gl.vis ? gl.vis.d : 0, 0, 1) * w,
+        s = i ? -1 : 1;
+      let lean = 0,
+        fwd = 0;
+      KWA.copy(o.position);
+      kq[4].copy(o.quaternion);
+      KEL.set(0, -0.94, 0.05).applyQuaternion(kq[4]);
+      const set = () => {
+        o.quaternion.copy(kq[4]).premultiply(kq[3].setFromAxisAngle(C.set(Math.cos(torso.rotation.y), 0, -Math.sin(torso.rotation.y)), lean));
+        KBL.set(0, -0.94, 0.05).applyQuaternion(o.quaternion);
+        o.position.copy(KWA).add(KEL).sub(KBL);
+        o.position.z += fwd;
+      };
+      for (let n = 0; n < 5; n++) {
+        let f = 0;
+        for (let k = 0; k < 6; k++) {
+          KBL.set(s * (((k % 3) - 1) * 0.12 + 0.01), k < 3 ? 0.04 : -0.16, k < 3 ? 0.03 : 0).applyQuaternion(o.quaternion).add(o.position);
+          if (kpush(kbelS, torso, 1, KBL, 0.055, 1, 0.16)) f = Math.max(f, KPO.length() / (k < 3 ? 0.98 : 0.78));
+        }
+        if (f < 1e-4) break;
+        fwd += f * d * 0.8;
+        lean += f * (1 - d) * 0.8;
+        if (lean > 0.42 || fwd > 0.22) {
+          rest = Math.max(rest, KLE[4] + Math.max(lean - 0.42, fwd - 0.22));
+          lean = Math.min(lean, 0.42);
+          fwd = Math.min(fwd, 0.22);
+          set();
+          break;
+        }
+        set();
+      }
+      if (K.nu) (KLE[i] = lean), (KLE[i + 2] = fwd), (KLE['_' + i] = KLE['_' + (i + 2)] = 0);
+      else if (dt > 0) sp(KLE, i, lean, 58, dt), sp(KLE, i + 2, fwd, 58, dt);
+      if (K.nu) (KLE[i + 5] = 0), (KLE['_' + (i + 5)] = 0);
+      else if (dt > 0) sp(KLE, i + 5, w * KPV[i], 40, dt);
+      lean = KLE[i] * (1 - 0.4 * w);
+      fwd = KLE[i + 2] * (1 - 0.4 * w);
+      set();
+      // flat on the ice; only under a puck that is going in just over it does it lie as low as the play has it
+      const y = kground(lift_[i], o.quaternion);
+      o.position.y = mix(y, Math.min(y, o.position.y), KLE[i + 5]);
+    }
+    rest = Math.min(0.4, Math.max(rest, KLE[4] * 0.9));
+    if (K.nu) KLE[4] = rest;
+    else if (dt > 0) sp(KLE, 4, rest, 20, dt);
+    for (let i = 0; i < 2; i++) pads[i].updateMatrix(), thighTo(i);
+    // hands
+    const wh = go && K.hi ? w * (1 - smooth(0, 0.07, t1)) : w;
+    mitt.position.set(X[20] + (sh || sv ? 0 : ox), Math.max(0.09, X[21]), X[22]);
+    block.position.set(X[23] + (sh || sv ? 0 : ox), Math.max(0.12, X[24]), X[25]);
+    const q = clamp(X[34], 0, 1),
+      flat = smooth(0.34, 0.12, mitt.position.y);
+    mitt.quaternion.setFromEuler(ke.set(-0.12 + flat * 1.35, -0.2, -0.04 - clamp(X[20] - 0.6, 0, 0.3) * 3 * (1 - flat), 'XYZ')).slerp(KJ.Q[6], q);
+    if (w) mitt.position.lerp(KJ.P[6], wh), mitt.quaternion.slerp(KJ.Q[6], wh);
+    if (sv && gl.caught) (mitt.position.z -= 0.1 * bump(t1 / 0.32)), (mitt.position.x += 0.04 * bump(t1 / 0.32)); // soft hands
+    if (pk > 0) {
+      block.position.lerp(KJ.P[7], smooth(0, 0.85, pk));
+    } else if (w) block.position.lerp(KJ.P[7], wh);
+    KHD.set(0, 0.87, 0.1).applyMatrix4(torso.matrix);
+    KTB.copy(KHD);
+    KHD.add(KTD); // (where it was once his arms had pulled him over, a moment ago)
+    KTD.copy(KTB);
+    khands(1, dt);
+    // the stick goes where the hand goes (see poseGoalie)
+    {
+      const by = Math.max(0.05, X[30]),
+        hx = block.position.x + 0.008,
+        hy = block.position.y - 0.004,
+        hz = block.position.z + 0.002,
+        nq = X[29] + ox - hx - 0.14,
+        nx = 0.14 + (nq + Math.sqrt(nq * nq + 0.015)) / 2, // (the blade is always further in than the hand)
+        nz = X[31] - hz,
+        n0 = Math.hypot(nx, nz),
+        h = Math.max(0, hy - by),
+        u = 1 - smooth(0.1, 0.3, n0),
+        ax = nx + u * 0.1,
+        az = nz + u * 0.14,
+        an = Math.hypot(ax, az),
+        dd = Math.hypot(n0, h),
+        L = 0.7 + 0.05 * Math.tanh((dd - 0.7) * 20),
+        r = Math.sqrt(Math.max(L * L - h * h, L * L * 0.18)),
+        zc = Math.max(hz + (az / an) * r, Math.min(X[31], hz));
+      HEEL.set(hx + (ax < 0 ? -1 : 1) * Math.sqrt(Math.max(r * r - (zc - hz) * (zc - hz), 1e-4)), Math.max(by, hy - Math.sqrt(L * L - r * r)), zc);
+      // the far end of a stick follows the hand a moment late
+      if (K.nu) (K.hx = HEEL.x), (K.hy = HEEL.y), (K.hz = HEEL.z), (K._hx = K._hy = K._hz = 0);
+      else if (dt > 0) sp(K, 'hx', HEEL.x, 30, dt), sp(K, 'hy', HEEL.y, 42, dt), sp(K, 'hz', HEEL.z, 30, dt);
+      HEEL.set(K.hx, Math.max(by, K.hy), K.hz);
+      const k = Math.max(wh, smooth(0, 0.85, pk));
+      if (k > 0) HEEL.lerp(KJ.P[8], k);
+      kstick(dt, by);
+      KT.copy(HEEL);
+      KTB.copy(block.position);
+      KBS.multiplyScalar(dt > 0 ? Math.exp(-dt * 13) : 1);
+      block.position.add(KBS);
+      kshaft();
+      KBS.copy(block.position).sub(KTB);
+      block.position.copy(KTB);
+      KHS.add(HEEL).sub(KT);
+      const [e, v] = KE_[2];
+      HEEL.sub(KHS);
+      kease(e, v, KHS, KES, dt);
+      HEEL.add(e);
+      kease(KE_[3][0], KE_[3][1], KBS, KES, dt);
+      block.position.add(KE_[3][0]);
+      HEEL.y = Math.max(HEEL.y, by);
+    }
+    block.quaternion.setFromEuler(ke.set(-0.12, 0.18, clamp(0.2 + (Math.atan2(HEEL.x - block.position.x, Math.max(0.1, block.position.y - HEEL.y)) - 0.32) * 0.9, -0.3, 0.9), 'XYZ')).slerp(KJ.Q[7], Math.max(q, wh));
+    KBT.set(0.009, -0.004, 0.002).applyQuaternion(block.quaternion).add(block.position);
+    khands(0, dt);
+    // coming out of the last rush he moves over into his stance
+    if (EZ.t == K.et && S.t >= EZ.t && S.t - EZ.t < EZ.d && (S.pre > 0 || !S.user)) {
+      const u = (S.t - EZ.t) / EZ.d,
+        e = 1 - u * u * u * (u * (u * 6 - 15) + 10);
+      if (e > 0) {
+        for (const i of [0, 2, 3, 6, 7]) {
+          KN[i].position.lerp(KE.P[i], e);
+          KN[i].quaternion.slerp(KE.Q[i], e);
+        }
+        HEEL.lerp(KE.P[8], e);
+      }
+    }
+    // no hand moves faster than a hand can
+    for (let i = 0; i < 3; i++) {
+      const p = i ? (i == 1 ? block.position : HEEL) : mitt.position,
+        o = KSH[i];
+      if (!K.nu && dt > 0) {
+        KT.copy(p).sub(o);
+        const l = KT.length(),
+          m = (i == 2 ? 6 : 4.6) * dt;
+        if (l > m) p.copy(o).addScaledVector(KT, (m + (l - m) * 0.25) / l);
+      }
+      o.copy(p);
+    }
+    mitt.updateMatrix();
+    block.updateMatrix();
+    torso.updateMatrix();
+    // arms do not stretch: a hand too far away takes the body with it
+    for (let n = 0; n < 2; n++) {
+      let ex = 0,
+        ey = 0,
+        ez = 0;
+      for (let i = 0; i < 2; i++) {
+        O.set(i ? -0.31 : 0.31, 0.52, 0.04).applyMatrix4(torso.matrix);
+        (i ? E.set(-0.083, -0.1, -0.1) : E.set(-0.05, -0.19, -0.075)).applyMatrix4((i ? block : mitt).matrix).sub(O);
+        const l = E.length(),
+          x = l - GST.arm,
+          e = (x < -0.07 ? 0 : x > 0.07 ? x : ((x + 0.07) * (x + 0.07)) / 0.28) / l;
+        ex += E.x * e;
+        ey += E.y * e;
+        ez += E.z * e;
+      }
+      if (!(ex || ey || ez)) break;
+      if (n == 0) {
+        kq[3].setFromEuler(ke.set(0.45 * Math.tanh(Math.max(0, ez - ey * 0.6) * 2.7), 0, -0.5 * Math.tanh(ex * 3), 'XYZ'));
+        torso.quaternion.premultiply(kq[3]);
+      } else torso.position.set(torso.position.x + ex, torso.position.y + Math.max(ey, -0.12), torso.position.z + ez);
+      torso.updateMatrix();
+    }
+    KTD.negate().add(KBL.set(0, 0.87, 0.1).applyMatrix4(torso.matrix));
+    // the neck: his face goes where he looks, as far as a neck will turn
+    head.quaternion.copy(kq[4].copy(torso.quaternion).invert()).multiply(kq[2]);
+    {
+      const a = 2 * Math.acos(clamp(Math.abs(head.quaternion.w), 0, 1));
+      if (a > 1.15) head.quaternion.slerp(kq[4].identity(), 1 - 1.15 / a);
+    }
+    if (w) head.quaternion.slerp(KJ.Q[1], w * 0.6);
+    // his chin stays off his chest and his shoulders
+    for (let n = 0; n < 5; n++) {
+      let f = 0;
+      for (let k = -1; k < 3; k++) {
+        KBL.set(k == 2 ? 0 : k * 0.07, k == 2 ? -0.06 : 0, 0.13).applyQuaternion(head.quaternion).add(head.position).applyMatrix4(torso.matrix);
+        if (kpush(kbelS, torso, 1, KBL, 0.055)) f = Math.max(f, KPO.length());
+      }
+      if (!f) break;
+      if (n < 2) head.quaternion.multiply(kq[3].setFromEuler(ke.set(-Math.min(0.3, f * 3), 0, 0, 'XYZ')));
+      else (head.position.y += Math.min(0.02, f * 0.6)), (head.position.z += Math.min(0.015, f * 0.4));
+    }
+    for (let i = 0; i < 2; i++) {
+      pads[i].updateMatrix();
+      thighTo(i);
+    }
+    // arms: shoulder, elbow out and back, wrist
+    const lazy = S.phase == 'skate' && gl.n > 8 && S.bz - gl.z > 11 ? 2 : 1;
+    for (let i = 0; i < 2; i++) {
+      if ((gl.n + i) % lazy && !(dt == 0)) continue;
+      const s = i ? -1 : 1,
+        o = i ? block : mitt,
+        [a, b, c] = KS.A[i];
+      a.set(s * 0.31, 0.52, 0.04).applyMatrix4(torso.matrix);
+      (i ? c.set(-0.083, -0.1, -0.1) : c.set(-0.05, -0.19, -0.075)).applyMatrix4(o.matrix);
+      const lo = smooth(0.42, 0.2, c.y) * clamp(Math.max(X[16], X[17]), 0, 1);
+      b.copy(a).lerp(c, 0.5);
+      b.x += s * 0.2;
+      b.y -= 0.12;
+      b.z -= 0.18;
+      (i ? E.set(-0.105, -0.24, -0.27) : E.set(-0.06, -0.38, -0.27)).applyMatrix4(o.matrix);
+      b.lerp(E, 0.5);
+      E.set(s * -0.05, 0.3, -0.26).add(c);
+      b.lerp(E, lo);
+      if (w) b.lerp(KJ.A[i][1], w);
+      // the sleeve goes round the pads and the belly, elbow out
+      for (let n = 0, any = 1; n < 4 && any; n++) {
+        any = 0;
+        for (let k = 0; k < 3; k++) {
+          const u = k ? (k == 1 ? 0.68 : 0.84) : 0.5,
+            v = 1 - u;
+          for (let j = 0; j < 3; j++) {
+            KBL.set(0, 0, 0).addScaledVector(a, v * v).addScaledVector(b, 2 * u * v).addScaledVector(c, u * u);
+            if (j < 2 ? kpush(kpadS, pads[j], j ? -1 : 1, KBL, 0.075) : kpush(kbelS, torso, 1, KBL, 0.05)) (any = 1), b.addScaledVector(KPO, (1 - 0.5 * w) * Math.min(1.6, 0.4 / (u * v)));
+          }
+        }
+      }
+      skin(arms[i], a, b, c);
+    }
+    // the stick
+    GSU.set(0.009, -0.004, 0.002).applyMatrix4(block.matrix).sub(HEEL).normalize();
+    gStick.position.copy(HEEL);
+    gStick.quaternion.setFromUnitVectors(Y, GSU);
+    gBlade.rotation.set(-0.12, -0.06, 0);
+    gBlade.position.set(0, -0.05, 0);
+    {
+      const up = smooth(0.0, 0.16, HEEL.y - 0.05);
+      if (up > 0) {
+        const c = clamp(GSW.set(0.998, 0.007, 0.06).dot(GSU), -0.95, 0.95),
+          e = GSN.copy(GSU).addScaledVector(GSW, -c).normalize().y,
+          f = Math.max((Math.acos(c) - 1.92) * up, -Math.asin(clamp((HEEL.y - 0.045) / (0.4 * Math.max(e, 0.3)), 0, 1)));
+        CQ.setFromAxisAngle(GSN.crossVectors(GSW, GSU).normalize(), f);
+        gBlade.quaternion.premultiply(CQ);
+        gBlade.position.applyQuaternion(CQ);
+      }
+    }
+    gBlade.position.add(HEEL);
+    gBlade.updateMatrix();
+    for (let i = 0; i < 3; i++) {
+      const o = i < 2 ? pads[i] : gBlade,
+        a = iceU.uA.value[i],
+        e = iceU.uB.value[i];
+      o.updateMatrix();
+      (i < 2 ? a.set(0, -0.88, 0.13) : a.set(0, 0.02, 0.02)).applyMatrix4(o.matrix).applyMatrix4(G.matrix);
+      (i < 2 ? e.set(0, 0, 0.13) : e.set(0.37, 0.02, 0.02)).applyMatrix4(o.matrix).applyMatrix4(G.matrix);
+      a.set(outX(a.x, a.z), outZ(a.x, a.z), Math.max(0, a.y - 0.04));
+      e.set(outX(e.x, e.z), outZ(e.x, e.z), Math.max(0, e.y - 0.04));
+    }
+    suit.pose();
+    ktake(KS);
+    K.nu = false;
+    // a puck he holds goes with the hand (or the chest) that holds it
+    if (sv && S.shot && (S.shot.hold || gl.cover == 'C')) {
+      const lf = smooth(GUP.t, GUP.t + 0.22, S.t - gl.st),
+        T_ = gl.cover == 'T' && lf < 1,
+        k = gl.cover == 'C' ? smooth(0.1, 0.24, S.t - gl.st) : smooth(0, 0.055, S.t - gl.st);
+      kcarry(6, T_ ? k * lf : k);
+      if (T_) kcarry(0, k * (1 - lf));
+    }
+  }
+  // moves the drawn puck by as much as part i is drawn away from where the play has it
+  function kcarry(i, k) {
+    if (!(k > 0)) return;
+    const [H] = kv,
+      q = kq[5];
+    H.copy(puck.position);
+    H.x -= G.position.x;
+    H.z -= G.position.z;
+    H.applyAxisAngle(Y, -G.rotation.y).sub(KJ.P[i]);
+    q.copy(KJ.Q[i]).invert().premultiply(KS.Q[i]);
+    H.applyQuaternion(q).add(KS.P[i]).applyAxisAngle(Y, G.rotation.y);
+    H.x += G.position.x;
+    H.z += G.position.z;
+    puck.position.lerp(H, k);
+  }
+  // How much of him is where the play has him: it comes on from the moment the shot is being let go, until the puck has gone by or he has it.
+  function kmeet(dt, sh, sv, go, t1) {
+    let w = 0;
+    const s = S.shot;
+    if (sh && s) {
+      const cy = Math.cos(G.rotation.y),
+        sy = Math.sin(G.rotation.y),
+        l0 = (s.a.x - G.position.x) * sy + (s.a.z - G.position.z) * cy,
+        l1 = (s.b.x - s.a.x) * sy + (s.b.z - s.a.z) * cy;
+      const k = clamp((0.25 - l0) / (l1 || -1), 0, 1.2),
+        x = mix(s.a.x, s.b.x, k) - G.position.x,
+        z = mix(s.a.z, s.b.z, k) - G.position.z,
+        X_ = x * cy - z * sy,
+        y = mix(s.a.y, s.b.y, Math.sin(Math.min(k, 1) * 1.57));
+      w = smooth(0.36, 0.08, k * s.T - s.t); // (seconds until it is at his pads)
+      KPV[2] = mix(0.4, 1, smooth(0.35, 0.7, y)); // (he only comes up for a puck that does)
+      for (let i = 0; i < 2; i++) KPV[i] = smooth(0.17, 0.25, y) * smooth(0.6, 0.48, y) * smooth(-0.2, -0.04, (i ? -1 : 1) * X_);
+    } else if (sv) w = K.w > 0.01 ? 1 - smooth(0.06, 0.5, t1) : 0;
+    else if (go) w = K.w > 0.01 ? 1 - smooth(0.02, 0.32, t1) : 0;
+    if (!(dt > 0)) return K.w;
+    sp(K, 'w', w, sh ? 48 : 26, dt);
+    if (K.w < 1e-3 && w == 0) K.w = K._w = 0;
+    return clamp(K.w, 0, 1);
   }
 
   // ---------- puck trail: the shape of your deke on the ice ----------
@@ -7206,6 +8412,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     });
   function solid(x, y, z) {
     solidify();
+    gkHit(true);
     sim.updateWorldMatrix(true, false);
     G.updateMatrixWorld(true);
     const x1 = outX(S.px, S.pz),
@@ -7257,6 +8464,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
         }
       }
     }
+    gkHit(false);
     return hit && onTable(hit.x, hit.y, hit.z);
   }
   // Skate where you hold the puck. A deke passes through the edge of your reach and is gone; holding it out there, or pushing past the edge, leans you that way.
@@ -9356,8 +10564,10 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
       u.k.value = k2;
       u.t.value = (S.sk0 - S.bz) * 2.6 + S.t * 3;
     }
+    gkBack();
     poseGoalie(S.t);
     pocket();
+    gkShow(S.t);
     drawTrail();
     trM.visible = S.mode == 'play' && S.user;
     // the goal light comes up, holds steady and fades: nothing near the net blinks
