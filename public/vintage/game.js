@@ -9465,7 +9465,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
   // ---------- replays ----------
   // While you come in and shoot, where everything of his, the puck and the net stands is noted frame by frame (numbers only). Once it is over, that is shown again, slower, from another
   // place; of you only the legs, the stick and the gloves are ever in the picture (there is no more of you than that). It lies over the wait for the next shot: a tap is the same tap as ever, and cuts it short.
-  const RP = { on: false, K: 260, n: 0, clock: 0, hit: -1, off: -1, kind: '', L: null, wait: 0, ran: 0, count: 0, cam: V(), look: V() };
+  const RP = { on: false, K: 320, last: -1, ph: '', n: 0, clock: 0, hit: -1, off: -1, kind: '', L: null, wait: 0, ran: 0, count: 0, cam: V(), look: V() };
   const netKid = (o) => { for (let p = o; p; p = p.parent) if (p === net) return true; return false; };
   function rpList() {
     const L = [],
@@ -9516,6 +9516,10 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     if (RP.no) return; // (a device that showed it cannot do it: see rpFrame)
     if (trying || !S.user || S.mode != 'play' || S.wait || S.bz - gl.z > 27 || (RP.hit >= 0 && RP.clock - RP.hit > 0.95)) return;
     if (!RP.L) rpList();
+    // some 60 looks a second are kept, whatever the screen does (one that draws 120 filled the store in two seconds, and the dangles before that were gone); always the ones where something begins
+    if (RP.n && RP.clock - RP.last < 0.0125 && S.phase == RP.ph) return;
+    RP.last = RP.clock;
+    RP.ph = S.phase;
     const i = RP.n % RP.K,
       N = RP.L.length;
     rpKeep(RP.D, RP.B, i * N * 10, i * N);
@@ -9700,7 +9704,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
       RP.tr.frustumCulled = false;
       RP.tr.renderOrder = 3;
       (puck.parent || scene).add(RP.tr);
-      RP.trC = new T.Color('vintage' == 'vintage' ? '#a98c62' : '#86aed4'); // (soft, near the ice's own colour: "the yellow puck trail on the replay is too much")
+      RP.trC = new T.Color('vintage' == 'vintage' ? '#a08050' : '#6f9fcc'); // (soft, near the ice's own colour: "the yellow puck trail on the replay is too much")
     }
     RP.tr.visible = on > 0.01;
     if (!(on > 0.01)) return;
@@ -9711,7 +9715,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
       const a = q[Math.max(0, i - 1)], b = q[Math.min(N - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, u = i / (N - 1), w = (0.03 * (1 - u) + 0.006) * (0.4 + 0.6 * smooth(0, 0.04, u));
       P.setXYZ(i * 2, q[i][0] - (dz / l) * w, 0.014, q[i][1] + (dx / l) * w);
       P.setXYZ(i * 2 + 1, q[i][0] + (dz / l) * w, 0.014, q[i][1] - (dx / l) * w);
-      const o = on * 0.5 * (1 - u) * (1 - u * 0.4);
+      const o = on * 0.68 * (1 - u) * (1 - u * 0.4);
       C.setXYZW(i * 2, c.r, c.g, c.b, o);
       C.setXYZW(i * 2 + 1, c.r, c.g, c.b, o);
     }
@@ -9825,10 +9829,20 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     // the move from down on the ice, then from the side with him and the goalie both in it, then the shot from out in front, a little above: the whole mouth of the net, and what he did
     RP.pk = RP.L.indexOf(puck);
     RP.off = off;
-    const bm = rpBest(Math.max(t0 + 0.05, off - 3.2), off);
-    if (bm) add(7, bm[0] - 0.05, bm[1] + 0.05, 0.60, 0.60);
-    else add(4, off - 1.95, off - 0.95, 1.08, 1.08);
-    add(5, Math.max(off - 0.75, bm && bm[1] < off - 0.2 ? bm[1] : off - 0.55), off + 0.02, 0.80, 0.80);
+    // from well up the ice, and nothing left out in between: the way in, then his best move and all that follows it in one go, then the shot
+    const bm = rpBest(Math.max(t0 + 0.05, off - 3.6), off),
+      s5 = off - 0.75;
+    if (bm) {
+      const a = bm[0] - off + 3.9 > 0.65 && bm[0] - t0 > 0.45 ? bm[0] - 0.05 : off - 3.9, // (too short a way in would only be one more cut)
+        b = Math.max(bm[1] + 0.05, s5),
+        v = mix(0.66, 0.88, smooth(1.1, 2.4, b - a));
+      if (a > off - 3.8) add(4, off - 3.9, a, 1.12, 1.12);
+      add(7, a, b, v, v);
+      add(5, Math.min(b, off - 0.3), off + 0.02, 0.80, 0.80);
+    } else {
+      add(4, off - 2.9, s5, 1.08, 1.08);
+      add(5, s5, off + 0.02, 0.80, 0.80);
+    }
     if (RP.kind == 'goal') { add(6, Math.min(off - 0.06, h - 0.3), h + 0.12, 0.5, 0.3); add(0, h - 0.24, h + 1.30, 0.42, 0.26); } // (from the side until it is in, then once more from behind the net, with him coming at you)
     else add(2, Math.min(off - 0.2, h - 0.45), h + 0.5, 0.58, 0.28);
     RP.seg = seg;
@@ -9945,7 +9959,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
       v = near > -0.1 && near < 0.14 ? q.slow : q.view == 0 && near > 0.14 ? mix(q.v, 0.72, smooth(0.2, 0.45, near)) : q.v; // (once it is in, on to his stop: a little quicker)
     RP.v = RP.ran == dt ? v : mix(RP.v, v, 1 - Math.exp(-dt * 14));
     RP.segT += dt;
-    RP.t = Math.min(q.to, RP.t + dt * RP.v * 1.06); // (all of it a touch quicker: "like 5%")
+    RP.t = Math.min(q.to, RP.t + dt * RP.v * 1.17); // (all of it a touch quicker: "like 5%", and again to make up for the longer way in)
     const l = rpShow(RP.t),
       f = l > 0 ? smooth(0, 0.35, (1 - l) / 0.45) * smooth(0, 0.55, l) : 0;
     rig.visible = lower.visible = true;
