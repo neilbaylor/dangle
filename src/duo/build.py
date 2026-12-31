@@ -334,7 +334,7 @@ if(/\\bbare\\b/.test(location.hash))document.documentElement.classList.add('bare
 if(/\\blighttouch\\b/.test(location.hash)){{const a=EventTarget.prototype.addEventListener;EventTarget.prototype.addEventListener=function(t,f,o){{return a.call(this,t,f,/^(touch|pointer)/.test(t)?{{capture:o===true||!!(o&&o.capture),once:!!(o&&o.once),passive:true}}:o)}}}}
 </script>
 <script src="counter.js"></script>
-<script>if(/\\bprof\\b/.test(location.hash+location.search))document.write('<script src="prof.js"><\\/script>') // the device report, only when asked for</script>
+<script>if(/\\bprof\\b/.test(location.hash+location.search))document.write('<script src="prof.js"><\\/script><script src="prof2.js"><\\/script>') // the device report, only when asked for</script>
 <script>// rink sounds and the pieces that carry his recorded clips: fetched now unless the Sound switch was turned off (sound is on until then; a #sound-N test link asks for them too), else when it is first turned on (music.js). It used to wait for a stored 'on', so with sound on by default and nothing stored the stings played and the rink was silent
 window.DANGLEREAL=["ambA","ambB","back","blockerA","blockerC","boardsA","boardsW","edge","gloveA","gloveC","groanA","groanB","ice","meshA","oohA","oohB","padA","padC","poke","postA","postB","postC","roarA","roarB","shotA","shotB","shotC","stopA","strideA","strideB","tapA","tapW","yell1","yell2","yell3","yell4"];try{{if(!/\\bquiet\\b/.test(location.hash)&&(/\\bsound-\\d\\b/.test(location.hash)||localStorage.getItem('dangle-sound')!='0'))document.write('<script src="sound.js"><\\/script><script src="rink.js"><\\/script>')}}catch(e){{}}</script>
 <script src="shell.js"></script>
@@ -366,7 +366,7 @@ TURNCSS="""<style>#turn{display:none;position:fixed;inset:0;z-index:60;align-ite
 assert html.count('</body>')==1
 html=html.replace('</body>',TURNCSS+TURN+'</body>')
 open(O+'index.html','w').write(html);open(O+'shell.js','w').write(open('/home/claude/duo/shell.js').read().replace('@@LDRINK@@',open('/home/claude/duo/tips/ldrink.html').read().replace('\n',''))) # (the loading screen's rink is drawn in the page, not a background picture: a browser puts those up only when it has a moment, and it was seen coming late)
-shutil.copy('/home/claude/duo/prof.js',O+'prof.js')
+shutil.copy('/home/claude/duo/prof.js',O+'prof.js');shutil.copy('/home/claude/duo/prof2.js',O+'prof2.js')
 shutil.copy('/home/claude/duo/sound.js',O+'sound.js') # fetched only by an address with #sound-N
 # his recorded rink sounds, which take the made-up ones' places (rinkreal.js; clips cut by /home/claude/sfx/build.py): one script, fetched with sound.js
 import json as _j,base64
@@ -408,7 +408,7 @@ const B='%s',C='dangle-'+B,F=%s;
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>Promise.all(F.map(f=>fetch(f,{cache:'no-cache'}).then(r=>{if(!r.ok)throw new Error(f+' '+r.status);return c.put(f,r)}))))));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith('dangle-')&&n!=C).map(n=>caches.delete(n)))).then(()=>self.clients.claim())));
 self.addEventListener('message',e=>{if(e.data=='go')self.skipWaiting()});
-self.addEventListener('fetch',e=>{const q=e.request,u=new URL(q.url);if(q.method!='GET'||u.origin!=location.origin||/(version[.]json|sw[.]js|robots[.]txt|sitemap[.]xml|share-1200x630[.]png)$/.test(u.pathname))return;
+self.addEventListener('fetch',e=>{const q=e.request,u=new URL(q.url);if(q.method!='GET'||u.origin!=location.origin||/[?&]prof\b/.test(u.search)||/(version[.]json|sw[.]js|robots[.]txt|sitemap[.]xml|share-1200x630[.]png)$/.test(u.pathname))return;
 e.respondWith(caches.open(C).then(c=>c.match(q.mode=='navigate'?'./':q,{ignoreSearch:true})).then(r=>r||fetch(q)))});
 """%(BUILD,json.dumps(['./']+[f for f in _F if f!='index.html'])))
 print('built',len(html),BUILD)

@@ -447,7 +447,7 @@
       shut = document.createElement('button');
     box.id = 'prof';
     box.style.cssText = css + 'inset:0;z-index:30;background:#0c1118f5;border:0;display:flex;flex-direction:column;gap:10px;padding:calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));touch-action:auto';
-    ta.value = report();
+    ta.value = (await window.DANGLEPROF?.why?.().catch((e) => 'the why part failed: ' + e + '\n\n') ?? '') + report();
     ta.readOnly = true;
     ta.style.cssText = 'flex:1;min-height:0;width:100%;box-sizing:border-box;background:#14202b;color:#dfe8ef;border:1px solid #fff4;border-radius:8px;padding:8px;font:11px/1.4 ui-monospace,Menlo,monospace;-webkit-user-select:text;user-select:text;touch-action:pan-y;-webkit-touch-callout:default';
     row.style.cssText = 'display:flex;gap:10px';

@@ -18,4 +18,5 @@ with sync_playwright() as p:
   pg.tap('[aria-label*=report]');pg.wait_for_selector('#prof textarea');t=pg.input_value('#prof textarea');pg.screenshot(path='/tmp/m2/prof_open.png');print(t);ok('report full',all(k in t for k in('FRAMES','SLOWEST','JUDGED','MEMORY','LOADING','LAST')))
   pg.tap('#prof button:first-child');pg.wait_for_timeout(300);ok('copy answers',pg.inner_text('#prof button:first-child')!='Copy the report',pg.inner_text('#prof button:first-child'))
   a=pg.evaluate("DANGLE.at()");pg.tap('#prof button:last-child');pg.wait_for_timeout(300);ok('closes, game where it was',not pg.query_selector('#prof') and pg.evaluate("DANGLE.at()")==a,a)
+  pg.E[:]=[e for e in pg.E if 'js-profiling' not in e]  # (without the header of host/server.js Chrome says no to its sampler: expected here, see whytest.py)
   ok('no errors',not pg.E,pg.E[:4]);print('bad',test.bad);b.close()

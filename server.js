@@ -26,6 +26,7 @@ http
     const file = path.join(ROOT, p);
     if (!file.startsWith(ROOT + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not found');
     const f = load(file), h = { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache', ETag: f.tag, Vary: 'Accept-Encoding', 'X-Content-Type-Options': 'nosniff' };
+    if (/[?&]prof\b/.test(req.url)) h['Document-Policy'] = 'js-profiling'; // only the device report's address (/?prof): lets Chrome name the functions that ran
     if (req.headers['if-none-match'] == f.tag) return res.writeHead(304, h).end();
     const ae = req.headers['accept-encoding'] || '';
     let body = f.raw;
