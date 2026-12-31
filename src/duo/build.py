@@ -30,13 +30,21 @@ const take=w=>{if(window.DANGLEUP)return done('later');want=true;try{sessionStor
 sw.register('sw.js').then(async reg=>{
 if(!sw.controller)return done('first');
 if(tried==B)return done('tried');
-if(reg.waiting)return take(reg.waiting);
 let v=null;try{const c=new AbortController();setTimeout(()=>c.abort(),2000);v=(await(await fetch('version.json',{cache:'no-store',signal:c.signal})).json()).build}catch(e){}
-if(!v||v==B)return done(v?'same':'offline');
-const seen=w=>{if(!w)return;const f=()=>{if(w.state=='installed')take(w);if(w.state=='redundant')done('failed')};w.addEventListener('statechange',f);f()};
-reg.addEventListener('updatefound',()=>seen(reg.installing));seen(reg.installing||reg.waiting);
+if(!v)return reg.waiting?take(reg.waiting):done('offline');
+if(v==B)return done('same');
+// a build fetched earlier and kept waiting is only taken if it is the current one: an older one is passed over (it used to be taken first, so a phone that had been away went up build by build)
+const has=async()=>(await caches.keys()).includes('dangle-'+v);
+if(reg.waiting&&!reg.installing&&await has())return take(reg.waiting);
+const seen=w=>{if(!w)return;const f=async()=>{if(w.state=='installed'&&await has())take(w);if(w.state=='redundant')done('failed')};w.addEventListener('statechange',f);f()};
+reg.addEventListener('updatefound',()=>seen(reg.installing));seen(reg.installing);
 reg.update().catch(()=>done('failed'));setTimeout(()=>done('slow'),20000);
-}).catch(()=>done('failed'))})();"""
+}).catch(()=>done('failed'));
+// Back after a while without having been closed (a phone keeps the page as it was): ask again, and start afresh into a newer build, on the opening screen only
+let gone=0;const back=async()=>{if(!window.DANGLEUP||!sw.controller)return;let v=null;try{v=(await(await fetch('version.json',{cache:'no-store'})).json()).build}catch(e){}
+if(!v||v==B)return;try{if(sessionStorage.getItem('dangle-back')==v)return;sessionStorage.setItem('dangle-back',v);sessionStorage.removeItem('dangle-fresh')}catch(e){return}
+const go=()=>{if(document.visibilityState=='visible'&&window.DANGLE&&DANGLE.at()=='title')location.reload();else setTimeout(go,2500)};go()};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='hidden')gone=Date.now();else if(gone&&Date.now()-gone>(window.DANGLEAWAY||120000))back()})})();"""
 for era,d in SRC.items():
   s=open(d+'index.html').read();os.makedirs(O+era,exist_ok=True)
   css=re.search(r'<style>(.*?)</style>',s,re.S)[1].strip();body=re.search(r'<body[^>]*>(.*?)<script src="https',s,re.S)[1].strip();js=re.findall(r'<script>(.*?)</script>',s,re.S)[-1].strip()

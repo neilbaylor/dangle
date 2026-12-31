@@ -46,8 +46,22 @@ with sync_playwright() as p:
   pg.reload();pg.wait_for_function("window.DANGLE&&DANGLE.now&&DANGLE.now()&&window.DANGLEUP")
   ok('a broken build is left alone',pg.evaluate("DANGLEBUILD")==b1 and pg.evaluate("DANGLE.at()")=='title',pg.evaluate("[DANGLEBUILD,DANGLEFRESH]"))
   os.rename(D+'/counter.gone',D+'/counter.js')
+  # a build fetched earlier and left waiting is passed over when a still newer one is out: one step to the newest, not two
+  cur=b2
+  def ship(new):
+    global cur
+    for f in('index.html','sw.js','version.json'):
+      s=open(D+'/'+f).read();open(D+'/'+f,'w').write(s.replace(cur,new))
+    cur=new
+  pg.evaluate("sessionStorage.clear()");ship('aaaa11110000');pg.evaluate("(async()=>{const r=await navigator.serviceWorker.getRegistration();await r.update().catch(()=>0);for(let i=0;i<200&&!r.waiting;i++)await new Promise(q=>setTimeout(q,100));return !!r.waiting})()")
+  w=pg.evaluate("(async()=>!!(await navigator.serviceWorker.getRegistration()).waiting)()");ship('bbbb22220000');SEEN=[]
+  pg.on('framenavigated',lambda f:SEEN.append(1));pg.reload();pg.wait_for_function("window.DANGLEBUILD=='bbbb22220000'&&window.DANGLE&&DANGLE.now&&DANGLE.now()&&window.DANGLEUP")
+  ok('an older waiting build is passed over',w and len(SEEN)==2,(w,len(SEEN)));k=pg.evaluate("caches.keys()");ok('only the newest is kept',k==['dangle-bbbb22220000'],k)
+  # back after a while, never closed: it notices by itself
+  ship('cccc33330000');pg.evaluate("()=>{window.DANGLEAWAY=1;let v='hidden';Object.defineProperty(document,'visibilityState',{get:()=>v,configurable:true});document.dispatchEvent(new Event('visibilitychange'));setTimeout(()=>{v='visible';document.dispatchEvent(new Event('visibilitychange'))},300)}")
+  pg.wait_for_function("window.DANGLEBUILD=='cccc33330000'&&window.DANGLE&&DANGLE.now&&DANGLE.now()&&window.DANGLEUP");ok('back after a while: the newest by itself',True)
   # inside a frame (as in the Claude app): nothing registered
-  pg2=c.new_page();pg2.set_content(f'<iframe src="{U.replace("localhost","127.0.0.1")}" style="width:390px;height:700px"></iframe>');fr=pg2.frames[1]
+  pg2=c.new_page();pg2.set_default_timeout(120000);pg.close();pg2.set_content(f'<iframe src="{U.replace("localhost","127.0.0.1")}" style="width:390px;height:700px"></iframe>');fr=pg2.frames[1]
   fr.wait_for_function("window.DANGLE&&DANGLE.now&&DANGLE.now()&&window.DANGLEUP");ok('in a frame: off',fr.evaluate("DANGLEFRESH")=='off' and fr.evaluate("navigator.serviceWorker?navigator.serviceWorker.getRegistrations().then(r=>r.length):0")==0)
   ok('no page errors',not E,E[:3]);b.close()
 print('bad',bad);shutil.rmtree(T,ignore_errors=True)
