@@ -240,18 +240,18 @@ RP=r'''
       RP.tr.frustumCulled = false;
       RP.tr.renderOrder = 3;
       (puck.parent || scene).add(RP.tr);
-      RP.trC = new T.Color('@@ERA@@' == 'vintage' ? '#d9861f' : '#ffb02e');
+      RP.trC = new T.Color('@@ERA@@' == 'vintage' ? '#a98c62' : '#86aed4'); // (soft, near the ice's own colour: "the yellow puck trail on the replay is too much")
     }
     RP.tr.visible = on > 0.01;
     if (!(on > 0.01)) return;
-    const P = RP.tr.geometry.attributes.position, C = RP.tr.geometry.attributes.color, L = 0.95, e = Math.min(RP.t, RP.off), c = RP.trC;
+    const P = RP.tr.geometry.attributes.position, C = RP.tr.geometry.attributes.color, L = 0.7, e = Math.min(RP.t, RP.off), c = RP.trC;
     const q = [];
     for (let i = 0; i < N; i++) { const p = rpAt(Math.max(RP.seg[0].from - 0.4, e - (L * i) / (N - 1)), (RP.q1 ||= V())); q.push([p.x, p.z]); }
     for (let i = 0; i < N; i++) {
-      const a = q[Math.max(0, i - 1)], b = q[Math.min(N - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, u = i / (N - 1), w = (0.05 * (1 - u) + 0.008) * (0.4 + 0.6 * smooth(0, 0.04, u));
+      const a = q[Math.max(0, i - 1)], b = q[Math.min(N - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, u = i / (N - 1), w = (0.03 * (1 - u) + 0.006) * (0.4 + 0.6 * smooth(0, 0.04, u));
       P.setXYZ(i * 2, q[i][0] - (dz / l) * w, 0.014, q[i][1] + (dx / l) * w);
       P.setXYZ(i * 2 + 1, q[i][0] + (dz / l) * w, 0.014, q[i][1] - (dx / l) * w);
-      const o = on * 0.95 * (1 - u) * (1 - u * 0.4);
+      const o = on * 0.5 * (1 - u) * (1 - u * 0.4);
       C.setXYZW(i * 2, c.r, c.g, c.b, o);
       C.setXYZW(i * 2 + 1, c.r, c.g, c.b, o);
     }
@@ -383,7 +383,7 @@ RP=r'''
   }
   function rpStop() {
     RP.wait = 0;
-    if (RP.cutT) clearTimeout(RP.cutT), (RP.cutT = 0);
+    if (RP.cutT) clearTimeout(RP.cutT), (RP.cutT = 0), rpOpen();
     if (!RP.on) return;
     RP.on = false;
     if (RP.soft) (RP.soft = false), R.setPixelRatio(Q.dpr), size();
@@ -418,19 +418,43 @@ RP=r'''
   }
   // the stripe that crosses the screen: whatever is under it changes while it covers everything
   // (there: it runs back, right to left, and says so; back again: forward, left to right, the name alone. It waits, closed, until the first new picture is drawn)
+  // Whatever happens while it is closed or closing (a tap that starts the next rush, a flip, a page put away), it opens again: rpOpen is the one way out, asked for by the cut itself and by
+  // rpStop when it calls a cut off, and a clock of its own (0.9 s) sees to it if neither came.
+  const rpOpen = () => {
+    const w = $('rpw'),
+      n = RP.wn;
+    clearTimeout(RP.wT);
+    if (!w.className) return;
+    const go = () => {
+      if (n != RP.wn || !w.className) return;
+      w.className = 'in out ' + RP.wk;
+      clearTimeout(RP.wT);
+      RP.wT = setTimeout(() => n == RP.wn && (w.className = ''), 420);
+    };
+    RP.wT = setTimeout(() => {
+      requestAnimationFrame(() => requestAnimationFrame(go));
+      RP.wT = setTimeout(go, 300); // (no pictures are drawn on a page out of sight)
+    }, 16);
+  };
   const rpWipe = (then) => {
     const w = $('rpw'),
-      k = (RP.on ? 'f' : 'r') + (RP.kind == 'goal' ? '' : ' s'),
-      calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+      calm = matchMedia('(prefers-reduced-motion:reduce)').matches,
+      n = (RP.wn = (RP.wn || 0) + 1);
+    RP.wk = (RP.on ? 'f' : 'r') + (RP.kind == 'goal' ? '' : ' s');
     clearTimeout(RP.wT);
+    clearTimeout(RP.cutT);
     w.className = '';
     void w.offsetWidth;
-    if (!calm) w.className = 'in ' + k;
+    if (!calm) w.className = 'in ' + RP.wk;
     RP.cutT = setTimeout(() => {
       RP.cutT = 0;
-      if (host.on && S.wait) then();
-      if (!calm) RP.wT = setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => { w.className = 'in out ' + k; RP.wT = setTimeout(() => (w.className = ''), 420); })), 16);
+      try {
+        if (host.on && S.wait) then();
+      } finally {
+        rpOpen();
+      }
     }, calm ? 0 : 235);
+    setTimeout(() => n == RP.wn && w.className && !/out/.test(w.className) && rpOpen(), 900);
   };
   // one frame of the wait: is it time, is one running? (true: this frame is taken care of)
   function rpFrame(dt) {
