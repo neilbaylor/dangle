@@ -3176,7 +3176,7 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
       },
     };
   })();
-  const CURVE = 0.106; // how far the blade's toe curls round from the line of its heel (m; it was 0.066 until the owner asked for more curve on the modern blade)
+  const CURVE = 0.070; // how far the blade's toe curls round from the line of its heel (m; it was 0.066 until the owner asked for more curve on the modern blade)
   const TEND = 0.944; // where the tape on the blade stops, of the stick's painted length (the toe is at 1; it was 0.966)
   const BLEN = 0.396; // the blade from heel to toe (m; 0.36 until the owner asked for it 10% longer: the puck sits the same share of the way along it, and the play is unchanged)
   const L = 1.57,
@@ -3200,18 +3200,13 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
         let g = x.createLinearGradient(P(0.33), 0, P(0.6), 0);
         g.addColorStop(0, '#1b252f');
         g.addColorStop(0.62, '#1b252f');
-        g.addColorStop(0.63, '#d92f35');
-        g.addColorStop(1, '#d92f35');
+        g.addColorStop(1, '#1b252f');
         x.fillStyle = g;
         x.fillRect(P(0.325), 0, P(0.262), 256);
         // slashes where the colours meet
         for (const [a, w, c] of [
           [0.3, 0.012, '#fff4e0'],
           [0.317, 0.007, '#ffb02e'],
-          [0.487, 0.012, '#fff4e0'],
-          [0.504, 0.006, '#ffb02e'],
-          [0.585, 0.01, '#fff4e0'],
-          [0.6, 0.005, '#ffb02e'],
         ]) {
           x.fillStyle = c;
           x.beginPath();
@@ -7543,7 +7538,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
   const mx = new T.Matrix4();
   // side: +1 right hand, -1 left hand. That sign decides which way the wrist lies, so each glove is always the correct hand.
   // GS: glove size, top and low. The top glove sits nearer the eyes, so it is a touch smaller and leaves the shaft in view.
-  const BULK = { arm: 1.22, glove: 1.09, leg: 1.15 }; // how thick the skater's own sleeves, gloves and legs are drawn (1: as sculpted)
+  const BULK = { arm: 1.14, glove: 1.05, leg: 1.1 }; // how thick the skater's own sleeves, gloves and legs are drawn (1: as sculpted)
   const GS = [1.2 * BULK.glove, 1.27 * BULK.glove],
     gsv = V(),
     put = (g, x, y, z, o, s) => {
