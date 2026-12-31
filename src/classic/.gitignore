@@ -2,3 +2,4 @@ node_modules
 *.png
 *.jpg
 dbg*.html
+zz_*

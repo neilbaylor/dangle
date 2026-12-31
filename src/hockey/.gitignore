@@ -8,3 +8,4 @@ g[0-9A-Zv]*.html
 h[0-9].html
 t[0-9]*.html
 __pycache__
+zz_*

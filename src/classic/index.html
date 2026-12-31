@@ -5814,6 +5814,56 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
   bank.frustumCulled = false;
   low.add(bank);
   skidM.renderOrder = -2.5;
+  // the same strip of scraped ice, but one narrow band under each blade: thin where the edge first caught, as wide as the blade where it held. One shape, moved in place
+  const BAND = { n: 7, w: 0.3 },
+    skidG = [
+      skidM.geometry,
+      ((g) => {
+        // (made at the start: making it in play would use up a throw of the play's own dice, every new shape is named with them)
+        const I = [];
+        for (let f = 0; f < 2; f++)
+          for (let i = 0; i < BAND.n - 1; i++) {
+            const p = (f * BAND.n + i) * 2;
+            I.push(p, p + 2, p + 1, p + 1, p + 2, p + 3, p, p + 1, p + 2, p + 1, p + 3, p + 2); // (both ways up: which side the toes point to turns them over)
+          }
+        g.setAttribute('position', new T.BufferAttribute(new Float32Array(BAND.n * 12), 3));
+        g.setAttribute('uv', new T.BufferAttribute(new Float32Array(BAND.n * 8), 2));
+        g.setIndex(I);
+        return g;
+      })(new T.BufferGeometry()),
+    ],
+    bands = () => {
+      const P = skidG[1].attributes.position,
+        U = skidG[1].attributes.uv;
+      let far = 0;
+      for (let f = 0; f < 2; f++) {
+        const { a } = legs[f],
+          x0 = HX.m[f * 2],
+          z0 = HX.m[f * 2 + 1],
+          dx = a.position.x - x0,
+          dz = a.position.z - z0,
+          l = Math.hypot(dx, dz),
+          tx = -Math.sin(a.rotation.y),
+          tz = -Math.cos(a.rotation.y);
+        far = Math.max(far, l);
+        for (let i = 0; i < BAND.n; i++) {
+          const t = i / (BAND.n - 1),
+            d = t * l,
+            w = BAND.w * 0.5 * (0.1 + 0.9 * smooth(0.05, 0.75, t)),
+            p = (f * BAND.n + i) * 2;
+          P.setXYZ(p, x0 + dx * t - tx * w, 0, z0 + dz * t - tz * w);
+          P.setXYZ(p + 1, x0 + dx * t + tx * w, 0, z0 + dz * t + tz * w);
+          U.setXY(p, 0.08 + f * 0.04, d / 3.4 + f * 0.37);
+          U.setXY(p + 1, 0.92 + f * 0.04, d / 3.4 + f * 0.37);
+        }
+      }
+      P.needsUpdate = U.needsUpdate = true;
+      skidM.position.set(0, 0.004, 0);
+      skidM.rotation.y = 0;
+      skidM.scale.set(1, 1, 1);
+      skidM.material.map.repeat.y = 1;
+      skidM.material.opacity = smooth(0.02, 0.4, far);
+    };
   skidM.visible = false;
   low.add(skidM);
 
@@ -7760,17 +7810,20 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
   const STOPLEG = 0.7;
   // Drawn only, each behind its own switch (0 .. 1, read every frame; at 0 the picture is what it was): slide: the low hand slides on the shaft; toe: the stick stands up in a toe drag.
   // All of it is added after the blade has been put down: nothing in the play reads it.
-  const FPX = (window.FPX = Object.assign({ slide: 1, toe: 1 }, window.FPX));
+  const FPX = (window.FPX = Object.assign({ slide: 1, toe: 1, cross: 1, stop: 1 }, window.FPX));
   // slide: how far up the shaft on a reach to the forehand and to the backhand, how far down with the puck in front of him or in tight, and in a toe drag, where he holds it lower already (m); k: how quickly
   // toe: where the top hand is held in a drag (from his own middle: across; ahead), how steep the stick stands (rad)
-  const HND = { up: 0.155, ub: 0.11, ct: 0.05, dt: 0.025, k: 20, tx: 0.34, tz: 0.2, el: 0.73, tk: 60 },
-    HX = { run: -1, sl: -0, _sl: -0, te: -0, _te: -0, bo: -0, _bo: -0, v: V() };
+  const HND = { up: 0.155, ub: 0.11, ct: 0.05, dt: 0.025, k: 20, tx: 0.34, tz: 0.2, el: 0.73, tk: 60, cf: 0.2, cb: 0.21, ck: 14 }, // cross: the top hand swings to the far side of him as the puck goes wide: how far the shaft turns round the blade (rad), to the forehand (cf) and to the backhand (cb)
+    // stop: where his feet are planted (to the top hand's side, and where he turns the toes that way: there the arms cover more; ahead; less of it with no room to stop), half the stance, how far each foot is set along its blade, in the same two cases, how far both turn (rad), how far they lie over
+    STP = { x: 0.03, xb: -0.06, z: 0.94, hz: 0.12, w: 0.2, st: 0.06, sb: 0.15, turn: 1.55, lean: 0.5 },
+    HX = { run: -1, sl: -0, _sl: -0, te: -0, _te: -0, bo: -0, _bo: -0, cr: -0, _cr: -0, tn: -0, _tn: -0, v: V(), m: new Float64Array(4) };
   function fpHands(dt, skating, ox, oy, td) {
     if (HX.run !== S.run) {
       HX.run = S.run;
-      HX.sl = HX._sl = HX.te = HX._te = HX.bo = HX._bo = 0;
+      HX.sl = HX._sl = HX.te = HX._te = HX.bo = HX._bo = HX.cr = HX._cr = HX.tn = HX._tn = 0;
     }
     if (!(dt > 0)) return;
+    if (S.sk0) sp(HX, 'tn', smooth(-0.03, 0.1, S.t - S.skT), 15 + S.hard * 3, dt); // the feet turning in the stop
     if (skating ? S.fk > 0 || S.fq > 0.02 : S.shot?.w > 0) return; // loading a shot or a fake the hands stay where they are on the stick
     const in_ = Math.max(smooth(0.05, 0.5, -oy), td),
       fr = smooth(0.14, 0.6, -ox),
@@ -7778,6 +7831,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
       far = skating ? 1 - in_ : 0;
     sp(HX, 'sl', skating ? (HND.up * fr + HND.ub * bk) * far - (HND.ct + (HND.dt - HND.ct) * td) * (1 - Math.max(fr, bk) * far) : 0, skating ? HND.k : 7, dt);
     sp(HX, 'te', skating ? td * (0.06 + 0.94 * smooth(0.08, -0.62, oy)) : 0, skating ? HND.tk : 9, dt);
+    sp(HX, 'cr', (HND.cf * fr - HND.cb * bk) * far, skating ? HND.ck : 9, dt);
     sp(HX, 'bo', skating ? td * smooth(0.05, -0.35, oy) : 0, skating ? 20 : 9, dt); // the shoulder and elbow follow the hand up (not before the puck is on its way home: with the hand still out ahead the raised upper arm came into the picture)
   }
   const CUP = 0.36; // how far the blade leans over the puck in a toe drag (rad)
@@ -7905,6 +7959,8 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
         along = lead * (0.19 + S.hard * 0.03),
         ch = dig * (Math.sin(S.t * 91 + s) * 0.65 + Math.sin(S.t * 57 + s * 2) * 0.35),
         across = S.veer * (lead > 0 ? 0.05 : -0.03);
+      const x0 = x,
+        z0 = z;
       x = mix(x, gx - sn_ * along - cs * across, k) + s * k * n * 0.4;
       z = mix(z, gz - cs * along + sn_ * across, k);
       // a forehand shot: one leg comes off the ice behind him
@@ -7914,6 +7970,30 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
       z += kick * mix(0.5, 0.66, low);
       a.position.set(S.bx + S.hand * S.cx + x - sn_ * ch * 0.007, y + kick * mix(0.42, 0.13, low) + Math.abs(ch) * 0.003, S.bz + z - cs * ch * 0.007);
       a.rotation.set(-air * STR.heel * n - kick * mix(0.95, 0.5, low), mix(yaw, S.hd + S.veer * (lead > 0 ? 1.5 : 1.42), k), mix(edge, S.veer * (0.1 + S.br * (0.4 + S.hard * 0.08) + ch * 0.02), k), 'YXZ');
+      const st_ = FPX.stop,
+        K = st_ && k0 > 0 ? HX.tn * HX.tn * (3 - 2 * HX.tn) : 0; // (slowly at first: the stride is brought home, the feet come together, then they turn)
+      if (K) {
+        // The two feet are one stance turned round its own middle: beside each other as he glides, then the one on the side he turns away from ends up ahead, the way he is going, and the other
+        // behind it, both blades across the ice, parallel, a shoulder width apart. They stay as they are planted.
+        const th = S.hd + S.veer * STP.turn * K,
+          w = mix(0.095, STP.w + S.hard * 0.02, K),
+          out_ = S.veer * S.hand < 0,
+          al = (out_ ? STP.sb : -STP.st) * lead * K, // (the front foot a little to the top hand's side, the other a little to the stick's side, so he sees both past his own knee)
+          kk = Math.max(0, S.kg * S.hand * s) * (1 - K),
+          f2 = STP.z - S.hard * STP.hz,
+          fx_ = S.hand * (out_ ? STP.xb : STP.x),
+          cx = Math.cos(S.lb) * fx_ - Math.sin(S.lb) * f2,
+          cz = -Math.sin(S.lb) * fx_ - Math.cos(S.lb) * f2,
+          ct = Math.cos(th),
+          sn = Math.sin(th),
+          e = S.veer * (0.08 + S.br * (STP.lean + S.hard * 0.06) + ch * 0.02);
+        a.position.x = mix(a.position.x, S.bx + S.hand * S.cx + mix(x0, cx + s * w * ct - al * sn, K) + s * kk * mix(0.14, 0.26, low) - sn_ * ch * 0.007, st_);
+        a.position.z = mix(a.position.z, S.bz + mix(z0, cz - s * w * sn - al * ct, K) + kk * mix(0.5, 0.66, low) - cs * ch * 0.007, st_);
+        a.position.y = mix(a.position.y, air * (STR.up + ous * STR.over) * (1 - K) + 4 * K * (1 - K) * 0.014 + kk * mix(0.42, 0.13, low) + Math.abs(ch) * 0.003, st_);
+        a.rotation.x = mix(a.rotation.x, -air * STR.heel * (1 - K) - kk * mix(0.95, 0.5, low), st_);
+        a.rotation.y = mix(a.rotation.y, mix(yaw, th, K), st_);
+        a.rotation.z = mix(a.rotation.z, mix(edge, e, K), st_);
+      }
       a.scale.set(1.04 * BULK.leg, 1.04, 1.09); // the boot as wide as the leg above it is drawn thick, and a little longer
       const h = lead * 0.13,
         T = S.hd + S.veer * 1.35;
@@ -7923,6 +8003,13 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
         S.bz + mix(0.03, -cs * h - 0.1 + S.ln * 0.1 + S.hard * 0.14, k),
       );
       pole.set(mix(s * 0.12 - Math.sin(yaw) * 0.6, -Math.sin(T) * 0.9, k), mix(0.9, 0.3, k), mix(-0.55, -Math.cos(T) * 0.9 - 0.25, k));
+      if (K) {
+        // the legs lean back, away from the way he is going: hips behind the feet, both knees bent the way the toes point
+        const u = st_ * K;
+        hip.x = mix(hip.x, S.bx + S.hand * S.cx + (a.position.x - S.bx - S.hand * S.cx) * 0.45 + S.hand * (lead > 0 ? (S.veer * S.hand < 0 ? 0.2 : 0.1) : -0.1), u);
+        hip.y = mix(hip.y, 0.66 + (1 - S.br) * 0.06 - S.br * (0.1 + S.hard * 0.03), u);
+        hip.z = mix(hip.z, S.bz - 0.12 + S.ln * 0.12 - s * S.veer * 0.08, u);
+      }
       pole.y -= kick * mix(1.25, 0.5, low);
       pole.z += kick * 0.3;
       hip.z += kick * 0.1;
@@ -7939,6 +8026,10 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
         q = legs[1].a.position;
       S.mark[0] = (p.x + q.x) / 2;
       S.mark[1] = (p.z + q.z) / 2;
+      HX.m[0] = p.x;
+      HX.m[1] = p.z;
+      HX.m[2] = q.x;
+      HX.m[3] = q.z;
     }
   }
   const KO = { o: [torso, pads[0], pads[1], mitt, block], r: [0.46, 0.4, 0.4, 0.2, 0.2], y: [0.1, 0, 0, 0, 0] },
@@ -8278,6 +8369,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     dir.normalize();
     fpHands(dt, skating, ox, oy, td);
     const te_ = FPX.toe * HX.te,
+      cr_ = FPX.cross * HX.cr,
       l2 = l1 + FPX.slide * HX.sl; // (l1 is still what the blade is worked out with)
     if (te_) {
       // toe drag: the shaft stands up round the blade, the top hand comes up and in, over the puck
@@ -8285,6 +8377,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
       v.y = Math.sin(HND.el);
       dir.multiplyScalar(1 - te_).addScaledVector(v, te_).normalize();
     }
+    if (cr_) dir.applyAxisAngle(Y, cr_); // the top hand to the far side of him, the shaft swings under it
     sx.addScaledVector(dir, -sx.dot(dir)).normalize();
     {
       // the hands hold the straight part, so when the shaft bows they lean with it
@@ -9076,6 +9169,9 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
       skidM.scale.set(0.4, 1, l + 0.3);
       skidM.material.map.repeat.y = (l + 0.3) / 3.4; // the scratches stay where they were cut
       skidM.material.opacity = smooth(0.02, 0.6, l);
+      if (FPX.stop > 0.5) bands();
+      const g = skidG[FPX.stop > 0.5 ? 1 : 0];
+      if (skidM.geometry !== g) ((skidM.geometry = g), (skidM.frustumCulled = g === skidG[0]));
     }
     if ((crumb.visible = S.mode == 'play')) {
       const v = (S._bx || 0) + S.lat,
@@ -9096,11 +9192,13 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
       const m = plumes[i],
         { a } = legs[i],
         k = clamp(S.dc * 0.75 + 0.1, 0, 1) * smooth(0.25, 0.8, S.br) * smooth(0.1, 4.5, S.v) * ((i == 0) == S.veer > 0 ? 1 : 0.36), // the back foot's snow runs into the front boot
-        u = m.material.uniforms;
-      if (!(m.visible = S.mode == 'play' && S.sk0 > 0 && k > 0.02)) continue;
+        u = m.material.uniforms,
+        grow = FPX.stop && S.sk0 > 0 ? (S.sk0 - S.bz) / S.stopD : 0,
+        k2 = grow ? mix(k, clamp(S.dc * 0.75 + 0.1, 0, 1) * smooth(0.25, 0.8, S.br) * smooth(0.1, 3, S.v) * ((i == 0) == S.veer > 0 ? mix(0.12, 1.15, smooth(0.25, 0.8, grow)) : 0.5 * smooth(0.5, 0.9, grow)), FPX.stop) : k;
+      if (!(m.visible = S.mode == 'play' && S.sk0 > 0 && k2 > 0.02)) continue;
       m.position.set(a.position.x - Math.sin(S.hd) * 0.05, 0.005, a.position.z - Math.cos(S.hd) * 0.05);
       m.rotation.y = S.hd;
-      u.k.value = k;
+      u.k.value = k2;
       u.t.value = (S.sk0 - S.bz) * 2.6 + S.t * 3;
     }
     poseGoalie(S.t);
