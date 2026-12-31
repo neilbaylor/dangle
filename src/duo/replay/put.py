@@ -53,7 +53,7 @@ RP=r'''
   };
   function rpNote(dt) {
     RP.clock += dt;
-    if (SLOW.l > 2) return; // (a device that already needs most of the savings gets no replays: they draw more than play does)
+    if (RP.no) return; // (a device that showed it cannot do it: see rpFrame)
     if (trying || !S.user || S.mode != 'play' || S.wait || S.bz - gl.z > 27 || (RP.hit >= 0 && RP.clock - RP.hit > 0.95)) return;
     if (!RP.L) rpList();
     const i = RP.n % RP.K,
@@ -350,6 +350,10 @@ RP=r'''
     N.l = S.lamp;
     TR.material.opacity = halo.material.opacity = 0;
     RP.on = true;
+    // a device that already needs most of the savings (SLOW) shows it softer: down to half as many dots, never under 0.8 (his tablet, 800 dots wide, plays at that). Play gets its own sharpness back at the end, both under the closed stripe
+    RP.soft = SLOW.l > 2;
+    RP.fr = RP.at = RP.fn = 0;
+    if (RP.soft) R.setPixelRatio(Math.min(Q.dpr, Math.max(0.8, Q.dpr * 0.72))), size();
     // cut like on television: the move, the goal from behind the net, and once more from the side (the last two change places every other time)
     const t0 = RP.T[Math.max(0, RP.n - RP.K) % RP.K],
       t1 = RP.T[(RP.n - 1) % RP.K],
@@ -382,6 +386,7 @@ RP=r'''
     if (RP.cutT) clearTimeout(RP.cutT), (RP.cutT = 0);
     if (!RP.on) return;
     RP.on = false;
+    if (RP.soft) (RP.soft = false), R.setPixelRatio(Q.dpr), size();
     if (RP.tr) RP.tr.visible = false;
     RP.done = true;
     RP.far.visible = false;
@@ -436,6 +441,13 @@ RP=r'''
       return false;
     }
     RP.ran += dt;
+    if (RP.soft) {
+      // still under some 11 pictures a second: then it is no pleasure, and this visit has no more of them
+      const now = performance.now();
+      if (RP.at && now - RP.at < 1000 && ++RP.fn > 8) RP.fr = RP.fr ? RP.fr * 0.93 + (now - RP.at) * 0.07 : now - RP.at;
+      RP.at = now;
+      if (RP.fn > 40 && RP.fr > 90 && !RP.cutT) (RP.no = true), rpWipe(rpStop);
+    }
     Q.n = Math.min(Q.n, -20); // (frames of a replay say nothing about how sharp play can be)
     let q = RP.seg[RP.si];
     if (RP.t >= q.to && RP.si < RP.seg.length - 1) {
