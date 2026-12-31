@@ -7758,6 +7758,28 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     return v.set((X * cb - Z * sb + o * S.bx) * h, (y * cp + z * sn + o * cam.position.y) / (o ? inner.scale.y : 1), X * sb + Z * cb + o * S.bz);
   }
   const STOPLEG = 0.7;
+  // Drawn only, each behind its own switch (0 .. 1, read every frame; at 0 the picture is what it was): slide: the low hand slides on the shaft; toe: the stick stands up in a toe drag.
+  // All of it is added after the blade has been put down: nothing in the play reads it.
+  const FPX = (window.FPX = Object.assign({ slide: 1, toe: 1 }, window.FPX));
+  // slide: how far up the shaft on a reach to the forehand and to the backhand, how far down with the puck in front of him or in tight, and in a toe drag, where he holds it lower already (m); k: how quickly
+  // toe: where the top hand is held in a drag (from his own middle: across; ahead), how steep the stick stands (rad)
+  const HND = { up: 0.155, ub: 0.11, ct: 0.05, dt: 0.025, k: 20, tx: 0.34, tz: 0.2, el: 0.73, tk: 60 },
+    HX = { run: -1, sl: -0, _sl: -0, te: -0, _te: -0, bo: -0, _bo: -0, v: V() };
+  function fpHands(dt, skating, ox, oy, td) {
+    if (HX.run !== S.run) {
+      HX.run = S.run;
+      HX.sl = HX._sl = HX.te = HX._te = HX.bo = HX._bo = 0;
+    }
+    if (!(dt > 0)) return;
+    if (skating ? S.fk > 0 || S.fq > 0.02 : S.shot?.w > 0) return; // loading a shot or a fake the hands stay where they are on the stick
+    const in_ = Math.max(smooth(0.05, 0.5, -oy), td),
+      fr = smooth(0.14, 0.6, -ox),
+      bk = smooth(0.14, 0.6, ox),
+      far = skating ? 1 - in_ : 0;
+    sp(HX, 'sl', skating ? (HND.up * fr + HND.ub * bk) * far - (HND.ct + (HND.dt - HND.ct) * td) * (1 - Math.max(fr, bk) * far) : 0, skating ? HND.k : 7, dt);
+    sp(HX, 'te', skating ? td * (0.06 + 0.94 * smooth(0.08, -0.62, oy)) : 0, skating ? HND.tk : 9, dt);
+    sp(HX, 'bo', skating ? td * smooth(0.05, -0.35, oy) : 0, skating ? 20 : 9, dt); // the shoulder and elbow follow the hand up (not before the puck is on its way home: with the hand still out ahead the raised upper arm came into the picture)
+  }
   const CUP = 0.36; // how far the blade leans over the puck in a toe drag (rad)
   let toeBit = 0; // (drawn only) whether the toe had already bitten the puck on the last frame
   const DCUP = 0.24; // and while stickhandling, on either side of it
@@ -8254,22 +8276,38 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
     dir.applyAxisAngle(Y, 0.045 + S.cw * 0.1);
     dir.y += 0.045 - 0.09 * Math.max(smooth(0, 0.34, oy), smooth(0, 0.5, sh_)); // (not when he reaches far out: there it lies flatter, or the hands would cover the blade)
     dir.normalize();
+    fpHands(dt, skating, ox, oy, td);
+    const te_ = FPX.toe * HX.te,
+      l2 = l1 + FPX.slide * HX.sl; // (l1 is still what the blade is worked out with)
+    if (te_) {
+      // toe drag: the shaft stands up round the blade, the top hand comes up and in, over the puck
+      const v = HX.v.set(bx + HND.tx - hos.x, 0, bz - HND.tz - hos.z).normalize().multiplyScalar(Math.cos(HND.el));
+      v.y = Math.sin(HND.el);
+      dir.multiplyScalar(1 - te_).addScaledVector(v, te_).normalize();
+    }
     sx.addScaledVector(dir, -sx.dot(dir)).normalize();
     {
       // the hands hold the straight part, so when the shaft bows they lean with it
-      poseStick(hos, dir, sx, bow, l1);
-      hos.addScaledVector(dir, l1);
-      dir.addScaledVector(bow, -1 / l1).normalize();
-      hos.addScaledVector(dir, -l1);
+      poseStick(hos, dir, sx, bow, l2);
+      hos.addScaledVector(dir, l2);
+      dir.addScaledVector(bow, -1 / l2).normalize();
+      hos.addScaledVector(dir, -l2);
     }
     const a = tc(hos).addScaledVector(dir, L - 0.075),
-      b = tc(hos).addScaledVector(dir, l1),
+      b = tc(hos).addScaledVector(dir, l2),
       cross = Math.max(smooth(0, 0.6, ox), sh_, skating ? 0 : S.foc); // reaching across to the backhand, or following through, the top elbow drops
     const rollW = (v, k = 0.5) => v.applyAxisAngle(dir, -k * S.yw);
     const ext = smooth(0.05, 0.4, oy); // reaching out ahead, the top elbow swings out to its own side
     const thr = skating ? (S.fq > 0 ? sh_ * (0.75 + BK.at * S.fs * h) * S.fq : 0) : Math.max(sh_, 0) * (1 - S.foc * 0.5) * mix(0.75 + BK.at * S.fs * h, 1, smooth(0, 0.1, S.t - S.tw + S.w0)); // (eased up from what a fake had of it)
     const over = skating ? 0 : S.foc * clamp(b.x - bx + 0.12, 0, 0.7); // in the stop the chest turns with the stick, so the lower shoulder comes round and that arm stays short
-    setGlove(gTop, sTop, a, dir, rollW(tv(0.4, 0.9, 0.1), 0.25).applyAxisAngle(dir, 1.96), 1, tv(bx + 0.25 + ext * 0.08 + pull * 0.1 + SICK.lean * S.shl, 1.35 - pull * 0.3 - SICK.dip * Math.abs(S.shl), bz + 0.1 + pull * 0.4 + near_ * 1.2), tv(0.45 + ext * 0.2, 0.2 - 0.3 * cross - 0.5 * pull, 1 + 0.2 * cross), dt, 1 - 0.08 * ext);
+    const topBody = tv(bx + 0.25 + ext * 0.08 + pull * 0.1 + SICK.lean * S.shl, 1.35 - pull * 0.3 - SICK.dip * Math.abs(S.shl), bz + 0.1 + pull * 0.4 + near_ * 1.2),
+      topPole = tv(0.45 + ext * 0.2, 0.2 - 0.3 * cross - 0.5 * pull, 1 + 0.2 * cross);
+    if (te_) {
+      const u = FPX.toe * HX.bo;
+      topBody.lerp(tv(bx + 0.45, 1.4, bz + 0.3), u);
+      topPole.lerp(tv(1, 0.55, 0.35), u);
+    }
+    setGlove(gTop, sTop, a, dir, rollW(tv(0.4, 0.9, 0.1), 0.25).applyAxisAngle(dir, 1.96), 1, topBody, topPole, dt, 1 - 0.08 * ext);
     // A goal: the low hand lets go of the stick for one short pump of the fist, low in the picture on its own side, clear of the net and the puck, then goes back to the stick.
     // (Placed from where the eyes are, so it sits in the same corner of the picture however he has turned in the stop. A matter of time since the goal only: nothing is kept.)
     const cr = crt,
