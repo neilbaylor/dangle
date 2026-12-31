@@ -8635,7 +8635,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
   try {
     q0 = JSON.parse(localStorage.getItem('dangle-q3') || '{}');
   } catch {}
-  const Q = { dpr: Math.min(devicePixelRatio || 1, (Date.now() - (q0.t || 0) < 864e5 && q0.d && Math.min(1.8, q0.d + 0.25)) || (link('sharp2') ? 2 : 1.8)), refl: true, deep: false, floor: false, n: -45, sum: 0, base: 16.7, q: 0, e: 0, off: 0, gaps: [], half: 0, fast: 0, tap: -1e4, seen: 0, miss: 0, held: 0, full: 0, cut: false, back: false, was: 0, slow: 0, hi: 0, twice: false, bad: false }; // the first moments after loading don't count; a slow day is forgotten the next
+  const Q = { dpr: Math.min(devicePixelRatio || 1, (Date.now() - (q0.t || 0) < 864e5 && q0.d && Math.min(1.8, q0.d + (SLOW.l > 2 ? 0 : 0.25))) || (link('sharp2') ? 2 : 1.8)), refl: true, deep: false, floor: false, n: -45, sum: 0, base: 16.7, q: 0, e: 0, off: 0, gaps: [], half: 0, fast: 0, tap: -1e4, seen: 0, miss: 0, held: 0, full: 0, cut: false, back: false, was: 0, slow: 0, hi: 0, twice: false, bad: false }; // the first moments after loading don't count; a slow day is forgotten the next
   R.setPixelRatio(Q.dpr);
   Q.top = Math.min(devicePixelRatio || 1, link('sharp2') ? 2 : 1.8);
   Q.up = window.DANGLERISE ||= { ms: 0, n: 0, late: 0, wait: 8000, cut: -1e9, at: -1e9, hold: 0, fails: 0, go: false }; // (one phone, one judgement: both rinks share it)
@@ -8705,7 +8705,8 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
       return;
     }
     if (Q.held && Math.abs(a - Q.held) < 0.06 * a && Q.hi < a * 1.35) return; // still the steady beat the phone itself keeps: nothing to give up for
-    if (Q.cut && Math.abs(a - Q.was) < 0.06 * a && Q.hi < a * 1.35) {
+    // (not on a device known to be slow: his tablet went back to 1 and forth to 0.8 on every visit and at every flip, 12% late frames at the one and 5% at the other. It starts and stays where it was good)
+    if (Q.cut && SLOW.l < 3 && Math.abs(a - Q.was) < 0.06 * a && Q.hi < a * 1.35) {
       // the last cut changed nothing and the frames come evenly: the phone itself holds it at 30 or 45 (battery saver, or a 30 Hz screen). Less sharpness
       // won't help, so it goes back to what it was, and it's no reason to start the next visit with less
       Q.held = a;
