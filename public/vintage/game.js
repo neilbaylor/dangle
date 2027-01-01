@@ -11960,7 +11960,7 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
     if (drag) rpBest(Math.max(t0 + 0.05, off - 3.6), off); // (how busy he is, over the whole of it again)
     RP.bs = RP.body && RP.body.side ? RP.body.side() : RP.side;
     const a7 = pre && pre[0] < e7 - 0.45 ? (pre[0] - 0.06 - A > 0.5 ? pre[0] - 0.06 : A) : e7;
-    if (a7 > A + 0.3) add(4, A, a7, 1.05, 1.05);
+    if (a7 > A + 0.3) add(4, A, a7, 1.12, 1.12); /* (a little quicker on the way in: the time goes to the finish) */
     if (a7 < e7) add(7, a7, e7, 0.9, 0.9);
     if (drag) add(8, e7 - 0.02, Math.max(dg.b + 0.05, s9), 0.78, 0.78);
     // a fake shot is a moment of its own. When the goalie goes for it, it is seen from behind him with the goalie in the picture, and in one go with the shot if that comes soon; otherwise from low in front, where the load shows best
@@ -12113,7 +12113,7 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
     }
     const near = RP.t - RP.hit,
       fv = RP.fk ? RP.t - RP.fk.t : 9, slowF = (v) => (fv > -0.5 && fv < 0.7 ? mix(mix(v, 0.50, smooth(-0.40, -0.16, fv) * (1 - smooth(0.42, 0.62, fv))), 0.20, smooth(0.02, 0.09, fv) * (1 - smooth(0.25, 0.33, fv))) : v), // (the load is seen, what he sells and where he stops even more)
-      v = slowF(q.view == 7 ? mix(1.06, mix(0.58, 0.42, rpSmall(RP.t)), rpBusy(RP.t)) : q.view == 8 ? mix(mix(q.v, 0.36, smooth(RP.dg.a - 0.20, RP.dg.a + 0.03, RP.t) * (1 - smooth(RP.dg.b - 0.10, RP.dg.b + 0.12, RP.t))), 1, RP.dg.h1 ? smooth(RP.dg.h0 - 0.05, RP.dg.h0 + 0.20, RP.t) * (1 - smooth(RP.dg.h1 - 0.22, RP.dg.h1, RP.t)) : 0) /* (held: the time he waits runs at its own speed) */ : q.view == 9 ? mix(q.v, 0.24, smooth(RP.off - 0.24, RP.off - 0.13, RP.t) * (1 - smooth(RP.off + 0.06, RP.off + 0.17, RP.t))) : near > -0.1 && near < 0.14 ? q.slow : q.view == 0 && near > 0.14 ? mix(q.v, 0.72, smooth(0.2, 0.45, near)) : q.v); // (once it is in, on to his stop: a little quicker)
+      v = slowF(q.view == 7 ? mix(1.06, mix(0.58, 0.42, rpSmall(RP.t)), rpBusy(RP.t)) : q.view == 8 ? mix(mix(q.v, 0.36, smooth(RP.dg.a - 0.20, RP.dg.a + 0.03, RP.t) * (1 - smooth(RP.dg.b - 0.10, RP.dg.b + 0.12, RP.t))), 1, RP.dg.h1 ? smooth(RP.dg.h0 - 0.05, RP.dg.h0 + 0.20, RP.t) * (1 - smooth(RP.dg.h1 - 0.22, RP.dg.h1, RP.t)) : 0) /* (held: the time he waits runs at its own speed) */ : q.view == 9 ? mix(mix(q.v, 0.50, smooth(RP.off + 0.04, RP.off + 0.14, RP.t) * (1 - smooth(RP.off + 0.26, RP.off + 0.40, RP.t))), 0.22, smooth(RP.off - 0.20, RP.off - 0.11, RP.t) * (1 - smooth(RP.off + 0.05, RP.off + 0.14, RP.t))) /* (the load at speed, the release slowly, the finish has a moment to be seen) */ : near > -0.1 && near < 0.14 ? q.slow : q.view == 0 && near > 0.14 ? mix(q.v, 0.72, smooth(0.2, 0.45, near)) : q.v); // (once it is in, on to his stop: a little quicker)
     RP.v = RP.ran == dt ? v : mix(RP.v, v, 1 - Math.exp(-dt * 14));
     RP.segT += dt;
     RP.t = Math.min(q.to, RP.t + dt * RP.v * 1.17); // (all of it a touch quicker: "like 5%", and again to make up for the longer way in)
