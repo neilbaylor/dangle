@@ -11156,6 +11156,7 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
     RP.B = new Uint8Array(RP.K * L.length);
     RP.T = new Float64Array(RP.K);
     RP.M = new Float32Array(RP.K);
+    RP.F = new Float32Array(RP.K);
     RP.now = { x: new Float32Array(X.length * 16), d: new Float32Array(L.length * 10), b: new Uint8Array(L.length) };
   }
   const rpKeep = (D, B, o0, b0) => {
@@ -11194,6 +11195,7 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
     }
     RP.T[i] = RP.clock;
     RP.M[i] = S.lamp;
+    RP.F[i] = S.fk > 0 ? FAKE - S.fk + 1.001 + Math.round(clamp(S.fa || 0, -1, 1)) : 0; // (a fake shot: how far into it, and the side it is thrown at; 0: none)
     RP.n++;
     if (RP.off < 0 && S.phase == 'shot' && S.shot && !(S.shot.w > 0)) RP.off = RP.clock;
     if (RP.hit < 0 && (S.phase == 'goal' || S.phase == 'save' || S.phase == 'miss')) {
