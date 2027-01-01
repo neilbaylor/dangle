@@ -11293,7 +11293,7 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
     }
     RP.T[i] = RP.clock;
     RP.M[i] = S.lamp;
-    RP.F[i] = S.fk > 0 ? FAKE - S.fk + 1.001 + Math.round(clamp(S.fa || 0, -1, 1)) : 0; // (a fake shot: how far into it, and the side it is thrown at; 0: none)
+    RP.F[i] = S.fk > 0 ? FAKE - S.fk + 1.001 + Math.round(clamp(S.fa || 0, -1, 1)) + (gl.bite > 0 ? 3 : 0) : 0; // (a fake shot: how far into it, and the side it is thrown at, 3 more once the goalie goes for it; 0: none)
     RP.n++;
     if (RP.off < 0 && S.phase == 'shot' && S.shot && !(S.shot.w > 0)) RP.off = RP.clock;
     if (RP.hit < 0 && (S.phase == 'goal' || S.phase == 'save' || S.phase == 'miss')) {
@@ -11582,21 +11582,27 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
       const d = RP.dg, b = rpWay(RP.t, (RP.w1 ||= {})), u = smooth(d.a - 0.5, d.b - 0.05, RP.t), v = smooth(d.b - 0.16, d.b + 0.22, RP.t), w = smooth(d.b + 0.05, d.b + 0.4, RP.t), q = rpSide(RP.t, 0.16, 0.22);
       rpRound(b, d.s * mix(mix(1.65, 1.22, u), -0.12, v), -mix(mix(3.00, 2.48, u), 3.15, v), d.s, mix(mix(0.90, 0.54, u), 0.86, w));
       rpFrameUp(mix(0.58, 0.62, u), 0, mix(62, 60, u), 0.2, mix(0.70, 0.82, u));
-    } else if (RP.view == 9) {
+    } else if (RP.view == 12) {
+      // a fake shot the goalie has read: low in front of him, a little to the side of the blade, all of him in the picture: the load, the stop, and where he takes it
+      const f = RP.fk, b = rpWay(RP.t, (RP.w1 ||= {})), sd = (S.hand > 0 ? -1 : 1) * (f.bh ? -1 : 1), u = smooth(f.t - 0.45, f.t + 0.25, RP.t), w = smooth(f.t + 0.25, f.t + 0.62, RP.t);
+      rpRound(b, sd * mix(mix(1.25, 0.95, u), 0.35, w), -mix(mix(3.55, 3.15, u), 3.45, w), sd, mix(mix(0.95, 0.80, u), 1.05, w));
+      rpFrameUp(0.60, 0, 58, 0.2, 0.66);
+    } else if (RP.view == 9 || RP.view == 11) {
       // the shot, in one take from behind and above him on the side of his stick: puck, blade, all of him, the goalie and the net in one picture, he low in it, the net above. It glides along with him
       // until the puck is gone, then it slows down and turns on to the net; he glides on in the same picture
-      const o = rpWay(RP.off, (RP.w5 ||= {})), b = rpWay(RP.t, (RP.w1 ||= {})), m1 = RP.bs || m, r = Math.max(1.2, Math.hypot(o.x, o.z)), nr = smooth(6.5, 2.5, r), d = mix(4.35, 4.9, nr), sc = RP.body && RP.body.shotcam && RP.body.shotcam(), H = sc ? sc.H : mix(3.55, 3.35, nr), D9 = sc ? sc.d : d; // (body.js has tried every side and height: from there puck, blade, hands and shaft lie open)
-      if (RP.fiK !== RP.off + RP.hit) { // (so far round him that he and the net stand side by side)
+      const F9 = RP.view == 11, off9 = F9 ? RP.fk.t + 0.10 : RP.off, let9 = F9 ? 1e6 : RP.off, seeG = RP.fk && (F9 || RP.fk.one) ? smooth(RP.fk.t - 0.10, RP.fk.t + 0.16, RP.t) * (1 - smooth(RP.fk.t + 0.50, RP.fk.t + 0.75, RP.t)) : 0; // (11: a fake he falls for; the goalie comes into it as he sells it)
+      const o = rpWay(off9, (RP.w5 ||= {})), b = rpWay(RP.t, (RP.w1 ||= {})), m1 = RP.bs || m, r = Math.max(1.2, Math.hypot(o.x, o.z)), nr = smooth(6.5, 2.5, r), d = mix(4.35, 4.9, nr), sc = F9 ? RP.fk.cam : RP.body && RP.body.shotcam && RP.body.shotcam(), H = sc ? sc.H : mix(3.55, 3.35, nr), D9 = sc ? sc.d : d; // (body.js has tried every side and height: from there puck, blade, hands and shaft lie open)
+      if (!sc && RP.fiK !== RP.off + RP.hit) { // (so far round him that he and the net stand side by side)
         RP.fiK = RP.off + RP.hit;
         let f = 0.1;
         while (f < 0.85 && Math.atan2(r * Math.sin(f), d + r * Math.cos(f)) < 0.205) f += 0.01;
         RP.fi = f;
       }
-      const e = Math.max(0, RP.t - RP.off), c = rpWay(Math.min(RP.t, RP.off) + 0.42 * e + 0.145 * (1 - Math.exp(-e / 0.25)), (RP.w2 ||= {})), th = Math.atan2(o.x, o.z) + (sc ? sc.fi : m1 * RP.fi), w = smooth(RP.off - 0.03, RP.hit + 0.10, RP.t), g = rpGoal();
+      const e = Math.max(0, RP.t - let9), c = rpWay(Math.min(RP.t, let9) + 0.42 * e + 0.145 * (1 - Math.exp(-e / 0.25)), (RP.w2 ||= {})), th = Math.atan2(o.x, o.z) + (sc ? sc.fi : m1 * RP.fi), w = F9 ? 0 : smooth(RP.off - 0.03, RP.hit + 0.10, RP.t), g = rpGoal();
       RP.cam.set(clamp(c.x + Math.sin(th) * D9, -12, 12), H, c.z + Math.cos(th) * D9);
       const A = (RP.v1 ||= V()).set(b.x, 0.72, b.z).sub(RP.cam), B = (RP.v2 ||= V()).set(g.x, g.y, g.z).sub(RP.cam), la = Math.hypot(A.x, A.z), lb = Math.hypot(B.x, B.z),
-        aa = Math.atan2(A.x, -A.z), ab = aa + Math.atan2(Math.sin(Math.atan2(B.x, -B.z) - aa), Math.cos(Math.atan2(B.x, -B.z) - aa)) * mix(0.40, 1, smooth(RP.off - 0.16, Math.max(RP.off + 0.06, Math.min(RP.hit, RP.off + 0.14)), RP.t)), /* (while he loads it is his picture: the net only comes into it as he lets go) */ ma = mix(1.02, 0.66, w) / la, mb = mix(0.12, 0.75, w) / lb, lo = Math.min(aa - ma, ab - mb), hi = Math.max(aa + ma, ab + mb), // (room for the leg behind him and for the stick; the whole net once the puck is on its way)
-        asp = Math.min(1, innerWidth / innerHeight), f0 = mix(58, mix(46, 53, nr), w), need = 114.592 * Math.atan(Math.tan(Math.min(1.2, hi - lo) / 2) / asp), n = need - f0, // (he and the mouth of the net stay in the picture together, however he glides on)
+        aa = Math.atan2(A.x, -A.z), dab = Math.atan2(Math.sin(Math.atan2(B.x, -B.z) - aa), Math.cos(Math.atan2(B.x, -B.z) - aa)), fit = Math.min(1, Math.max(0.40, (0.50 - 1.02 / la) / Math.max(0.01, Math.abs(dab)))), /* (never so far over to the goalie that he himself is cut off) */ ab = aa + dab * mix(0.40, 1, Math.max(seeG * (fit - 0.40) / 0.60, F9 ? 0 : smooth(RP.off - 0.16, Math.max(RP.off + 0.06, Math.min(RP.hit, RP.off + 0.14)), RP.t))), /* (while he loads it is his picture: the net only comes into it as he lets go) */ ma = mix(1.02, 0.66, w) / la, mb = mix(0.12, 0.75, w) / lb, lo = Math.min(aa - ma, ab - mb), hi = Math.max(aa + ma, ab + mb), // (room for the leg behind him and for the stick; the whole net once the puck is on its way)
+        asp = Math.min(1, innerWidth / innerHeight), f0 = F9 ? 51 : mix(58, mix(46, 53, nr), w), need = 114.592 * Math.atan(Math.tan(Math.min(1.2, hi - lo) / 2) / asp), n = need - f0, // (he and the mouth of the net stay in the picture together, however he glides on)
         fw = f0 + (n > 3 ? n : n > -3 ? ((n + 3) * (n + 3)) / 12 : 0), fv = fw > 60 ? 60 + 8 * Math.tanh((fw - 60) / 8) : fw, hw = Math.atan(Math.tan(fv / 114.592) * asp), sl = Math.max(0.004, hw - (hi - lo) / 2), y = (lo + hi) / 2 + sl * Math.tanh((mix(aa, ab, mix(0.34, 0.70, w)) - (lo + hi) / 2) / sl),
         pt = mix(Math.atan2(A.y, la), Math.atan2(B.y, lb), mix(0.50, 0.72, w));
       RP.look.set(RP.cam.x + Math.sin(y) * Math.cos(pt) * 6, RP.cam.y + Math.sin(pt) * 6, RP.cam.z - Math.cos(y) * Math.cos(pt) * 6);
@@ -11957,6 +11963,24 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
     if (a7 > A + 0.3) add(4, A, a7, 1.05, 1.05);
     if (a7 < e7) add(7, a7, e7, 0.9, 0.9);
     if (drag) add(8, e7 - 0.02, Math.max(dg.b + 0.05, s9), 0.78, 0.78);
+    // a fake shot is a moment of its own. When the goalie goes for it, it is seen from behind him with the goalie in the picture, and in one go with the shot if that comes soon; otherwise from low in front, where the load shows best
+    RP.fk = null;
+    const fks = RP.body && RP.body.fakes ? RP.body.fakes().filter((f) => f.t - 0.5 > t0 && f.t < off - 0.36 && !(drag && f.t > dg.a - 0.45)) : [], fk = fks.filter((f) => f.bite).pop() || fks.pop();
+    let s9_ = s9;
+    if (fk) {
+      const a = fk.t - 0.50, b = fk.t + 0.62, q = seg.splice(0);
+      RP.fk = fk;
+      if (fk.one && !drag) s9_ = a; // (one take, from the load of the fake to the net)
+      else if (!drag) s9_ = clamp(fk.t + 0.42, s9, Math.max(s9, off - 0.34)); // (not before he has stopped and taken it back)
+      for (const g of q) {
+        if (g.to <= a + 0.05 || g.from >= b || g.view == 8) { seg.push(g); continue; }
+        if (a - g.from > 0.45) seg.push({ ...g, to: a });
+        if (!(fk.one && !drag) && !seg.some((e) => e.fk)) seg.push({ view: fk.cam ? 11 : 12, from: Math.max(t0, Math.min(a, a - g.from > 0.45 ? a : g.from)), to: Math.min(s9_, Math.max(b, s9_ - b < 0.45 && !drag ? s9_ : b)), v: 0.9, slow: 0.9, fk: 1 });
+        if (!(fk.one && !drag) && g.to - b > 0.45) seg.push({ ...g, from: b });
+      }
+      for (let i = 1; i < seg.length; i++) if (seg[i].from < seg[i - 1].to - 0.03) seg[i].from = seg[i - 1].to;
+      for (let i = seg.length - 1; i > 0; i--) if (seg[i].to - seg[i].from < 0.1) seg.splice(i, 1);
+    }
     // the shot's picture lasts as long as he and the net fit into it together; then it is his turn
     let e9 = h + (RP.kind == 'goal' ? mix(0.32, 0.46, smooth(3.5, 6, rpWay(off, {}).z)) : 0.30);
     const sc = RP.body && RP.body.shotcam && RP.body.shotcam();
@@ -11967,7 +11991,7 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
         if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) + 0.55 / Math.hypot(b.x - x, b.z - z) + 0.35 / Math.hypot(g.x - x, g.z - z) > 2 * half) { e9 = t; break; }
       }
     }
-    add(9, s9, e9, 0.84, 0.34);
+    add(9, s9_, e9, 0.84, 0.34);
     if (RP.kind == 'goal') add(10, clamp(e9 - 0.04, h + 0.18, h + 0.32), end, 0.84, 0.84);
     else add(2, h - 0.24, h + 0.5, 0.5, 0.26);
     RP.seg = seg;
@@ -12088,7 +12112,8 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
       RP.v = q.v;
     }
     const near = RP.t - RP.hit,
-      v = q.view == 7 ? mix(1.06, mix(0.58, 0.42, rpSmall(RP.t)), rpBusy(RP.t)) : q.view == 8 ? mix(mix(q.v, 0.36, smooth(RP.dg.a - 0.20, RP.dg.a + 0.03, RP.t) * (1 - smooth(RP.dg.b - 0.10, RP.dg.b + 0.12, RP.t))), 1, RP.dg.h1 ? smooth(RP.dg.h0 - 0.05, RP.dg.h0 + 0.20, RP.t) * (1 - smooth(RP.dg.h1 - 0.22, RP.dg.h1, RP.t)) : 0) /* (held: the time he waits runs at its own speed) */ : q.view == 9 ? mix(q.v, 0.24, smooth(RP.off - 0.24, RP.off - 0.13, RP.t) * (1 - smooth(RP.off + 0.06, RP.off + 0.17, RP.t))) : near > -0.1 && near < 0.14 ? q.slow : q.view == 0 && near > 0.14 ? mix(q.v, 0.72, smooth(0.2, 0.45, near)) : q.v; // (once it is in, on to his stop: a little quicker)
+      fv = RP.fk ? RP.t - RP.fk.t : 9, slowF = (v) => (fv > -0.5 && fv < 0.7 ? mix(mix(v, 0.50, smooth(-0.40, -0.16, fv) * (1 - smooth(0.42, 0.62, fv))), 0.20, smooth(0.02, 0.09, fv) * (1 - smooth(0.25, 0.33, fv))) : v), // (the load is seen, what he sells and where he stops even more)
+      v = slowF(q.view == 7 ? mix(1.06, mix(0.58, 0.42, rpSmall(RP.t)), rpBusy(RP.t)) : q.view == 8 ? mix(mix(q.v, 0.36, smooth(RP.dg.a - 0.20, RP.dg.a + 0.03, RP.t) * (1 - smooth(RP.dg.b - 0.10, RP.dg.b + 0.12, RP.t))), 1, RP.dg.h1 ? smooth(RP.dg.h0 - 0.05, RP.dg.h0 + 0.20, RP.t) * (1 - smooth(RP.dg.h1 - 0.22, RP.dg.h1, RP.t)) : 0) /* (held: the time he waits runs at its own speed) */ : q.view == 9 ? mix(q.v, 0.24, smooth(RP.off - 0.24, RP.off - 0.13, RP.t) * (1 - smooth(RP.off + 0.06, RP.off + 0.17, RP.t))) : near > -0.1 && near < 0.14 ? q.slow : q.view == 0 && near > 0.14 ? mix(q.v, 0.72, smooth(0.2, 0.45, near)) : q.v); // (once it is in, on to his stop: a little quicker)
     RP.v = RP.ran == dt ? v : mix(RP.v, v, 1 - Math.exp(-dt * 14));
     RP.segT += dt;
     RP.t = Math.min(q.to, RP.t + dt * RP.v * 1.17); // (all of it a touch quicker: "like 5%", and again to make up for the longer way in)
