@@ -105,7 +105,9 @@
       (() => {
         try {
           const g = document.createElement('canvas').getContext('webgl2');
-          return !g || /Mali|PowerVR|Xclipse/i.test(g.getParameter(g.RENDERER) + ' ' + (g.getExtension('WEBGL_debug_renderer_info') ? g.getParameter(37446) : ''));
+          const is = !g || /Mali|PowerVR|Xclipse/i.test(g.getParameter(g.RENDERER) + ' ' + (g.getExtension('WEBGL_debug_renderer_info') ? g.getParameter(37446) : ''));
+          g?.getExtension('WEBGL_lose_context')?.loseContext();
+          return is;
         } catch {
           return true;
         }
@@ -129,6 +131,7 @@
   let strikes = (store('dangle-two') || '').split(','),
     solo = strikes[0] >= 2 && Date.now() - strikes[1] < 864e5;
   if (!(Date.now() - strikes[1] < 864e5)) strikes = [0, 0];
+  if (window.DANGLEGENTLE) solo = true; // (100 MB less on the graphics side)
   if (/\bone\b/.test(location.hash)) solo = true; // test link #one: keep only the rink on screen (is it the second one that slows a phone down?)
 
   // fetched once each. For a look built behind the scenes (`h` given, nobody waiting for it) the files are run one at a time, each at a quiet moment:
@@ -415,13 +418,22 @@
         let tm = 0;
         const go = () => {
           clearTimeout(tm);
-          if (h.rush || (resting() && !document.hidden)) {
+          if (h.rush || (resting() && !document.hidden && (h == live || !live?.ahead?.()))) {
             waiting.delete(go);
             requestAnimationFrame(() => setTimeout(r, 0));
           } else {
             waiting.add(go);
             tm = setTimeout(go, Math.min(1000, Math.max(30, hush - performance.now() + 5)));
           }
+        };
+        go();
+      });
+    h.idle = () =>
+      new Promise((r) => {
+        const go = () => {
+          if (h.dead) return; // (never again)
+          if (up && performance.now() > IN + 2050 && resting() && !document.hidden && !live.root.classList.contains('rp') && (h == live || !live.ahead?.())) requestAnimationFrame(() => setTimeout(r, 0));
+          else setTimeout(go, Math.min(400, Math.max(60, hush - performance.now() + 5)));
         };
         go();
       });

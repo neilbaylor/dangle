@@ -147,6 +147,7 @@ for era,d in SRC.items():
       });
       for (const t of seen) {
         await breathe();
+        if (window.DANGLEGENTLE) await new Promise((r) => (requestAnimationFrame(r), setTimeout(r, 60))); // (one picture a frame there)
         R.initTexture(t);
       }
     }
