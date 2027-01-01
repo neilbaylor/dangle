@@ -812,6 +812,25 @@ diffuseColor.rgb=c;}`,
     q.fragmentShader = q.fragmentShader.replace('if(uR>.5)', 'if(uR>0.)'); // so the reflection can fade
   };
   await breathe();
+  const FAST = window.DANGLEFAST || {},
+    smoothRead = (q) => {
+      // (the plain ice under the big owl needs none of it: there is nothing painted in it)
+      q.fragmentShader = q.fragmentShader.replace(
+        '#include <map_fragment>',
+        `{vec2 z_=vec2(textureSize(map,0)),s_=vMapUv*z_-.5;float m_=max(fwidth(s_.x),fwidth(s_.y));${/varying vec2 vW/.test(q.fragmentShader) ? 'if(distance(vW,vec2(0.,26.3))<2.9)m_=1.;' : ''}
+vec4 c_=texture2D(map,vMapUv);
+if(m_<.9){vec2 i=floor(s_+.5),f=s_-i,a=.5*(.5-f)*(.5-f),b=.5*(.5+f)*(.5+f),c=.375-.5*f*f,g=a+c,h=b+c,u=(i+.5-a/g)/z_,v=(i+.5+b/h)/z_;
+vec4 k=g.y*(g.x*textureLod(map,u,0.)+h.x*textureLod(map,vec2(v.x,u.y),0.))+h.y*(g.x*textureLod(map,vec2(u.x,v.y),0.)+h.x*textureLod(map,v,0.));c_=mix(k,c_,smoothstep(.55,.9,m_));}diffuseColor*=c_;}`,
+      );
+    },
+    also = (m, f) => {
+      const was = m.onBeforeCompile;
+      m.onBeforeCompile = (q, r) => (was.call(m, q, r), r && f(q));
+      m.customProgramCacheKey = () => was.toString() + f.toString();
+    };
+  await breathe();
+  if (FAST.lines) also(ice.material, smoothRead);
+  await breathe();
   ice.renderOrder = 4;
   await breathe();
   scene.add(ice);
@@ -916,6 +935,7 @@ diffuseColor.rgb=c;}`,
       new T.MeshBasicMaterial({ map: t, transparent: true, opacity: 0.62, depthWrite: false }),
     );
     m.renderOrder = -4.6;
+    if (FAST.lines) also(m.material, smoothRead); // (the big owl at centre ice)
     scene.add(m);
   }
   await breathe();
@@ -931,6 +951,20 @@ diffuseColor.rgb=c;}`,
     q.vertexShader = 'varying vec2 vF;\n' + q.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvF=vec2(position.x/3.,position.z/5.);');
     q.fragmentShader = 'varying vec2 vF;\n' + q.fragmentShader.replace('#include <tonemapping_fragment>', 'gl_FragColor.a*=(1.-smoothstep(.72,.98,abs(vF.y)))*(1.-smoothstep(.85,1.,abs(vF.x)));\n#include <tonemapping_fragment>');
   };
+  await breathe();
+  if (FAST.shadow)
+    also(shade.material, (q) => {
+      q.fragmentShader = q.fragmentShader.replace('( 1.0 - getShadowMask() )', 'soft_()').replace(
+        '#include <shadowmask_pars_fragment>',
+        `
+float look_(vec2 p){return unpackRGBAToDepth(textureLod(directionalShadowMap[0],p,0.));}
+float soft_(){vec4 q=vDirectionalShadowCoord[0];vec3 c=q.xyz/q.w;vec2 e=min(c.xy,1.-c.xy);if(min(e.x,e.y)<=0.)return 0.;const mat2 G=mat2(-.73737,.67549,-.67549,-.73737);const vec2 M=vec2(1./6.,1./10.);
+float t=6.2832*fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715)))),b=0.,n=0.,s=0.,z=c.z-.0012;vec2 d=vec2(cos(t),sin(t)),p=d;
+for(int i=0;i<8;i++){float v=look_(c.xy+p*sqrt(float(i)*.125)*.055*M);if(v<z){b+=z-v;n+=1.;}p=G*p;}
+if(n<.5)return 0.;float h=b/n*15.,o=mix(1.12,1.,smoothstep(.1,1.,h));if(n>7.5)return o;
+float w=clamp(h*.035,.008,.045);p=d;for(int i=0;i<16;i++){s+=step(look_(c.xy+p*sqrt((float(i)+.5)*.0625)*w*M),z);p=G*p;}return min(1.,s*.0844)*o;}`,
+      );
+    });
   await breathe();
   shade.renderOrder = -4;
   await breathe();

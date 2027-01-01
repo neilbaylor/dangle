@@ -113,6 +113,38 @@
         }
       })()) ||
     /\bgentle\b/.test(location.hash);
+  // Nicer paints in play (#shadow: a shadow sharp at the skate and softer higher up; #lines: painted lines and letters without steps; #fast: both). The shadow on every device that has never had to save, the lines where there is room to spare (120 pictures a second); neither where DANGLEGENTLE. Settled here, once, before a rink is
+  // made: their shaders are part of the rink's own and are made with it, so nothing is ever made or changed during play
+  window.DANGLEFAST = ((set) => {
+    // a device that has had to save (dangle-slow) gets neither
+    const slow = () => {
+        try {
+          const l = JSON.parse(store('dangle-slow') || '{}');
+          return l > 0 || l.l > 0 || l.bad > 0;
+        } catch {
+          return true;
+        }
+      },
+      less = () => {
+        // drawn at less than full sharpness within the last day
+        try {
+          const q = JSON.parse(store('dangle-q3') || '{}');
+          return Date.now() - (q.t || 0) < 864e5 && q.d < 1.8;
+        } catch {
+          return true;
+        }
+      },
+      room = () => {
+        // (for 'auto') a screen that runs at 120, nothing ever saved on this device (dangle-slow), and not less than full sharpness within the last day (dangle-q3 is only there when it was less)
+        try {
+          return store('dangle-beat') == '120' && !slow() && !less();
+        } catch {
+          return false;
+        }
+      },
+      on = (k) => !window.DANGLEGENTLE && (new RegExp('\\b(' + k + '|fast)\\b').test(location.hash) || (set[k] == 'on' && !slow()) || (set[k] == 'auto' && room()));
+    return { shadow: on('shadow'), lines: on('lines') };
+  })({ shadow: 'on', lines: 'auto' });
   const no3d = (why = '') => {
     page.innerHTML = `<div class="look" data-on><div id="msg" style="inset:auto 24px 42%;color:#fff4e0;font:600 17px/1.45 inherit">The 3D graphics stopped on this device.<br><button type="button" id="again3" style="margin:18px 0 16px;padding:14px 30px;border:0;border-radius:999px;background:#ffb02e;color:#16202b;font:800 17px/1 inherit">Try again</button><br><span style="font-size:14px;opacity:.8">It starts again by itself in a minute or two. Reloading in your browser’s menu is quicker.</span><br><span id="why3" style="display:block;margin-top:16px;font-size:11px;line-height:1.35;opacity:.5;overflow-wrap:anywhere"></span></div></div>`;
     page.querySelector('#why3').textContent = [why, lost().map((e) => e.at + (e.rp ? ' replay' : '') + ' ' + e.s + ' s').join(', ')].filter(Boolean).join(' | ').slice(0, 400);
