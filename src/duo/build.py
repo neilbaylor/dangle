@@ -151,7 +151,7 @@ for era,d in SRC.items():
       }
     }
     await breathe();
-    if (host.quick()) R.compile(scene, cam);
+    if (host.quick() && !window.DANGLEGENTLE) R.compile(scene, cam);
     else {
       // behind the scenes: one material at a time with a breath between (all at once is the longest single stretch of the whole build), then the wait for the graphics chip
       const first = [],
@@ -166,8 +166,9 @@ for era,d in SRC.items():
         R.setRenderTarget(target);
         for (const o of first) {
           await breathe();
-          if (host.quick()) break;
-          R.compile(o, cam, scene);
+          if (host.quick() && !window.DANGLEGENTLE) break;
+          if (window.DANGLEGENTLE) await Promise.race([R.compileAsync(o, cam, scene), new Promise((r) => setTimeout(r, 3000))]); // one shader at a time, each waited for
+          else R.compile(o, cam, scene);
         }
         await R.compileAsync(scene, cam);
       }

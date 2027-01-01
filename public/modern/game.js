@@ -77,7 +77,7 @@ const root = host.root,
   await breathe();
   const R = new T.WebGLRenderer({ canvas: $('c'), antialias: !SLOW.edge && !/\blite(?!\d)|\blite\d*3/.test(location.hash), powerPreference: 'high-performance' });
   await breathe();
-  R.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  R.setPixelRatio(Math.min(devicePixelRatio || 1, window.DANGLESAFE ? 1.25 : 2));
   await breathe();
   R.autoClear = false;
   await breathe();
@@ -107,7 +107,7 @@ const root = host.root,
       gone = [g.DEPTH_ATTACHMENT];
     R.setRenderTarget = function (t, a, b) {
       const was = R.getRenderTarget();
-      if (was && was !== t) g.invalidateFramebuffer(g.FRAMEBUFFER, gone);
+      if (was && was !== t && !window.DANGLEGENTLE) g.invalidateFramebuffer(g.FRAMEBUFFER, gone);
       return to.call(R, t, a, b);
     };
   }
@@ -10005,7 +10005,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
   try {
     q0 = JSON.parse(localStorage.getItem('dangle-q3') || '{}');
   } catch {}
-  const Q = { dpr: Math.min(devicePixelRatio || 1, (Date.now() - (q0.t || 0) < 864e5 && q0.d && Math.min(1.8, q0.d + (SLOW.l > 2 ? 0 : 0.25))) || (link('sharp2') ? 2 : 1.8)), refl: true, deep: false, floor: false, n: -45, sum: 0, base: 16.7, q: 0, e: 0, off: 0, gaps: [], half: 0, fast: 0, tap: -1e4, seen: 0, miss: 0, held: 0, full: 0, cut: false, back: false, was: 0, slow: 0, hi: 0, twice: false, bad: false }; // the first moments after loading don't count; a slow day is forgotten the next
+  const Q = { dpr: Math.min(window.DANGLESAFE ? 1.25 : 9, devicePixelRatio || 1, (Date.now() - (q0.t || 0) < 864e5 && q0.d && Math.min(1.8, q0.d + (SLOW.l > 2 ? 0 : 0.25))) || (link('sharp2') ? 2 : 1.8)), refl: true, deep: false, floor: false, n: -45, sum: 0, base: 16.7, q: 0, e: 0, off: 0, gaps: [], half: 0, fast: 0, tap: -1e4, seen: 0, miss: 0, held: 0, full: 0, cut: false, back: false, was: 0, slow: 0, hi: 0, twice: false, bad: false }; // the first moments after loading don't count; a slow day is forgotten the next
   R.setPixelRatio(Q.dpr);
   await breathe();
   Q.top = Math.min(devicePixelRatio || 1, link('sharp2') ? 2 : 1.8);
@@ -11691,7 +11691,7 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
       }
     }
     await breathe();
-    if (host.quick()) R.compile(scene, cam);
+    if (host.quick() && !window.DANGLEGENTLE) R.compile(scene, cam);
     else {
       // behind the scenes: one material at a time with a breath between (all at once is the longest single stretch of the whole build), then the wait for the graphics chip
       const first = [],
@@ -11706,8 +11706,9 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
         R.setRenderTarget(target);
         for (const o of first) {
           await breathe();
-          if (host.quick()) break;
-          R.compile(o, cam, scene);
+          if (host.quick() && !window.DANGLEGENTLE) break;
+          if (window.DANGLEGENTLE) await Promise.race([R.compileAsync(o, cam, scene), new Promise((r) => setTimeout(r, 3000))]); // one shader at a time, each waited for
+          else R.compile(o, cam, scene);
         }
         await R.compileAsync(scene, cam);
       }

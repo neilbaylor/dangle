@@ -89,6 +89,38 @@
   const shh = (ms) => (hush = Math.max(hush, performance.now() + ms));
   // whoever is waiting for a quiet moment is told when things change (a screen comes or goes, a switch ends, someone now wants the look in a hurry), and otherwise looks
   // again when the hush runs out; once a second at the slowest. (It used to look five times a second, through every rush.)
+  // the times the device took the 3D away from the game on screen (t when, at where in the game, rp in a replay, s seconds into the visit): for the report (#prof) and for starting lighter
+  const lost = () => {
+    try {
+      return JSON.parse(store('dangle-lost') || '[]').filter((e) => Date.now() - e.t < 864e5);
+    } catch {
+      return [];
+    }
+  };
+  window.DANGLESAFE = lost().length > 0 || /safe/.test(location.hash); // (the rinks leave out what a graphics driver may choke on)
+  // some chips on Android (Mali, PowerVR, Xclipse) give up when a whole rink's shaders are asked for in one go: there they are made one after the other from the very first load
+  window.DANGLEGENTLE =
+    window.DANGLESAFE ||
+    (/Android/.test(navigator.userAgent) &&
+      (() => {
+        try {
+          const g = document.createElement('canvas').getContext('webgl2');
+          return !g || /Mali|PowerVR|Xclipse/i.test(g.getParameter(g.RENDERER) + ' ' + (g.getExtension('WEBGL_debug_renderer_info') ? g.getParameter(37446) : ''));
+        } catch {
+          return true;
+        }
+      })()) ||
+    /\bgentle\b/.test(location.hash);
+  const no3d = (why = '') => {
+    page.innerHTML = `<div class="look" data-on><div id="msg" style="inset:auto 24px 42%;color:#fff4e0;font:600 17px/1.45 inherit">The 3D graphics stopped on this device.<br><button type="button" id="again3" style="margin:18px 0 16px;padding:14px 30px;border:0;border-radius:999px;background:#ffb02e;color:#16202b;font:800 17px/1 inherit">Try again</button><br><span style="font-size:14px;opacity:.8">It starts again by itself in a minute or two. Reloading in your browser’s menu is quicker.</span><br><span id="why3" style="display:block;margin-top:16px;font-size:11px;line-height:1.35;opacity:.5;overflow-wrap:anywhere"></span></div></div>`;
+    page.querySelector('#why3').textContent = [why, lost().map((e) => e.at + (e.rp ? ' replay' : '') + ' ' + e.s + ' s').join(', ')].filter(Boolean).join(' | ').slice(0, 400);
+    page.querySelector('#again3').onclick = () => location.reload();
+    // as soon as the browser gives 3D again, it starts by itself
+    setInterval(() => {
+      const g = !document.hidden && document.createElement('canvas').getContext('webgl2');
+      if (g) g.getExtension('WEBGL_lose_context')?.loseContext(), location.reload();
+    }, 8000);
+  };
   const waiting = new Set(),
     nudge = () => {
       for (const f of [...waiting]) f();
@@ -404,7 +436,19 @@
     };
     root.querySelector('canvas').addEventListener('webglcontextlost', () => {
       if (h.dead) return;
-      if (h == live) return location.reload(); // the phone took the 3D away: a fresh page brings it back
+      if (h == live || !live) {
+        // the device took the 3D away: a fresh page brings it back. It starts lighter for a while and keeps one rink only; when it happens again within three minutes, it is not tried over and over
+        const was = lost();
+        store('dangle-lost', JSON.stringify([...was, { t: Date.now(), at: D.at(), era, rp: root.classList.contains('rp'), s: Math.round(performance.now() / 1000) }].slice(-6)));
+        try {
+          const k = JSON.parse(store('dangle-slow') || '{}');
+          if (typeof k == 'object') store('dangle-slow', JSON.stringify({ ...k, l: 4, x: 0, good: 0 }));
+        } catch {}
+        store('dangle-two', '2,' + Date.now());
+        solo = true; // (so leaving the page does not wipe that note)
+        if (was.some((e) => Date.now() - e.t < 18e4)) return no3d();
+        return location.reload();
+      }
       h.dead = true;
       solo = true;
       if (kept[era] == h) delete kept[era];
@@ -791,11 +835,18 @@
           setTimeout(prepare, Math.max(320, IN + 2050 - performance.now())); // the other rink starts going up as soon as this one has faded in and the opening screen's entrance is over: its files are here already (see the head of the page)
         },
         () => {
-          let gl3 = false; // (a browser with its 3D switched off is told that, not to check its connection)
+          let gl3 = false; // (a browser without 3D is told that, not to check its connection)
+          let why = '';
           try {
-            gl3 = !!document.createElement('canvas').getContext('webgl2');
-          } catch {}
-          page.innerHTML = `<div class="look" data-on><div id="msg">${gl3 ? 'Couldn’t load the game. Check your connection and reload.' : 'Dangle needs 3D graphics (WebGL), and they are off in this browser.'}</div></div>`;
+            const c = document.createElement('canvas');
+            c.addEventListener('webglcontextcreationerror', (e) => (why = e.statusMessage || ''));
+            gl3 = !!c.getContext('webgl2');
+            if (!gl3) why = (document.createElement('canvas').getContext('webgl') ? 'webgl 1 only. ' : '') + why;
+          } catch (e) {
+            why += ' ' + e;
+          }
+          if (gl3) page.innerHTML = `<div class="look" data-on><div id="msg">Couldn’t load the game. Check your connection and reload.</div></div>`;
+          else no3d(why);
           document.documentElement.classList.remove('ld');
           LD.remove(); // it used to stay in front of the message
         },
