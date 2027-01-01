@@ -11445,6 +11445,8 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
     RP.ready = true;
   }
   // does some of it; true when there is nothing left to do
+  RP.thumb = -1e9;
+  for (const k of ['pointerdown', 'pointerup', 'keydown']) addEventListener(k, () => (RP.thumb = performance.now()), { capture: true, passive: true });
   function rpWork(ms) {
     if (RP.ready) return true;
     const t = performance.now(),
@@ -11461,6 +11463,21 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
       return true;
     }
   }
+  // A made-up rush: one pose carried up the ice, a puck that goes from side to side and into the net. Nothing of it is ever seen. Read through once in a quiet moment, it has the browser translate all that works out his
+  // moves, so that the first real replay does not pay for it (half of its work, and the longest stretches).
+  const rpMade = () => {
+    const P = [0,0,[0.455,0.126,1.168,0.787,0.897,-0.403,-0.872,0.875,0.245,-0.014,0.791,0.064],[0.118,0.456,1.169,0.75,0.915,-0.433,-1.006,0.736,-0.186,0.011,0.845,0.154],[-0.774,0.117,1.08,0.991,0.619,0.643,0.445,-1.175,0.446,-0.213,0.647,-0.129],[-1.053,-0.198,0.794,0.627,0.636,0.99,0.526,-1.155,0.409,-0.24,0.633,-0.019],[0.673,0.793,-0.36,0.129,0.317,0.94,0.859,-0.678,0.111,0.51,0.475,0.308],[0.113,1.063,-0.259,0.418,0.173,0.892,0.993,-0.21,-0.425,0.107,0.552,0.343],[1.1,-0.154,0.274,0.136,1.03,0.034,-0.263,0,1.058,0.419,0,0.0],[0.977,-0.492,-0.334,0.424,0.939,-0.145,0.352,0,1.032,-0.062,0,0.22],[0.566,0.013,-0.824,-0.026,1,-0.002,0.824,0.022,0.566,1.202,0.004,-1.008],0,[-0.686,0.219,-0.694,0.194,0.974,0.115,-0.701,0.055,0.711,1.022,0.054,-0.842]],
+      S_ = [];
+    for (let i = 0; i < 200; i++) {
+      const t = i / 54, z = Math.max(3.4, 26 - 7.2 * t), k = clamp((t - 2.9) / 0.35, 0, 1), w = Math.sin(t * 5.2) * 0.55 - 0.5;
+      S_.push({ t, m: P.map((a, n) => {
+        if (!a) return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+        const g = n == 10, x = a[9] + (n == 10 || n == 12 ? w : 0), y = a[10] + (g ? 0.5 * k : 0), q = a[11] + z;
+        return [a[0], a[1], a[2], 0, a[3], a[4], a[5], 0, a[6], a[7], a[8], 0, g ? mix(x, 0.5, k) : x, y, g ? mix(q, -0.5, k) : q, 1];
+      }) });
+    }
+    return { S_, names: ['gear', 'lower', 'th', 'tc', 'lh', 'lc', 'cR', 'cL', 'aR', 'aL', 'puck', 'gl', 'blade'], gk: S_.filter((_, i) => i % 2 == 0).map((s) => [s.t, 0, 1.2]), fakes: [], first: 0, off: 2.9, hit: 3.25, kind: 'goal', side: -1, hand: -1, joy: 0, lead: 0.4, soft: false, THIGH: 0.5, net: [0, 0, 0] };
+  };
   async function rpAhead() {
     if (still || !host.idle || LITE[1] || SLOW.light) return; // (no replays; or a device whose shapes are still being made lighter: there it waits for the first shot)
     while (!RP.ready && !RP.no) {
@@ -11474,6 +11491,22 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
       rpWork(6);
     }
     RP.going = false;
+    if (RP.no || !RP.body || !RP.body.bake) return;
+    const o = () => new T.Object3D(),
+      g = rpMade(),
+      leg = (s) => ({ s, a: o(), b: o(), c: o() }),
+      x = { raw: g, rec: { n: 200, K: 999, hit: g.hit, off: g.off, kind: g.kind, T: g.S_.map((q) => q.t) }, legs: [leg(1), leg(-1)], lower: o(), gear: o(), gTop: { h: o(), c: o() }, gLow: { h: o(), c: o() }, hand: -1, THIGH: 0.5 };
+    while (!window.DANGLEDRY) {
+      await host.idle();
+      if (!host.on || (S.user && !(S.wait && RP.done))) continue;
+      if (RP.count) break; // (he has seen a real one by now)
+      try {
+        if (RP.body.bake(x, 6)) break;
+      } catch (e) {
+        break; // (it was only for practice)
+      }
+    }
+    window.DANGLEDRY = 1;
   }
   function rpBody(t) {
     if (!window.DANGLEBODY) return;
@@ -11649,7 +11682,8 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
   };
   // His moves, found in the way of the puck: not by how wide they are but by how quickly it changes its way, forward and back as well as from side to side. A drag of a hand's width counts as much as one of a
   // metre, and one that comes right before the shot a little more. [from, to, how big (m)]: the stretch where he works it, one move after another
-  function rpBest(t0, off, max = 2.7) {
+  const rpBest = (...a) => rpAll(rpBestBy(...a));
+  function* rpBestBy(t0, off, max = 2.7) {
     const dt = 1 / 60, n = Math.floor((off - 0.04 - t0) / dt), F = () => new Float32Array(n);
     if (n < 40) return null;
     const soft = (a, s, on) => { // (on: past the ends as if it went on straight)
@@ -11660,17 +11694,25 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
       },
       rate = (a) => a.map((_, i) => (a[Math.min(n - 1, i + 1)] - a[Math.max(0, i - 1)]) / dt / (i && i < n - 1 ? 2 : 1)),
       px = F(), pz = F(), l = F(), f = F();
-    for (let i = 0; i < n; i++) { const p = rpAtW(t0 + i * dt, (RP.q1 ||= V())); px[i] = p.x; pz[i] = p.z; }
-    const sx = soft(px, 0.3, 1), sz = soft(pz, 0.3, 1), vx = soft(rate(sx), 0.1, 1), vz = soft(rate(sz), 0.1, 1);
+    for (let i = 0; i < n; i++) { const p = rpAtW(t0 + i * dt, (RP.q1 ||= V())); px[i] = p.x; pz[i] = p.z; if (i % 60 == 59) yield; }
+    yield;
+    const sx = soft(px, 0.3, 1), sz = (yield, soft(pz, 0.3, 1)), vx = (yield, soft(rate(sx), 0.1, 1)), vz = (yield, soft(rate(sz), 0.1, 1));
+    yield;
     for (let i = 0; i < n; i++) { const a = Math.hypot(vx[i], vz[i]) || 1, X = px[i] - sx[i], Z = pz[i] - sz[i]; l[i] = (X * vz[i] - Z * vx[i]) / a; f[i] = (X * vx[i] + Z * vz[i]) / a; } // (beside the way he skates, along it)
-    const L = soft(l, 0.02, 1), G_ = soft(f, 0.02, 1), al = soft(rate(soft(rate(L), 0.02)), 0.03), af = soft(rate(soft(rate(G_), 0.02)), 0.03), q0 = L.map((_, i) => (i < 5 ? 0 : Math.tanh(Math.hypot(al[i], af[i] * 1.2) / 28))),
+    yield;
+    const L = soft(l, 0.02, 1), G_ = soft(f, 0.02, 1), al = (yield, soft(rate(soft(rate(L), 0.02)), 0.03)), af = (yield, soft(rate(soft(rate(G_), 0.02)), 0.03)), q0 = L.map((_, i) => (i < 5 ? 0 : Math.tanh(Math.hypot(al[i], af[i] * 1.2) / 28))),
       q = soft(q0.map((_, i) => { let m = 0; for (let j = Math.max(0, i - 5); j <= Math.min(n - 1, i + 5); j++) m = Math.max(m, q0[j]); return m; }), 0.04), Q_ = new Float64Array(n + 1);
     for (let i = 0; i < n; i++) Q_[i + 1] = Q_[i] + (q[i] - 0.42) * (1 + 0.45 * (i / n) ** 2) * dt;
+    yield;
     const sz_ = F(), w = Math.round(0.34 / dt);
-    for (let i = 0; i < n; i++) { let a = 9, b = -9, c = 9, d = -9; for (let j = Math.max(0, i - w); j <= Math.min(n - 1, i + w); j++) { a = Math.min(a, L[j]); b = Math.max(b, L[j]); c = Math.min(c, G_[j]); d = Math.max(d, G_[j]); } sz_[i] = (1 - smooth(0.40, 0.95, Math.max(b - a, (d - c) * 0.8))) * smooth(0.30, 0.60, q[i]); }
-    RP.act = { t0, dt, q: soft(q, 0.07), s: soft(sz_, 0.2) }; // (how busy the puck is, moment by moment: the time runs slower there. And how small the work: the camera goes in closer)
+    for (let i = 0; i < n; i++) { let a = 9, b = -9, c = 9, d = -9; for (let j = Math.max(0, i - w); j <= Math.min(n - 1, i + w); j++) { a = Math.min(a, L[j]); b = Math.max(b, L[j]); c = Math.min(c, G_[j]); d = Math.max(d, G_[j]); } sz_[i] = (1 - smooth(0.40, 0.95, Math.max(b - a, (d - c) * 0.8))) * smooth(0.30, 0.60, q[i]); if (i % 60 == 59) yield; }
+    yield;
+    const act = { t0, dt, q: soft(q, 0.07), s: (yield, soft(sz_, 0.2)) };
+    yield;
+    RP.act = act; // (how busy the puck is, moment by moment: the time runs slower there. And how small the work: the camera goes in closer)
     let b = null, bs = 0.03;
     for (let i = 0; i < n; i++) for (let j = i + 30; j <= Math.min(n, i + Math.round(max / dt)); j++) if (Q_[j] - Q_[i] > bs) (bs = Q_[j] - Q_[i]), (b = [i, j - 1]);
+    yield;
     if (!b) return null;
     let lo = 9, hi = -9, fl = 9, fh = -9;
     for (let i = b[0]; i <= b[1]; i++) { lo = Math.min(lo, L[i]); hi = Math.max(hi, L[i]); fl = Math.min(fl, G_[i]); fh = Math.max(fh, G_[i]); }
@@ -11843,19 +11885,26 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
   }
   // what is shown: the lead-in ends where the move begins
   const rpArgs = (early) => ({ legs, lower, gTop, gLow, gear, mitts, THIGH, hand: S.hand, rec: RP, puck, net, blade, goalie: G, lead: early ? 0 : rpPlan(), joy: RP.joy, soft: SLOW.l > 2 });
-  function rpPlan() {
+  function rpPlan(ms) {
     const k = RP.n + ':' + RP.hit;
     if (RP.planK === k) return RP.lead;
-    RP.planK = k;
+    if (RP.planJ !== k) (RP.planJ = k), (RP.planning = rpPlanBy(k));
+    const t = performance.now();
+    while (!RP.planning.next().done) if (ms && performance.now() - t > ms) return null;
+    RP.planJ = '';
+    return RP.lead;
+  }
+  function* rpPlanBy(k) {
     RP.act = null;
     // how he is happy this time: read off the rush, but never the same twice running (on either rink)
     if (RP.kind == 'goal' && RP.joyK !== RP.hit) { let j = Math.abs(Math.floor(RP.hit * 997)) % 3; if (j === window.DANGLEJOY) j = (j + 1) % 3; window.DANGLEJOY = RP.joy = j; RP.joyK = RP.hit; } // (chosen once for each goal)
     RP.pk = RP.L.indexOf(puck);
-    const t0 = RP.T[Math.max(0, RP.n - RP.K) % RP.K], off = RP.off > 0 ? RP.off : RP.hit - 0.3, w = RP.off;
-    RP.off = off;
-    RP.bm = rpBest(Math.max(t0 + 0.05, off - 3.6), off);
-    RP.off = w;
-    return (RP.lead = RP.bm ? RP.bm[0] : off - 1.55);
+    const t0 = RP.T[Math.max(0, RP.n - RP.K) % RP.K], off = RP.off > 0 ? RP.off : RP.hit - 0.3;
+    yield;
+    RP.bm = yield* rpBestBy(Math.max(t0 + 0.05, off - 3.6), off);
+    RP.lead = RP.bm ? RP.bm[0] : off - 1.55;
+    RP.act0 = RP.act;
+    RP.planK = k;
   }
   function rpStart() {
     rpFar();
@@ -11898,7 +11947,7 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
         return r;
       })(),
       e7 = drag ? dg.a - 0.54 : s9, pre = drag ? rpBest(A, dg.a - 0.40, 2.2) : bm;
-    if (drag) rpBest(Math.max(t0 + 0.05, off - 3.6), off); // (how busy he is, over the whole of it again)
+    if (drag) RP.act = RP.act0; // (how busy he is, over the whole of it again)
     RP.bs = RP.body && RP.body.side ? RP.body.side() : RP.side;
     const a7 = pre && pre[0] < e7 - 0.45 ? (pre[0] - 0.06 - A > 0.5 ? pre[0] - 0.06 : A) : e7;
     if (a7 > A + 0.3) add(4, A, a7, 1.12, 1.12); /* (a little quicker on the way in: the time goes to the finish) */
@@ -12027,9 +12076,10 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
     if (!RP.on) {
       // he is worked out a little at a time while the puck lies in the net, so the replay starts without a hitch
       if (S.wait && !RP.done && RP.hit >= 0 && RP.n > 20 && !still && window.DANGLEBODY && (RP.kind == 'goal' || RP.best) && RP.wait > 0.03) {
-        const ms = clamp(dt * 400, 3, 8) * (RP.wait > 0.9 ? 1.5 : 1); // (the player waits: a little more a picture)
-        if (!rpWork(ms)) RP.set = false, RP.wait > 3.2 && (RP.done = true); // (not ready by then: no replay of this one, never the rest in one lump)
-        else if (RP.planK !== RP.n + ':' + RP.hit) rpPlan();
+        const ms = clamp(dt * 360, 2.5, 10);
+        if (performance.now() - RP.thumb < 400) RP.set = false;
+        else if (!rpWork(ms)) RP.set = false, RP.wait > 3.2 && (RP.done = true); // (not ready by then: no replay of this one, never the rest in one lump)
+        else if (RP.planK !== RP.n + ':' + RP.hit) (RP.set = false), rpPlan(ms);
         else RP.set = !rpMake().bake || RP.body.bake(rpArgs(), ms);
       }
       if (S.wait && !RP.done && RP.hit >= 0 && RP.n > 20 && !RP.cutT && !still && (RP.kind == 'goal' || RP.best) && (RP.wait += dt) > (RP.kind == 'goal' ? 0.88 : 0.76) + (RP.set || !window.DANGLEBODY ? 0 : window.DANGLEGENTLE && !RP.ready ? 99 : 1.6)) { RP.done = true; rpWipe(rpStart); }

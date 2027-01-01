@@ -577,45 +577,127 @@ const DANGLEGLOVES = function* (T, old) {
     TK.done = true; TK.tr.can = TK.can; TK.G = null; return true;
   }
   function* maker(G) {
-    const S_ = G.S_, mir = G.hand > 0 ? 1 : -1, t0 = S_[0].t; yield; const TG = (() => { let z = 5; for (const s of S_) if (s.t <= G.off) z = s.m[G.names.indexOf('puck')][14]; return clamp(.27 + (z - 3.2) * .078, .27, .74); })(); yield; const n = Math.max(12, Math.floor((Math.max(S_[S_.length - 1].t, G.kind == 'goal' ? Math.max(G.hit + 1.50, G.off + TG + 1.86) : 0) - t0) / DT) + 1); yield; const nm = Object.fromEntries(G.names.map((k, i) => [k, i])); yield; const ts = Float64Array.from({ length: n }, (_, i) => t0 + i * DT), arr = (f) => Float64Array.from({ length: n }, (_, i) => f(i)), V1 = G.hit; yield; const V0 = (() => { let tc = -9; for (const s of S_) { const m = s.m[nm.blade], p = s.m[nm.puck]; if (!m || s.t > V1 + .02) continue; const l = Math.hypot(m[8], m[9], m[10]) || 1; if (Math.hypot(m[12] - m[8] / l * .2 - p[12], m[13] - m[9] / l * .2 - p[13], m[14] - m[10] / l * .2 - p[14]) < .45) tc = s.t; } let r = tc > G.off + .12 ? Math.min(tc, V1) : G.off; for (let k = S_.length - 1, up = 1; k > 0; k--) { const t = S_[k].t; if (t > r + 1e-6) continue; if (r - t > .16) break; if (S_[k].m[nm.puck][13] < .03) { if (up < 1) r = t; break; } up = 0; } return r; })(), // (and never later than it leaves the ice: the blade pushes it along the ice, it does not carry it up) // (where it was never shot: the moment it left the stick)
-      idx = (t) => clamp(Math.round((t - t0) / DT), 1, n - 2); yield; const io = idx(V0); yield; const ih = idx(V1);
-    // the puck on an even clock (seen as a left-hand shot's)
-    yield; const pk = [0, 1, 2].map(() => new Float64Array(n)); yield; for (let i = 0, j = 0; i < n; i++) { yield;  while (j < S_.length - 2 && S_[j + 1].t <= ts[i]) j++; const A = S_[j], B_ = S_[j + 1], u = clamp((ts[i] - A.t) / Math.max(1e-4, B_.t - A.t), 0, 1), p = A.m[nm.puck], q = B_.m[nm.puck]; yield; for (let c = 0; c < 3; c++) pk[c][i] = lerp(p[12 + c], q[12 + c], u) * (c ? 1 : mir); }
-    const net = [(G.net ? G.net[0] : 0) * mir, 0, G.net ? G.net[2] : 0], at = (a, t) => { const k = clamp((t - t0) / DT, 0, n - 1.001), i = Math.floor(k); return a[i] + (a[i + 1] - a[i]) * (k - i); };
-    yield; const hot = (() => { const b = Math.min(V0 + .07, Math.max(V0 + .03, V1 - .005)), a = V0 + .012; return Math.hypot(at(pk[0], b) - at(pk[0], a), at(pk[1], b) - at(pk[1], a), at(pk[2], b) - at(pk[2], a)) / (b - a) > 10.5; })(); // (a real shot, or only a push or a lost puck)
-    yield; const BH = (() => { let a = 0, b = 0, c = 0; for (const s of S_) { const t = s.t - V0; if (t < -.10 || t > .02) continue; const m = s.m[nm.blade], h = s.m[nm.cR], h2 = s.m[nm.cL]; if (!m) return false; const l = Math.hypot(m[8], m[9], m[10]) || 1; a += m[8] / l * mir; b -= (s.m[nm.puck][12] - (h[12] + h2[12]) / 2) * mir; c++; } return c > 0 && a / c < -.35 && b / c < .02; })();
-    const goal = G.kind == 'goal';
-    yield; const UPK = smooth(.28, .90, at(pk[1], V1)); yield; const dirP = Math.atan2(at(pk[0], Math.min(V1, V0 + .10)) - at(pk[0], V0), at(pk[2], V0) - at(pk[2], Math.min(V1, V0 + .10))); yield; const FAR = at(pk[2], V0); // how high it goes, which way, how far from the line he lets it go
-    yield; const td = new Float64Array(n); yield; for (let i = 0, j = 0; i < n; i++) { yield;  while (j < S_.length - 2 && S_[j + 1].t <= ts[i]) j++; const m = S_[j].m[nm.blade]; td[i] = m ? smooth(.11, .30, m[9] / (Math.hypot(m[8], m[9], m[10]) || 1)) * (1 - smooth(V0 - .16, V0 - .04, ts[i])) : 0; } yield; td.set(gs(td, .055));
-    // ---- toe drags. The game says when (its blade stands on the toe); how long the puck is on its way home is read from the puck. a: the toe bites, b: the puck is through, past his front skate
-    const HS1 = -.10, drags = []; yield; { const px_ = gs(pk[0], .02); yield; const vX = gs(dv(px_), .025); yield; for (let i = 1; i < io; i++) { yield; if (td[i] >= .5 && td[i - 1] < .5) { const a = Math.max(1, i - 3); let m = a, hi = 0; yield; for (let k = a; k < Math.min(io - 2, a + 38); k++) if (Math.abs(vX[k]) > hi && vX[k] > 0) hi = vX[k], m = k; yield; let b = Math.max(m, a + 14); yield; while (b < Math.min(io - 5, a + 44) && vX[b] > .28 * hi) b++; yield; b = Math.min(b, io - 9); if (b - a < 10) continue; if (drags.length && a - drags[drags.length - 1].ib < 14) { drags[drags.length - 1].ib = b; drags[drags.length - 1].b = ts[b]; continue; } const d = { ia: a, ib: b, a: ts[a], b: ts[b], ih: b }; let te = i; yield; while (te < io - 1 && td[te] >= .5) te++; yield; if (ts[te] - d.a > .62 && te > b + 4) { d.h0 = d.b; yield; d.h1 = Math.max(d.h0 + .05, ts[te] - .05); yield; d.ib = Math.min(te + 7, io - 9); yield; d.b = Math.max(ts[d.ib], d.h1 + .05); } yield; drags.push(d); } } yield; for (const d of drags) d.X = px_[d.ih] - px_[d.ia], d.s1 = d.h0 ? HS1 : clamp(.80 - d.X * .78, -.12, .42); /* (held: he goes over it, the puck in front of his stick-side foot) */ }
-    yield; const HU = .64, LD = (d) => d.h0 ? .42 : d.b - d.a, // (how far through a held one waits; how long a drag is to the tables below)
-      thru = (d, t) => !d.h0 ? clamp((t - d.a) / (d.b - d.a), 0, 1) : t < d.h0 ? HU * clamp((t - d.a) / (d.h0 - d.a), 0, 1) : t < d.h1 ? HU : HU + (1 - HU) * clamp((t - d.h1) / (d.b - d.h1), 0, 1),
-      warp = (d, t) => t < d.a ? t - d.a : t > d.b ? LD(d) + t - d.b : thru(d, t) * LD(d), // (the clock of the tables: it stands still while he holds)
-      sd_ = (G.hit * 91.7 + G.off * 37.3) % 6.28, wav = (a, b, p) => (t) => Math.sin(6.283 * t / a + sd_ + p) * .68 + Math.sin(6.283 * t / b + 2.1 * p + sd_ * 1.7) * .42; yield; const W1 = wav(.94, .57, 0); yield; const W2 = wav(.71, .43, 1.3); yield; const W3 = wav(.46, .29, 2.6); yield; const W4 = wav(1.9, 1.3, .7); yield; const held = gs(arr((i) => { let m = 0; for (const d of drags) if (d.h0) m = Math.max(m, smooth(d.h0 - .06, d.h0 + .14, ts[i]) * (1 - smooth(d.h1 - .12, d.h1 + .02, ts[i]))); return m; }), .03);
-    yield; const dw = new Float64Array(n); yield; const du = new Float64Array(n); yield; const offer = new Float64Array(n); yield; const s1_ = new Float64Array(n).fill(.1); yield; const out1 = new Float64Array(n); // how much of a drag there is, how far through it he is, the wide carry he sells before it, and the push out of it
-    yield; for (const d of drags) { yield; for (let i = 0; i < n; i++) { const t = ts[i]; dw[i] = Math.max(dw[i], smooth(d.a - .09, d.a + .05, t) * (1 - smooth(d.b - .01, d.b + .15, t)) * (1 - smooth(V0 - .20, V0 - .02, t))); if (t > d.a - .3 && t < d.b + .3) du[i] = thru(d, t), s1_[i] = d.s1; offer[i] = Math.max(offer[i], smooth(d.a - .55, d.a - .26, t) * (1 - smooth(d.a - .02, d.a + .10, t))); out1[i] = Math.max(out1[i], smooth(d.b - .10, d.b + .05, t) * (1 - smooth(d.b + .16, d.b + .36, t))); } }
-    yield; td.set(gs(dw, .03));
-    // ---- fake shots. He does the real thing, by a clock of its own (fkT: the time to a release that never comes; fkS: how much of him is in it): the same loading, hips and shoulders start through, the head comes up, then all of it
-    // stands still just short of letting go, and he takes the puck away the other way (PL). t: where play began it
-    yield; const FKS = (G.fakes || []).filter((f) => f.t > ts[0] + .30 && f.t < V0 - .36).map((f) => { let a = 0, b = 0, c = 0; for (const q of S_) { const t = q.t - f.t; if (t < -.08 || t > .06) continue; const m = q.m[nm.blade], h = q.m[nm.cR], h2 = q.m[nm.cL]; if (!m) continue; const l = Math.hypot(m[8], m[9], m[10]) || 1; a += m[8] / l * mir; b -= (q.m[nm.puck][12] - (h[12] + h2[12]) / 2) * mir; c++; } return { t: f.t, side: f.side * mir, bite: f.bite, bh: c > 0 && a / c < -.35 && b / c < .02 }; }),
-      FW = (u) => smooth(FQ.in0, FQ.in1, u) * (1 - smooth(FQ.out0, FQ.out1, u)), FT = (u) => u < .05 ? u - .16 : lerp(-.11, FQ.stop, smooth(.05, .17, u)); yield; const fkS = new Float64Array(n); yield; const fkT = new Float64Array(n).fill(-9); yield; const fkI = new Int8Array(n); yield; const fkW = new Float64Array(n); yield; const PL = new Float64Array(n); yield; const plI = new Int8Array(n); yield; const FST = new Float64Array(n);
-    yield; FKS.forEach((f, k) => { const gp = (a, b) => clamp(b.t - .36, a.t + .26, a.t + .44), A = k ? gp(FKS[k - 1], f) : -99, Z_ = k < FKS.length - 1 ? gp(f, FKS[k + 1]) : 99; for (let i = 0; i < n; i++) { const u = ts[i] - f.t; if (u < -.8 || u > 1) continue; const t = ts[i], e = (1 - td[i]) * (1 - smooth(V0 - .58, V0 - .30, t)) * (k ? smooth(A, A + .16, t) : 1) * (1 - smooth(Z_ - .16, Z_, t)), /* (two in a row: out of the first one before the second) */ w = FW(u) * e; fkW[i] = Math.max(fkW[i], smooth(-.64, -.44, u) * (1 - smooth(.55, .80, u))); if (w > fkS[i]) fkS[i] = w, fkT[i] = FT(u), fkI[i] = k; if (u > .1 && u < .9) { const pl = smooth(FQ.out0, FQ.out0 + .12, u) * (1 - smooth(.44, .74, u)) * (1 - td[i]) * (1 - smooth(V0 - .58, V0 - .30, t)) * (1 - smooth(Z_ - .04, Z_ + .14, t)); if (pl > PL[i]) PL[i] = pl, plI[i] = k; } if (u > 0 && u < .6) FST[i] = Math.max(FST[i], smooth(.10, .17, u) * (1 - smooth(FQ.out0, FQ.out0 + .12, u)) * e); } });
-    const bhAt = (i) => fkS[i] > .5 * wsh_(i) ? FKS[fkI[i]].bh : BH, wsh_ = (i) => hot || BH ? smooth(V0 - .60, V0 - .40, ts[i]) : 0,
-      TB = (mk, kd) => { const A = mk(BH, hot, kd), F = FKS.map((f) => mk(f.bh, true, 'F')), o = [], q = []; return (i, c = 0) => { const w = fkS[i], x = A(ts[i] - V0, o)[c]; return w > 0 ? lerp(x, F[fkI[i]](fkT[i], q)[c], w) : x; }; }; // (a table of the shot, read by whichever clock holds)
-    // ---- his way over the ice: the smoothest one that keeps the puck where the stick can play it
-    yield; const DLIE = curve([[0, 1.36, 1], [.25, 1.08, .86], [.50, .82, .55], [.75, .68, .20], [1, .70, 0]]); // (through the drag: the puck ahead of him; how much of the way out to the side is left)
-    yield; const LKF = (BH) => curve(BH ? [[-9, 1.20, .20], [-.90, 1.18, .12], [-.68, 1.00, -.18], [-.50, .52, -.60], [-.36, .16, -.76], [-.25, .16, -.78], [-.12, .52, -.70], [0, .96, -.54]] : [[-9, 1.20, .20], [-.80, 1.10, .45], [-.56, .70, .92], [-.40, .42, 1.06], [-.27, .36, 1.06], [-.15, .48, 1.02], [-.06, .66, .94], [0, .80, .86]]); yield; const LKQ = FKS.map((f) => curve(f.bh ? [[-9, 1.20, .20], [-.90, 1.18, .12], [-.68, 1.00, -.18], [-.50, .52, -.60], [-.36, .20, -.76], [-.25, .20, -.78], [-.12, .55, -.68], [-.05, .90, -.52], [0, 1.15, -.40]] : [[-9, 1.20, .20], [-.80, 1.10, .45], [-.56, .70, .92], [-.40, .42, 1.06], [-.27, .36, 1.06], [-.13, .50, 1.00], [-.06, .85, .80], [0, 1.15, .62]])), lq_ = []; // (sent and held, the puck is out in front of him)
-    yield; const LAM = kit.lam || .020; yield; const LK_ = [curve([[-9, 1.20, .20], [-.7, 1.27, .20], [0, 1.50, .16]]), LKF(BH), curve(BH ? [[-9, 1.20, .20], [-.8, 1.22, .16], [-.5, 1.20, .02], [-.2, 1.02, -.26], [0, 1.06, -.42]] : [[-9, 1.20, .20], [-.8, 1.20, .24], [-.5, 1.05, .50], [-.2, .84, .80], [0, .86, .82]])];
-    yield; const Bx = new Float64Array(n); yield; const Bz = new Float64Array(n); yield; const X_ = gs(arr((i) => pk[0][Math.min(i, io)]), .03); yield; const Z_ = gs(arr((i) => pk[2][Math.min(i, io)]), .03); let load_ = 0; const SHB = BH; // (how much of a wind-up there is)
-    yield; for (const pass of [0, 1]) { yield;  if (pass && !hot && !BH) break; yield; if (pass) { let m = 0, c = 0; yield; for (let i = 0; i <= io; i++) { const t = ts[i] - V0; if (t > -.40 && t < -.12) m += Bx[i] - X_[i], c++; } const go = -(at(X_, V0 - .06) - at(X_, V0 - .34)) / .28; load_ = BH ? 1 - smooth(-.15, .45, m / c) : (1 - smooth(1.8, 3.6, go)) * (1 - smooth(1.4, 3.2, -go)) * smooth(-.45, -.10, m / c) * (1 - smooth(.2, .6, at(td, V0 - .25))); load_ = Math.max(load_, SHB ? .80 : .85) * (1 - .55 * smooth(.2, .7, at(td, V0 - .30))); } // (caught on the move there is none)
+    let S_, mir, t0, TG, n, nm, ts, arr, V1, V0, idx, io, ih, pk, net, at, hot, BH, goal, UPK, dirP, FAR, td, HS1, drags, HU, LD, thru, warp, sd_, wav, W1, W2, W3, W4, held, dw, du, offer, s1_, out1, FKS, FW, FT, fkS, fkT, fkI, fkW, PL, plI, FST, bhAt, wsh_, TB, DLIE, LKF, LKQ, lq_, LAM, LK_, Bx, Bz, X_, Z_, load_, SHB, cs, WAY, vx, vz, sp, ax_, az_, nu, lat, face_, fs, ss, sv, fv, sa, fa_, nearF, mid, swing, push_, sml, sell, minis, pull, T1L, T1F, lead, SH, mean, work, wide, calm, side_, legs_, last, ev, keyed, SDE, POW, LOW, HSH, KD, JOY, roll, st, tB, S1, thC, SPOT, ROLL, tO, tR, stop, TU, sig, AH, WI, KAP, HS, pelS, cheS, bump, sw, bob, pu_, tw_, nod_, FP, HP, sel_, wid_, cuts, WD, QK, DR, FARz, TKW, TKs, TKL, STG, dSway, dLow, dYaw, dPush, wSh, aft, HI, JT, pulse, JO, JS, JF, JC, JB, JH, JA, JL, JY, JX, sA_, hY, leanA, SHF, SHS, PX, PZ, YAW, yP, FF, fkF, PLF, fkT9, NOD, PRE_, PRE, PREF, o8, pre, RB, hd, TP, HL, TO, gap, TK_, quiet, tap, flip, turnT, give, roll9, mixK, WR, AC, AL, AB, POST, TPO, FL, FD, TCK, POSTt, u_, t_, h_, e_, o9, o7, S0, Sm, T1_, SL_, dY, K1_, M1_, JO_, joy, sad, fH, loc, blade, hTop, RLB, TM_, wP, NX, SR, SL, Nk, N0, ax, ax0, P, gT, gL, w_, REA, trunkYaw, fakeS, FX, JFs, low, room, wT, n_, r_, c_, CH, SB, sb_, SBA, KT_, ELB, WR_, PO, E, best, cand, pref, p1, p2, frame, ga, ELBOWS, RO, ER, down, LK, fkE, tr, SM, SI, GM, sz_, y_, z_, x_, rt, qq, qp, mm, seek;
+    function* part0_() {
+S_ = G.S_; mir = G.hand > 0 ? 1 : -1; t0 = S_[0].t;
+yield;
+TG = (() => { let z = 5; for (const s of S_) if (s.t <= G.off) z = s.m[G.names.indexOf('puck')][14]; return clamp(.27 + (z - 3.2) * .078, .27, .74); })();
+yield;
+n = Math.max(12, Math.floor((Math.max(S_[S_.length - 1].t, G.kind == 'goal' ? Math.max(G.hit + 1.50, G.off + TG + 1.86) : 0) - t0) / DT) + 1);
+yield;
+nm = Object.fromEntries(G.names.map((k, i) => [k, i]));
+yield;
+ts = Float64Array.from({ length: n }, (_, i) => t0 + i * DT); arr = (f) => Float64Array.from({ length: n }, (_, i) => f(i)); V1 = G.hit;
+yield;
+V0 = (() => { let tc = -9; for (const s of S_) { const m = s.m[nm.blade], p = s.m[nm.puck]; if (!m || s.t > V1 + .02) continue; const l = Math.hypot(m[8], m[9], m[10]) || 1; if (Math.hypot(m[12] - m[8] / l * .2 - p[12], m[13] - m[9] / l * .2 - p[13], m[14] - m[10] / l * .2 - p[14]) < .45) tc = s.t; } let r = tc > G.off + .12 ? Math.min(tc, V1) : G.off; for (let k = S_.length - 1, up = 1; k > 0; k--) { const t = S_[k].t; if (t > r + 1e-6) continue; if (r - t > .16) break; if (S_[k].m[nm.puck][13] < .03) { if (up < 1) r = t; break; } up = 0; } return r; })(); idx = (t) => clamp(Math.round((t - t0) / DT), 1, n - 2);
+yield;
+io = idx(V0);
+yield;
+ih = idx(V1);
+yield;
+pk = [0, 1, 2].map(() => new Float64Array(n));
+yield;
+for (let i = 0, j = 0; i < n; i++) { yield;  while (j < S_.length - 2 && S_[j + 1].t <= ts[i]) j++; const A = S_[j], B_ = S_[j + 1], u = clamp((ts[i] - A.t) / Math.max(1e-4, B_.t - A.t), 0, 1), p = A.m[nm.puck], q = B_.m[nm.puck]; yield; for (let c = 0; c < 3; c++) pk[c][i] = lerp(p[12 + c], q[12 + c], u) * (c ? 1 : mir); }
+net = [(G.net ? G.net[0] : 0) * mir, 0, G.net ? G.net[2] : 0]; at = (a, t) => { const k = clamp((t - t0) / DT, 0, n - 1.001), i = Math.floor(k); return a[i] + (a[i + 1] - a[i]) * (k - i); };
+yield;
+hot = (() => { const b = Math.min(V0 + .07, Math.max(V0 + .03, V1 - .005)), a = V0 + .012; return Math.hypot(at(pk[0], b) - at(pk[0], a), at(pk[1], b) - at(pk[1], a), at(pk[2], b) - at(pk[2], a)) / (b - a) > 10.5; })();
+yield;
+BH = (() => { let a = 0, b = 0, c = 0; for (const s of S_) { const t = s.t - V0; if (t < -.10 || t > .02) continue; const m = s.m[nm.blade], h = s.m[nm.cR], h2 = s.m[nm.cL]; if (!m) return false; const l = Math.hypot(m[8], m[9], m[10]) || 1; a += m[8] / l * mir; b -= (s.m[nm.puck][12] - (h[12] + h2[12]) / 2) * mir; c++; } return c > 0 && a / c < -.35 && b / c < .02; })();
+goal = G.kind == 'goal';
+yield;
+UPK = smooth(.28, .90, at(pk[1], V1));
+yield;
+dirP = Math.atan2(at(pk[0], Math.min(V1, V0 + .10)) - at(pk[0], V0), at(pk[2], V0) - at(pk[2], Math.min(V1, V0 + .10)));
+yield;
+FAR = at(pk[2], V0);
+yield;
+td = new Float64Array(n);
+yield;
+for (let i = 0, j = 0; i < n; i++) { yield;  while (j < S_.length - 2 && S_[j + 1].t <= ts[i]) j++; const m = S_[j].m[nm.blade]; td[i] = m ? smooth(.11, .30, m[9] / (Math.hypot(m[8], m[9], m[10]) || 1)) * (1 - smooth(V0 - .16, V0 - .04, ts[i])) : 0; }
+yield;
+td.set(gs(td, .055));
+HS1 = -.10; drags = [];
+yield;
+{ const px_ = gs(pk[0], .02); yield; const vX = gs(dv(px_), .025); yield; for (let i = 1; i < io; i++) { yield; if (td[i] >= .5 && td[i - 1] < .5) { const a = Math.max(1, i - 3); let m = a, hi = 0; yield; for (let k = a; k < Math.min(io - 2, a + 38); k++) if (Math.abs(vX[k]) > hi && vX[k] > 0) hi = vX[k], m = k; yield; let b = Math.max(m, a + 14); yield; while (b < Math.min(io - 5, a + 44) && vX[b] > .28 * hi) b++; yield; b = Math.min(b, io - 9); if (b - a < 10) continue; if (drags.length && a - drags[drags.length - 1].ib < 14) { drags[drags.length - 1].ib = b; drags[drags.length - 1].b = ts[b]; continue; } const d = { ia: a, ib: b, a: ts[a], b: ts[b], ih: b }; let te = i; yield; while (te < io - 1 && td[te] >= .5) te++; yield; if (ts[te] - d.a > .62 && te > b + 4) { d.h0 = d.b; yield; d.h1 = Math.max(d.h0 + .05, ts[te] - .05); yield; d.ib = Math.min(te + 7, io - 9); yield; d.b = Math.max(ts[d.ib], d.h1 + .05); } yield; drags.push(d); } } yield; for (const d of drags) d.X = px_[d.ih] - px_[d.ia], d.s1 = d.h0 ? HS1 : clamp(.80 - d.X * .78, -.12, .42); /* (held: he goes over it, the puck in front of his stick-side foot) */ }
+yield;
+HU = .64; LD = (d) => d.h0 ? .42 : d.b - d.a; thru = (d, t) => !d.h0 ? clamp((t - d.a) / (d.b - d.a), 0, 1) : t < d.h0 ? HU * clamp((t - d.a) / (d.h0 - d.a), 0, 1) : t < d.h1 ? HU : HU + (1 - HU) * clamp((t - d.h1) / (d.b - d.h1), 0, 1); warp = (d, t) => t < d.a ? t - d.a : t > d.b ? LD(d) + t - d.b : thru(d, t) * LD(d); sd_ = (G.hit * 91.7 + G.off * 37.3) % 6.28; wav = (a, b, p) => (t) => Math.sin(6.283 * t / a + sd_ + p) * .68 + Math.sin(6.283 * t / b + 2.1 * p + sd_ * 1.7) * .42;
+yield;
+W1 = wav(.94, .57, 0);
+yield;
+W2 = wav(.71, .43, 1.3);
+yield;
+W3 = wav(.46, .29, 2.6);
+yield;
+W4 = wav(1.9, 1.3, .7);
+yield;
+held = gs(arr((i) => { let m = 0; for (const d of drags) if (d.h0) m = Math.max(m, smooth(d.h0 - .06, d.h0 + .14, ts[i]) * (1 - smooth(d.h1 - .12, d.h1 + .02, ts[i]))); return m; }), .03);
+yield;
+dw = new Float64Array(n);
+yield;
+du = new Float64Array(n);
+yield;
+offer = new Float64Array(n);
+yield;
+s1_ = new Float64Array(n).fill(.1);
+yield;
+out1 = new Float64Array(n);
+yield;
+for (const d of drags) { yield; for (let i = 0; i < n; i++) { const t = ts[i]; dw[i] = Math.max(dw[i], smooth(d.a - .09, d.a + .05, t) * (1 - smooth(d.b - .01, d.b + .15, t)) * (1 - smooth(V0 - .20, V0 - .02, t))); if (t > d.a - .3 && t < d.b + .3) du[i] = thru(d, t), s1_[i] = d.s1; offer[i] = Math.max(offer[i], smooth(d.a - .55, d.a - .26, t) * (1 - smooth(d.a - .02, d.a + .10, t))); out1[i] = Math.max(out1[i], smooth(d.b - .10, d.b + .05, t) * (1 - smooth(d.b + .16, d.b + .36, t))); } }
+yield;
+td.set(gs(dw, .03));
+yield;
+FKS = (G.fakes || []).filter((f) => f.t > ts[0] + .30 && f.t < V0 - .36).map((f) => { let a = 0, b = 0, c = 0; for (const q of S_) { const t = q.t - f.t; if (t < -.08 || t > .06) continue; const m = q.m[nm.blade], h = q.m[nm.cR], h2 = q.m[nm.cL]; if (!m) continue; const l = Math.hypot(m[8], m[9], m[10]) || 1; a += m[8] / l * mir; b -= (q.m[nm.puck][12] - (h[12] + h2[12]) / 2) * mir; c++; } return { t: f.t, side: f.side * mir, bite: f.bite, bh: c > 0 && a / c < -.35 && b / c < .02 }; }); FW = (u) => smooth(FQ.in0, FQ.in1, u) * (1 - smooth(FQ.out0, FQ.out1, u)); FT = (u) => u < .05 ? u - .16 : lerp(-.11, FQ.stop, smooth(.05, .17, u));
+yield;
+fkS = new Float64Array(n);
+yield;
+fkT = new Float64Array(n).fill(-9);
+yield;
+fkI = new Int8Array(n);
+yield;
+fkW = new Float64Array(n);
+yield;
+PL = new Float64Array(n);
+yield;
+plI = new Int8Array(n);
+yield;
+FST = new Float64Array(n);
+yield;
+FKS.forEach((f, k) => { const gp = (a, b) => clamp(b.t - .36, a.t + .26, a.t + .44), A = k ? gp(FKS[k - 1], f) : -99, Z_ = k < FKS.length - 1 ? gp(f, FKS[k + 1]) : 99; for (let i = 0; i < n; i++) { const u = ts[i] - f.t; if (u < -.8 || u > 1) continue; const t = ts[i], e = (1 - td[i]) * (1 - smooth(V0 - .58, V0 - .30, t)) * (k ? smooth(A, A + .16, t) : 1) * (1 - smooth(Z_ - .16, Z_, t)), /* (two in a row: out of the first one before the second) */ w = FW(u) * e; fkW[i] = Math.max(fkW[i], smooth(-.64, -.44, u) * (1 - smooth(.55, .80, u))); if (w > fkS[i]) fkS[i] = w, fkT[i] = FT(u), fkI[i] = k; if (u > .1 && u < .9) { const pl = smooth(FQ.out0, FQ.out0 + .12, u) * (1 - smooth(.44, .74, u)) * (1 - td[i]) * (1 - smooth(V0 - .58, V0 - .30, t)) * (1 - smooth(Z_ - .04, Z_ + .14, t)); if (pl > PL[i]) PL[i] = pl, plI[i] = k; } if (u > 0 && u < .6) FST[i] = Math.max(FST[i], smooth(.10, .17, u) * (1 - smooth(FQ.out0, FQ.out0 + .12, u)) * e); } });
+bhAt = (i) => fkS[i] > .5 * wsh_(i) ? FKS[fkI[i]].bh : BH; wsh_ = (i) => hot || BH ? smooth(V0 - .60, V0 - .40, ts[i]) : 0; TB = (mk, kd) => { const A = mk(BH, hot, kd), F = FKS.map((f) => mk(f.bh, true, 'F')), o = [], q = []; return (i, c = 0) => { const w = fkS[i], x = A(ts[i] - V0, o)[c]; return w > 0 ? lerp(x, F[fkI[i]](fkT[i], q)[c], w) : x; }; };
+yield;
+DLIE = curve([[0, 1.36, 1], [.25, 1.08, .86], [.50, .82, .55], [.75, .68, .20], [1, .70, 0]]);
+yield;
+LKF = (BH) => curve(BH ? [[-9, 1.20, .20], [-.90, 1.18, .12], [-.68, 1.00, -.18], [-.50, .52, -.60], [-.36, .16, -.76], [-.25, .16, -.78], [-.12, .52, -.70], [0, .96, -.54]] : [[-9, 1.20, .20], [-.80, 1.10, .45], [-.56, .70, .92], [-.40, .42, 1.06], [-.27, .36, 1.06], [-.15, .48, 1.02], [-.06, .66, .94], [0, .80, .86]]);
+yield;
+LKQ = FKS.map((f) => curve(f.bh ? [[-9, 1.20, .20], [-.90, 1.18, .12], [-.68, 1.00, -.18], [-.50, .52, -.60], [-.36, .20, -.76], [-.25, .20, -.78], [-.12, .55, -.68], [-.05, .90, -.52], [0, 1.15, -.40]] : [[-9, 1.20, .20], [-.80, 1.10, .45], [-.56, .70, .92], [-.40, .42, 1.06], [-.27, .36, 1.06], [-.13, .50, 1.00], [-.06, .85, .80], [0, 1.15, .62]])); lq_ = [];
+yield;
+LAM = kit.lam || .020;
+yield;
+    }
+    function* part1_() {
+LK_ = [curve([[-9, 1.20, .20], [-.7, 1.27, .20], [0, 1.50, .16]]), LKF(BH), curve(BH ? [[-9, 1.20, .20], [-.8, 1.22, .16], [-.5, 1.20, .02], [-.2, 1.02, -.26], [0, 1.06, -.42]] : [[-9, 1.20, .20], [-.8, 1.20, .24], [-.5, 1.05, .50], [-.2, .84, .80], [0, .86, .82]])];
+yield;
+Bx = new Float64Array(n);
+yield;
+Bz = new Float64Array(n);
+yield;
+X_ = gs(arr((i) => pk[0][Math.min(i, io)]), .03);
+yield;
+Z_ = gs(arr((i) => pk[2][Math.min(i, io)]), .03);
+load_ = 0;
+SHB = BH;
+yield;
+for (const pass of [0, 1]) { yield;  if (pass && !hot && !BH) break; yield; if (pass) { let m = 0, c = 0; yield; for (let i = 0; i <= io; i++) { const t = ts[i] - V0; if (t > -.40 && t < -.12) m += Bx[i] - X_[i], c++; } const go = -(at(X_, V0 - .06) - at(X_, V0 - .34)) / .28; load_ = BH ? 1 - smooth(-.15, .45, m / c) : (1 - smooth(1.8, 3.6, go)) * (1 - smooth(1.4, 3.2, -go)) * smooth(-.45, -.10, m / c) * (1 - smooth(.2, .6, at(td, V0 - .25))); load_ = Math.max(load_, SHB ? .80 : .85) * (1 - .55 * smooth(.2, .7, at(td, V0 - .30))); } // (caught on the move there is none)
       const wt = arr((i) => { const t = ts[i] - V0; return t > .02 ? .0005 : 1 + 7 * td[i] + 1.6 * offer[i] + (hot || BH ? 0 : 6 * smooth(-.40, -.05, t)) + pass * ((BH ? 8 : 18) * load_ * smooth(-.58, -.36, t) + 7 * smooth(-.22, -.04, t)) + (fkS[i] ? FQ.wt * fkS[i] : 0); }), lie = Array.from({ length: n }, (_, i) => { const t = ts[i] - V0, a = LK_[pass ? 1 : 0](t).slice(), b = LK_[pass ? 2 : 0](t); const o = a.map((v, c) => lerp(b[c], v, load_)); if (fkS[i]) { const q = LKQ[fkI[i]](fkT[i], lq_); o[0] = lerp(o[0], q[0], FQ.load * fkS[i]); o[1] = lerp(o[1], q[1], FQ.load * fkS[i]); } { const q = DLIE(du[i]); o[0] = lerp(lerp(o[0], 1.40, offer[i]), q[0], td[i]); o[1] = lerp(lerp(o[1], .82, offer[i]), lerp(s1_[i], .82, q[1]), td[i]); } return o; }); let wx = wt.slice(), wz = wt.map((v) => BH || v < 1 ? v : 1 + (v - 1) * 1.8); /* (never below nothing: a weight under zero throws him about) */
       yield; for (let r = 0; r < 4; r++) { yield;  Bx.set(spline(arr((i) => X_[Math.max(0, i - (ts[i] < V0 - .4 ? 3 : 0))] + lie[i][1]), wx, LAM)); Bz.set(spline(arr((i) => Z_[i] + lie[i][0]), wz, LAM * 1.4)); // (s = to the forehand = -x)
         yield; for (let i = 0; i <= io; i++) { yield;  const s = Bx[i] - X_[i], f = Bz[i] - Z_[i], es = Math.max(0, s - 1.12, -.58 - s), ef = Math.max(0, (f - 1.50) * 2 * (1 - smooth(-.5, -.2, ts[i] - V0)) * (1 - fkS[i]), (f - 1.62) * 2, lerp(lerp(1.03, .42, Math.max(smooth(-.62, -.46, ts[i] - V0) * load_, FQ.load * fkS[i])), .56, td[i]) - f), en = Math.max(0, .98 - Math.hypot(f - .42, s + .16)) * smooth(.98, 1.25, f + .3 * Math.abs(s)) * (1 - td[i]) * (1 - .8 * Math.max(smooth(-.62, -.46, ts[i] - V0) * load_, FQ.load * fkS[i])); wx[i] *= 1 + 9 * es + 3 * en; wz[i] *= 1 + 9 * ef + 5 * en; } wx = gs(wx, .04); wz = gs(wz, .04); yield; } }
-    yield; if (G.force) for (let i = 0; i < n; i++) { Bx[i] = G.force[0]; Bz[i] = G.force[1] + G.force[2] * (ts[i] - t0); }
-    // after the shot: past the goalie on the side that leaves him, the puck and the camera free, braking
-    yield; const cs = (Math.sign(G.side || at(pk[0], V1) * mir) || 1) * mir; let WAY = null;
-    yield; { const X0 = Bx[io], Z0 = Bz[io], ux = (Bx[io] - Bx[io - 4]) / (4 * DT), uz = (Bz[io] - Bz[io - 4]) / (4 * DT); yield; const v0 = clamp(Math.max(Math.hypot(ux, uz), .86 * Math.hypot(Bx[io] - Bx[Math.max(0, io - 36)], Bz[io] - Bz[Math.max(0, io - 36)]) / (Math.min(36, io) * DT)), 1, 10); yield; const h0 = Math.atan2(ux, -uz);
+yield;
+if (G.force) for (let i = 0; i < n; i++) { Bx[i] = G.force[0]; Bz[i] = G.force[1] + G.force[2] * (ts[i] - t0); }
+yield;
+cs = (Math.sign(G.side || at(pk[0], V1) * mir) || 1) * mir;
+WAY = null;
+yield;
+{ const X0 = Bx[io], Z0 = Bz[io], ux = (Bx[io] - Bx[io - 4]) / (4 * DT), uz = (Bz[io] - Bz[io - 4]) / (4 * DT); yield; const v0 = clamp(Math.max(Math.hypot(ux, uz), .86 * Math.hypot(Bx[io] - Bx[Math.max(0, io - 36)], Bz[io] - Bz[Math.max(0, io - 36)]) / (Math.min(36, io) * DT)), 1, 10); yield; const h0 = Math.atan2(ux, -uz);
       yield; const gx = (() => { const g = (G.gk || []).filter((q) => q[0] > V0 + .2 && q[0] < V0 + .7); return g.length ? g.reduce((a, q) => a + q[1], 0) / g.length * mir - net[0] : clamp(at(pk[0], V1) * .35, -.3, .3); })(); // (where the goalie lies: with his pads out he is more than two and a half metres wide)
       const KD_ = hot && !BH && TG > .36;
       const slow = (v, dec, t1, t) => Math.max(0, v - (.8 + dec * (.20 * smooth(t1 - .06, t1 + .08, t) + .80 * smooth(t1 + .02, t1 + .44, t)) * lerp(.40, 1, smooth(.5, 3, v))) * DT); // (sideways he slides a long way: at first he hardly slows, then the edges take hold; the last bit comes to rest softly)
@@ -630,39 +712,104 @@ const DANGLEGLOVES = function* (T, old) {
         if (goal) { const q = clamp(x, -3, 3), a = h + Math.atan2(x + q * .22, z + 3.0); cost += (1 - Math.abs(Math.sin(a))) * 7; } way.r = r; way.v = [x, z, v, h]; // (a slide across the picture shows; one straight at the camera does not)
         return cost + Math.abs(r - t1 - (v0 > 4 ? .98 : .7)) * 9; };
       let best = 1e9; yield; for (const hard of [0, 1]) { yield; for (const sd of best > 40 ? [-1, 1] : []) { yield; for (const W of hard ? [3, 3.6, 4.3] : [.3, .6, 1, 1.5, 2, 2.5, 3]) { yield;  /* (in tight, at full speed, straight at them: then he turns and brakes as hard as anyone can) */ for (const t1 of hard ? [.14, .20, .27] : hot || BH ? [TG, TG + .05] : [.17, .22]) { yield; for (const dec of hard ? [13, 16, 19] : [6.5, 8, 9.5, 11, 13]) { const k = way(sd, W, t1, dec) + (dec > 12 ? 3 : 0) + (hard ? 6 : 0) + (sd == (at(pk[0], V0) < Bx[io] ? 1 : -1) ? 0 : .6 + 5 * smooth(4, 7, FAR)); // (from far he glides on away from the side the camera stands on: he never comes between it and the net)
-        if (k < best) best = k, WAY = [sd, W, t1, dec]; } } yield; } } } yield; way(...WAY, true); yield; { let v = v0, t = 0, d = 0, r = 9; yield; for (let i = 1; i < 300; i++) { t = i * DT; v = slow(v, WAY[3], WAY[2], t); if (i > n - 1 - io) d += v * DT; if (v < .25 && r > 8) r = t; } yield; WAY.push(d, r); } yield; } // [side, bend, when the edges bite, how hard, way left after the recording, when he stands]
-    yield; { const jx = gs(Bx, .03); yield; const jz = gs(Bz, .03); yield; Bx.set(jx); yield; Bz.set(jz); }
-    yield; const vx = gs(dv(Bx), .04); yield; const vz = gs(dv(Bz), .04); yield; const sp = arr((i) => Math.hypot(vx[i], vz[i])); yield; const ax_ = gs(dv(vx), .05); yield; const az_ = gs(dv(vz), .05);
-    yield; const nu = new Float64Array(n); yield; for (let i = 0; i < n; i++) nu[i] = Math.atan2(vx[i], Math.max(-vz[i], -9)) * (i < io ? smooth(.6, 2.5, sp[i]) : 1); yield; for (let i = io + 1, r = nu[io]; i < n; i++) { const q = nu[i]; nu[i] = nu[i - 1] + clamp(q - r, -.1, .1) * smooth(1.5, 3.4, sp[i]); r = q; } // which way he goes (+: to his right). Coming to a halt he keeps the way he had
-    yield; const lat = arr((i) => ax_[i] * Math.cos(nu[i]) + az_[i] * Math.sin(nu[i])); // how hard he is pushed to his right
-    yield; const face_ = gs(arr((i) => nu[i] * .85), .06); // which way he looks to go
-    // where the puck lies from his hips: ahead, to the forehand side
-    yield; const fs = arr((i) => { const j = Math.min(i, io), X = pk[0][j] - Bx[j], Z = pk[2][j] - Bz[j]; return X * Math.sin(face_[j]) - Z * Math.cos(face_[j]); }); yield; const ss = arr((i) => { const j = Math.min(i, io), X = pk[0][j] - Bx[j], Z = pk[2][j] - Bz[j]; return -(X * Math.cos(face_[j]) + Z * Math.sin(face_[j])); });
-    yield; const sv = gs(dv(gs(ss, .02)), .025); yield; const fv = gs(dv(gs(fs, .02)), .025); yield; const sa = gs(dv(sv), .025); yield; const fa_ = gs(dv(fv), .025);
-    yield;
-    // ---- small quick moves. A hand's width would be nothing to see, so all of him shows it: the hands swing further, the wrists roll the blade round the puck, the shoulders and the hips sell it a moment before it goes
-    const nearF = (a, b) => FKS.some((f) => a < f.t + .26 && b > f.t - .34); // (what the puck does in a fake is no dangle)
-    yield; const mid = gs(ss, .17); yield; const swing = arr((i) => { let a = 9, b = -9; for (let j = Math.max(0, i - 20); j <= Math.min(io, i + 20); j++) { const v = ss[j] - mid[j]; if (v < a) a = v; if (v > b) b = v; } return b - a; }); yield; const push_ = (() => { const q = arr((i) => i > io ? 0 : Math.hypot(sa[i], fa_[i])); return arr((i) => { let m = 0; for (let j = Math.max(0, i - 6); j <= Math.min(n - 1, i + 6); j++) if (q[j] > m) m = q[j]; return m; }); })(); yield; const sml = gs(arr((i) => smooth(9, 24, push_[i]) * (1 - smooth(.34, .80, swing[i])) * (1 - smooth(V0 - .30, V0 - .12, ts[i])) * (i > io ? 0 : 1) * smooth(-.45, -.05, ts[i] - (G.lead || V0 - 1.55))), .10); yield; const sell = gs(arr((i) => Math.tanh((ss[Math.min(io, i)] - mid[Math.min(io, i)]) / .09)), .035);
-    // a small toe drag: a hand's width or two, from out on the forehand back in toward his skates. The game's own blade does not stand on its toe for one that small; his does
-    const minis = []; yield; for (let i = 2; i < io;) { yield;  if (sv[i] > -.45) { i++; continue; } let j = i, hi = -9, lo = 9; yield; while (j < io && sv[j] < -.45) j++; const c_ = (i + j) / 2 + 2; yield; for (let k = Math.max(0, i - 3); k <= Math.min(io, j + 3); k++) { if (k < c_) hi = Math.max(hi, fs[k]); if (k >= i) lo = Math.min(lo, fs[k]); }
+        if (k < best) best = k, WAY = [sd, W, t1, dec]; } } yield; } } } yield; way(...WAY, true); yield; { let v = v0, t = 0, d = 0, r = 9; yield; for (let i = 1; i < 300; i++) { t = i * DT; v = slow(v, WAY[3], WAY[2], t); if (i > n - 1 - io) d += v * DT; if (v < .25 && r > 8) r = t; } yield; WAY.push(d, r); } yield; }
+yield;
+{ const jx = gs(Bx, .03); yield; const jz = gs(Bz, .03); yield; Bx.set(jx); yield; Bz.set(jz); }
+yield;
+vx = gs(dv(Bx), .04);
+yield;
+vz = gs(dv(Bz), .04);
+yield;
+sp = arr((i) => Math.hypot(vx[i], vz[i]));
+yield;
+ax_ = gs(dv(vx), .05);
+yield;
+az_ = gs(dv(vz), .05);
+yield;
+nu = new Float64Array(n);
+yield;
+for (let i = 0; i < n; i++) nu[i] = Math.atan2(vx[i], Math.max(-vz[i], -9)) * (i < io ? smooth(.6, 2.5, sp[i]) : 1);
+yield;
+for (let i = io + 1, r = nu[io]; i < n; i++) { const q = nu[i]; nu[i] = nu[i - 1] + clamp(q - r, -.1, .1) * smooth(1.5, 3.4, sp[i]); r = q; }
+yield;
+lat = arr((i) => ax_[i] * Math.cos(nu[i]) + az_[i] * Math.sin(nu[i]));
+yield;
+face_ = gs(arr((i) => nu[i] * .85), .06);
+yield;
+fs = arr((i) => { const j = Math.min(i, io), X = pk[0][j] - Bx[j], Z = pk[2][j] - Bz[j]; return X * Math.sin(face_[j]) - Z * Math.cos(face_[j]); });
+yield;
+ss = arr((i) => { const j = Math.min(i, io), X = pk[0][j] - Bx[j], Z = pk[2][j] - Bz[j]; return -(X * Math.cos(face_[j]) + Z * Math.sin(face_[j])); });
+yield;
+sv = gs(dv(gs(ss, .02)), .025);
+yield;
+fv = gs(dv(gs(fs, .02)), .025);
+yield;
+sa = gs(dv(sv), .025);
+yield;
+fa_ = gs(dv(fv), .025);
+yield;
+nearF = (a, b) => FKS.some((f) => a < f.t + .26 && b > f.t - .34);
+yield;
+mid = gs(ss, .17);
+yield;
+swing = arr((i) => { let a = 9, b = -9; for (let j = Math.max(0, i - 20); j <= Math.min(io, i + 20); j++) { const v = ss[j] - mid[j]; if (v < a) a = v; if (v > b) b = v; } return b - a; });
+yield;
+push_ = (() => { const q = arr((i) => i > io ? 0 : Math.hypot(sa[i], fa_[i])); return arr((i) => { let m = 0; for (let j = Math.max(0, i - 6); j <= Math.min(n - 1, i + 6); j++) if (q[j] > m) m = q[j]; return m; }); })();
+yield;
+sml = gs(arr((i) => smooth(9, 24, push_[i]) * (1 - smooth(.34, .80, swing[i])) * (1 - smooth(V0 - .30, V0 - .12, ts[i])) * (i > io ? 0 : 1) * smooth(-.45, -.05, ts[i] - (G.lead || V0 - 1.55))), .10);
+yield;
+    }
+    function* part2_() {
+sell = gs(arr((i) => Math.tanh((ss[Math.min(io, i)] - mid[Math.min(io, i)]) / .09)), .035);
+minis = [];
+yield;
+for (let i = 2; i < io;) { yield;  if (sv[i] > -.45) { i++; continue; } let j = i, hi = -9, lo = 9; yield; while (j < io && sv[j] < -.45) j++; const c_ = (i + j) / 2 + 2; yield; for (let k = Math.max(0, i - 3); k <= Math.min(io, j + 3); k++) { if (k < c_) hi = Math.max(hi, fs[k]); if (k >= i) lo = Math.min(lo, fs[k]); }
       const d = (j - i) * DT; if (hi - lo > .13 && d > .13 && d < .55 && ss[i] > .5 && ss[j] > .2 && ts[j] < V0 - .18 && ts[i] > (G.lead || 0) - .1 && td[i] < .1 && td[j] < .1 && !nearF(ts[i], ts[j])) { const a = ts[i] - .04, b = Math.max(ts[j], a + .24); minis.push({ a, b, w: .55 + .35 * smooth(.13, .30, hi - lo) }); } i = j + 1; }
-    yield; for (const d of minis) { yield; for (let i = 0; i < n; i++) { const t = ts[i], w = d.w * smooth(d.a - .09, d.a + .05, t) * (1 - smooth(d.b - .01, d.b + .13, t)) * (1 - smooth(V0 - .22, V0 - .06, t)); if (w > td[i]) td[i] = w, du[i] = clamp((t - d.a) / (d.b - d.a), 0, 1); } }
-    yield;
-    // ---- pulls: the puck goes from one side to the other
-    const pull = []; yield; for (let i = 1; i < io; ) { yield;  const s = Math.sign(sv[i]); if (Math.abs(sv[i]) < .7) { i++; continue; } let j = i, m = i; yield; while (j < io && sv[j] * s > .7) { if (Math.abs(sv[j]) > Math.abs(sv[m])) m = j; j++; } const D_ = Math.abs(ss[j] - ss[i]); if (D_ > .13 && !nearF(ts[i], ts[j])) pull.push({ a: ts[i], m: ts[m], b: ts[j], s, D: D_ }); i = j + 1; }
-    yield; const T1L = drags.length ? Math.min(drags[drags.length - 1].a - .60, G.lead && G.lead > V0 - 1.2 ? G.lead : 99) : Math.max(G.lead || V0 - 1.55, V0 - 1.95); yield; const T1F = Math.min(T1L, ...(G.fakes || []).filter((f) => f.t > ts[0] + .5).map((f) => f.t - .62)); yield; const lead = arr((i) => 1 - smooth(T1F - .16, T1F + .16, ts[i])); // (1 while he comes on)
-    yield; const SH = hot || BH; yield; const mean = gs(ss, .30); yield; const work = gs(arr((i) => { const t = ts[i]; let m = Math.max(td[i], SH ? smooth(V0 - .95, V0 - .66, t) : 0); m = Math.max(m, fkW[i]); for (const p of pull) m = Math.max(m, smooth(p.a - .40, p.a - .12, t) * (1 - smooth(p.b + .22, p.b + .52, t)) * smooth(.15, .32, p.D)); return m * (1 - lead[i]); }), .05), wide = work; yield; const calm = gs(arr((i) => { let m = 0; for (let j = Math.max(0, i - 8); j <= Math.min(io, i + 8); j++) m = Math.max(m, Math.abs(sv[j])); return (1 - smooth(1.6, 3.4, m)) * (1 - td[i]) * (1 - work[i]) * (1 - smooth(V0 - .62, V0 - .45, ts[i])); }), .08); yield; const side_ = gs(arr((i) => Math.tanh((ss[Math.max(0, Math.min(io, i - 4))] - .15) / .50)), .045); // where the puck is, softly: + on the forehand
-    // ---- legs. Carrying: long strides, one leg after the other. Working the puck: both skates on the ice, wide apart, small pushes out and in
-    yield; const legs_ = [1, -1].map((s) => ({ s, K: [] })), last = V0 - (SH ? .62 : .10), ev = []; // s: 1 right, -1 left
-    yield; { let a = -1, foot = 1; yield; for (let i = 0; i <= io + 1; i++) { yield;  const free = i <= io && work[i] < .5 && ts[i] < last; if (free && a < 0) a = i; yield; if (!free && a >= 0) { const A = ts[a] + (a ? .16 : -.3), B_ = ts[i - 1] - .02, k = Math.floor((B_ - A) / .43 + 1.05); yield; if (B_ > A) for (let j = 0; j < k; j++) { const t = k > 1 ? A + (B_ - A) * j / (k - 1) : (A + B_) / 2; { const r_ = Math.sin((ev.length + 1) * 12.9898 + G.hit * 78.233) * 43758.5453, u = r_ - Math.floor(r_); ev.push({ t: t + (j && j < k - 1 ? (u - .5) * .06 : 0), s: foot, q: [1.06, .90, 1.0, .84][ev.length % 4] + (u - .5) * .10, back: 1 }); } foot = -foot; } a = -1; } } }
-    // one stride: glides under him, out to the side and back until the leg is long, off the toe, low and wide back in, down beside the other
-    const keyed = (L, e) => { const t = e.t, q = e.q, r = lerp(.5, 1, q); // (the skate rolls from under him out to the side, then back; the toe leaves the ice last; home again low, the knee bent, close by the other skate)
+yield;
+for (const d of minis) { yield; for (let i = 0; i < n; i++) { const t = ts[i], w = d.w * smooth(d.a - .09, d.a + .05, t) * (1 - smooth(d.b - .01, d.b + .13, t)) * (1 - smooth(V0 - .22, V0 - .06, t)); if (w > td[i]) td[i] = w, du[i] = clamp((t - d.a) / (d.b - d.a), 0, 1); } }
+yield;
+pull = [];
+yield;
+for (let i = 1; i < io; ) { yield;  const s = Math.sign(sv[i]); if (Math.abs(sv[i]) < .7) { i++; continue; } let j = i, m = i; yield; while (j < io && sv[j] * s > .7) { if (Math.abs(sv[j]) > Math.abs(sv[m])) m = j; j++; } const D_ = Math.abs(ss[j] - ss[i]); if (D_ > .13 && !nearF(ts[i], ts[j])) pull.push({ a: ts[i], m: ts[m], b: ts[j], s, D: D_ }); i = j + 1; }
+yield;
+T1L = drags.length ? Math.min(drags[drags.length - 1].a - .60, G.lead && G.lead > V0 - 1.2 ? G.lead : 99) : Math.max(G.lead || V0 - 1.55, V0 - 1.95);
+yield;
+T1F = Math.min(T1L, ...(G.fakes || []).filter((f) => f.t > ts[0] + .5).map((f) => f.t - .62));
+yield;
+lead = arr((i) => 1 - smooth(T1F - .16, T1F + .16, ts[i]));
+yield;
+SH = hot || BH;
+yield;
+mean = gs(ss, .30);
+yield;
+work = gs(arr((i) => { const t = ts[i]; let m = Math.max(td[i], SH ? smooth(V0 - .95, V0 - .66, t) : 0); m = Math.max(m, fkW[i]); for (const p of pull) m = Math.max(m, smooth(p.a - .40, p.a - .12, t) * (1 - smooth(p.b + .22, p.b + .52, t)) * smooth(.15, .32, p.D)); return m * (1 - lead[i]); }), .05); wide = work;
+yield;
+calm = gs(arr((i) => { let m = 0; for (let j = Math.max(0, i - 8); j <= Math.min(io, i + 8); j++) m = Math.max(m, Math.abs(sv[j])); return (1 - smooth(1.6, 3.4, m)) * (1 - td[i]) * (1 - work[i]) * (1 - smooth(V0 - .62, V0 - .45, ts[i])); }), .08);
+yield;
+side_ = gs(arr((i) => Math.tanh((ss[Math.max(0, Math.min(io, i - 4))] - .15) / .50)), .045);
+yield;
+legs_ = [1, -1].map((s) => ({ s, K: [] })); last = V0 - (SH ? .62 : .10); ev = [];
+yield;
+{ let a = -1, foot = 1; yield; for (let i = 0; i <= io + 1; i++) { yield;  const free = i <= io && work[i] < .5 && ts[i] < last; if (free && a < 0) a = i; yield; if (!free && a >= 0) { const A = ts[a] + (a ? .16 : -.3), B_ = ts[i - 1] - .02, k = Math.floor((B_ - A) / .43 + 1.05); yield; if (B_ > A) for (let j = 0; j < k; j++) { const t = k > 1 ? A + (B_ - A) * j / (k - 1) : (A + B_) / 2; { const r_ = Math.sin((ev.length + 1) * 12.9898 + G.hit * 78.233) * 43758.5453, u = r_ - Math.floor(r_); ev.push({ t: t + (j && j < k - 1 ? (u - .5) * .06 : 0), s: foot, q: [1.06, .90, 1.0, .84][ev.length % 4] + (u - .5) * .10, back: 1 }); } foot = -foot; } a = -1; } } }
+keyed = (L, e) => { const t = e.t, q = e.q, r = lerp(.5, 1, q); // (the skate rolls from under him out to the side, then back; the toe leaves the ice last; home again low, the knee bent, close by the other skate)
       L.K.push([t - .34, .12, .20, 0, 0], [t - .25, .13, .13, 0, 0], [t - .15, .30 * r, .00, 0, 0], [t - .06, .60 * q, -.20 * q, 0, .05], [t + .015, .78 * q, -.46 * q, 0, .30], [t + .065, .80 * q, -.62 * q, .022, .66], [t + .14, .60 * q, -.64 * q, .095, .74], [t + .215, .33, -.40, .085, .42], [t + .29, .14, -.06, .035, .10], [t + .34, .10, .15, .008, -.03], [t + .37, .11, .20, 0, 0]); };
-    yield; for (const L of legs_) { yield;  L.K.push([t0 - 1, .19, .05, 0, 0]); yield; for (const e of ev) if (e.s == L.s) keyed(L, e); }
-    yield; const SDE = clamp((() => { const d = dirP - nu[io]; return Math.atan2(Math.sin(d), Math.cos(d)); })() / .32, -1, 1); yield; const POW = smooth(2.4, 7.5, FAR), LOW = 1 - UPK; // the shot's own look. SDE: pulled across him (+) or sent out on the side of his stick (-); POW: how much of a shot there is room for; UPK / LOW: high or along the ice
-    yield; const HSH = (() => { const v = Math.sin(Math.round(G.hit * 20) * 4.17 + Math.round(FAR * 4) * 7.9) * 43758.5453; return v - Math.floor(v); })(); yield; DRG = drags.length ? 1 - smooth(.32, .60, V0 - drags[drags.length - 1].b) : 0, dq_ = (a, b) => lerp(a, b, DRG); // (DRG: straight out of a toe drag there is no time to load, the hands do it) (the same rush always gives the same shot, two rushes hardly ever do)
-    let KD = '-'; yield; const JOY = kit.joy ?? (() => { const j = G.joy >= 0 ? G.joy % 3 : Math.abs(Math.floor(G.hit * 997 + G.off * 613 + S_.length * 7)) % 3; return j == 2 && old ? 3 : j; })(); // how he is happy (the game says which, so that it is never the same twice running)
-    yield; { // the shot: his weight goes from the back leg on to the front one. After it he stops
+yield;
+for (const L of legs_) { yield;  L.K.push([t0 - 1, .19, .05, 0, 0]); yield; for (const e of ev) if (e.s == L.s) keyed(L, e); }
+yield;
+SDE = clamp((() => { const d = dirP - nu[io]; return Math.atan2(Math.sin(d), Math.cos(d)); })() / .32, -1, 1);
+yield;
+POW = smooth(2.4, 7.5, FAR); LOW = 1 - UPK;
+yield;
+HSH = (() => { const v = Math.sin(Math.round(G.hit * 20) * 4.17 + Math.round(FAR * 4) * 7.9) * 43758.5453; return v - Math.floor(v); })();
+yield;
+DRG = drags.length ? 1 - smooth(.32, .60, V0 - drags[drags.length - 1].b) : 0, dq_ = (a, b) => lerp(a, b, DRG);
+KD = '-';
+yield;
+JOY = kit.joy ?? (() => { const j = G.joy >= 0 ? G.joy % 3 : Math.abs(Math.floor(G.hit * 997 + G.off * 613 + S_.length * 7)) % 3; return j == 2 && old ? 3 : j; })();
+yield;
+    }
+    function* part3_() {
+{ // the shot: his weight goes from the back leg on to the front one. After it he stops
       const F_ = legs_[BH ? 0 : 1], O_ = legs_[BH ? 1 : 0]; // forehand: the left (stick side) leg is behind. backhand: the right one is
       const cut = (L, t) => { L.K = L.K.filter((k) => k[0] < t); }, lastT = (L) => L.K.length ? L.K[L.K.length - 1][0] : -9;
       yield; const tB = V0 + WAY[2], st = tB - .17; yield; const iS = clamp(Math.round((tB + .45 - t0) / DT), 0, n - 1), aim = (x, z) => Math.atan2(x - Bx[iS], Bz[iS] - z), wr = (a) => Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); yield; const thN = aim(net[0], net[2]); // (tB: the edges bite. Before that his feet come round)
@@ -702,39 +849,119 @@ S_L.K.push([V0 - .48, .26, -.16, 0, 0], [V0 - .32, .24, -.20, 0, 0], [V0 - .16, 
       else if (KD != 'BH') for (const L of [F_, O_]) { cut(L, V0 + .1); L.K.push([Math.max(V0 + .16, lastT(L) + .12), .22, L == F_ ? -.10 : .12, 0, 0]); }
       yield; for (const L of legs_) L.K.push([Math.max(st + .40, lastT(L) + .10), .20, .12, 0, 0], [ts[n - 1] + 2, .20, .12, 0, 0]);
       yield; Object.assign(legs_, { st, tB, S1, thC, SPOT, ROLL, tO, air: SH ? F_ : null }); }
-    // ---- the stop, in the order it really goes: his feet come together and round, square to his way; he leans back from it, the edges bite and he sinks; the skates come to rest first and he comes up over them
-    yield; const roll = arr((i) => goal ? smooth(legs_.tO - .04, legs_.tO + .30, ts[i]) : 0); // (1: he rolls on)
-    yield; const { st, tB, S1, thC, SPOT, ROLL, tO } = legs_, tR = V0 + WAY[5]; yield; const stop = arr((i) => smooth(st, st + .20, ts[i])); yield; const TU = arr((i) => smooth(st, st + .26, ts[i])); yield; const sig = new Float64Array(n); yield; for (let i = io + 1; i < n; i++) sig[i] = sig[i - 1] + Math.hypot(Bx[i] - Bx[i - 1], Bz[i] - Bz[i - 1]);
-    yield; const AH = (() => { const e = sig[n - 1] + WAY[4] + .10, k = .13, D_ = .66 * lerp(.6, 1, smooth(1.5, 5.5, at(sp, tB))); return arr((i) => { const a = sig[i] + lerp(lerp(.12, .46 * D_ / .66, smooth(st, tB + .12, ts[i])), D_, smooth(tB, tB + .46, ts[i])); return e - k * Math.log(1 + Math.exp((e - a) / k)) - sig[i]; }); })(); yield; const WI = curve([[st - .1, .30], [tB, .35], [tB + .40, .52], [Math.max(tR, tB + .5) + .25, .42], [99, .42]]); yield; const KAP = gs(arr((i) => (goal ? .92 : 1.05) * Math.atan2(AH[Math.max(0, i - 4)], .86) * smooth(st - .02, tB + .10, ts[i]) * (1 - roll[i])), .035); yield; const HS = curve([[-9, .87], [st, BH ? .77 : .87], [tB + .02, BH ? .85 : .90], [tB + .44, .745], [Math.max(tR - .34, tB + .48), .75], [Math.max(tR + .10, tB + .62), .92], [Math.max(tR + .48, tB + 1.0), .985], [99, .985]]);
-    yield; const pelS = arr((i) => goal ? lerp(nu[i] - S1 * 1.22, ROLL.ph[i], roll[i]) : nu[i] - S1 * 1.22); yield; const cheS = new Float64Array(n); // (his chest goes to the camera as far as his hips let it, and plays about that)
-    yield; if (goal) { let pr = null; yield; for (let i = n - 1; i >= 0; i--) { const X = SPOT[0] - Bx[i] - ROLL.QX[i], Z = Bz[i] + ROLL.QZ[i] - SPOT[1]; let d = Math.atan2(X, Z) - pelS[i]; d = Math.atan2(Math.sin(d), Math.cos(d)); if (pr != null && Math.abs(d - pr) > 3) d = pr; pr = d; cheS[i] = pelS[i] + .85 * Math.tanh(d / .85); } } else for (let i = 0; i < n; i++) cheS[i] = nu[i] - S1 * .80;
-    // ---- his hips
-    yield; const bump = (t, w) => (i) => Math.exp(-(((ts[i] - t) / w) ** 2)); yield; const sw = new Float64Array(n); yield; const bob = new Float64Array(n); yield; const pu_ = new Float64Array(n);
-    yield; const tw_ = new Float64Array(n); yield; const nod_ = new Float64Array(n); // (shoulders against the hips; the chest goes down into the push and up out of it)
-    yield; for (const e of ev) { yield; for (let i = 0; i < n; i++) { yield;  sw[i] -= e.s * .175 * e.q * bump(e.t + .03, .17)(i); bob[i] += (e.back ? -.088 * e.q * bump(e.t - .01, .11)(i) + .034 * bump(e.t + .20, .09)(i) : -.060 * bump(e.t - .06, .12)(i) + .020 * bump(e.t + .18, .09)(i)); pu_[i] += e.s * 1.25 * Math.min(1.1, e.q) * bump(e.t - .01, .14)(i); if (e.back) { tw_[i] += e.s * e.q * bump(e.t + .03, .15)(i); nod_[i] += e.q * (bump(e.t - .02, .11)(i) - .6 * bump(e.t + .19, .10)(i)); } } }
-    yield; for (const f of FKS) { const d = at(ss, Math.min(V0, f.t + .66)) - at(ss, f.t + .24); f.go = Math.abs(d) > .10 ? Math.sign(d) : f.bh ? 1 : -1; } // (which side he takes it to: + to the forehand)
-    const FP = { st: .02, sw: .13, lo: .11, yw: .30, ln: .30, cy: .26 }; // (the stop: into the front knee. Away with it: hips, how low, turned; the chest)
-    const HP = { w: .150, q: .14, lw: .085, lq: .19 }; // (hips: away from a wide puck, against the hands in quick work; how far the knees give)
-    yield; const sel_ = new Float64Array(n); yield; const wid_ = new Float64Array(n); yield; for (const [q, p] of pull.entries()) { yield;  const A_ = smooth(.22, .95, p.D) * (.82 + .36 * ((q * .618 + G.hit) % 1)) * (1 - smooth(V0 - .55, V0 - .35, p.a)) * (1 - .97 * lead[clamp(idx(p.a), 0, n - 1)]); if (A_ < .02) continue; yield; for (let i = 0; i < n; i++) { const t = ts[i]; if (t < p.a - .5 || t > p.b + .6) continue; sel_[i] -= p.s * A_ * Math.exp(-(((t - p.a + .07) / .10) ** 2)); wid_[i] += p.s * A_ * Math.exp(-(((t - p.b + .02) / .15) ** 2)); } }
-    yield; for (let i = 0; i < n; i++) { const k = (1 - td[i]); sw[i] -= (.040 * sel_[i] + .050 * wid_[i]) * k; bob[i] -= (.018 * Math.abs(sel_[i]) + .034 * Math.abs(wid_[i])) * k; } // (sw: - to the forehand)
-    // while he works the puck his feet work too: he pushes off the far skate with every pull; where the puck rests longer he keeps his speed with small pushes, one side after the other
-    yield; const cuts = pull.map((p) => ({ m: p.m, s: p.s, a: smooth(.35, .9, p.D), w: .13 })); yield; { const big = [...cuts.filter((c) => c.a > .25)]; yield; const from = [-9, ...ev.map((e) => e.t + .42)]; yield; const a0 = (() => { let i = 0; while (i < io && work[i] < .7) i++; return ts[i] + .12; })(), end = V0 - (SH ? .62 : .12); yield; const L_ = [{ m: Math.max(a0, t0 + .1) - .46, s: 0 }, ...big.filter((c) => c.m > a0 && c.m < end), { m: end + .30, s: 0 }];
+    }
+    function* part4_() {
+yield;
+roll = arr((i) => goal ? smooth(legs_.tO - .04, legs_.tO + .30, ts[i]) : 0);
+yield;
+({ st, tB, S1, thC, SPOT, ROLL, tO } = legs_); tR = V0 + WAY[5];
+yield;
+stop = arr((i) => smooth(st, st + .20, ts[i]));
+yield;
+TU = arr((i) => smooth(st, st + .26, ts[i]));
+yield;
+sig = new Float64Array(n);
+yield;
+for (let i = io + 1; i < n; i++) sig[i] = sig[i - 1] + Math.hypot(Bx[i] - Bx[i - 1], Bz[i] - Bz[i - 1]);
+yield;
+AH = (() => { const e = sig[n - 1] + WAY[4] + .10, k = .13, D_ = .66 * lerp(.6, 1, smooth(1.5, 5.5, at(sp, tB))); return arr((i) => { const a = sig[i] + lerp(lerp(.12, .46 * D_ / .66, smooth(st, tB + .12, ts[i])), D_, smooth(tB, tB + .46, ts[i])); return e - k * Math.log(1 + Math.exp((e - a) / k)) - sig[i]; }); })();
+yield;
+WI = curve([[st - .1, .30], [tB, .35], [tB + .40, .52], [Math.max(tR, tB + .5) + .25, .42], [99, .42]]);
+yield;
+KAP = gs(arr((i) => (goal ? .92 : 1.05) * Math.atan2(AH[Math.max(0, i - 4)], .86) * smooth(st - .02, tB + .10, ts[i]) * (1 - roll[i])), .035);
+yield;
+HS = curve([[-9, .87], [st, BH ? .77 : .87], [tB + .02, BH ? .85 : .90], [tB + .44, .745], [Math.max(tR - .34, tB + .48), .75], [Math.max(tR + .10, tB + .62), .92], [Math.max(tR + .48, tB + 1.0), .985], [99, .985]]);
+yield;
+pelS = arr((i) => goal ? lerp(nu[i] - S1 * 1.22, ROLL.ph[i], roll[i]) : nu[i] - S1 * 1.22);
+yield;
+cheS = new Float64Array(n);
+yield;
+if (goal) { let pr = null; yield; for (let i = n - 1; i >= 0; i--) { const X = SPOT[0] - Bx[i] - ROLL.QX[i], Z = Bz[i] + ROLL.QZ[i] - SPOT[1]; let d = Math.atan2(X, Z) - pelS[i]; d = Math.atan2(Math.sin(d), Math.cos(d)); if (pr != null && Math.abs(d - pr) > 3) d = pr; pr = d; cheS[i] = pelS[i] + .85 * Math.tanh(d / .85); } } else for (let i = 0; i < n; i++) cheS[i] = nu[i] - S1 * .80;
+yield;
+bump = (t, w) => (i) => Math.exp(-(((ts[i] - t) / w) ** 2));
+yield;
+sw = new Float64Array(n);
+yield;
+bob = new Float64Array(n);
+yield;
+pu_ = new Float64Array(n);
+yield;
+tw_ = new Float64Array(n);
+yield;
+nod_ = new Float64Array(n);
+yield;
+for (const e of ev) { yield; for (let i = 0; i < n; i++) { yield;  sw[i] -= e.s * .175 * e.q * bump(e.t + .03, .17)(i); bob[i] += (e.back ? -.088 * e.q * bump(e.t - .01, .11)(i) + .034 * bump(e.t + .20, .09)(i) : -.060 * bump(e.t - .06, .12)(i) + .020 * bump(e.t + .18, .09)(i)); pu_[i] += e.s * 1.25 * Math.min(1.1, e.q) * bump(e.t - .01, .14)(i); if (e.back) { tw_[i] += e.s * e.q * bump(e.t + .03, .15)(i); nod_[i] += e.q * (bump(e.t - .02, .11)(i) - .6 * bump(e.t + .19, .10)(i)); } } }
+yield;
+for (const f of FKS) { const d = at(ss, Math.min(V0, f.t + .66)) - at(ss, f.t + .24); f.go = Math.abs(d) > .10 ? Math.sign(d) : f.bh ? 1 : -1; }
+FP = { st: .02, sw: .13, lo: .11, yw: .30, ln: .30, cy: .26 };
+HP = { w: .150, q: .14, lw: .085, lq: .19 };
+yield;
+sel_ = new Float64Array(n);
+yield;
+wid_ = new Float64Array(n);
+yield;
+for (const [q, p] of pull.entries()) { yield;  const A_ = smooth(.22, .95, p.D) * (.82 + .36 * ((q * .618 + G.hit) % 1)) * (1 - smooth(V0 - .55, V0 - .35, p.a)) * (1 - .97 * lead[clamp(idx(p.a), 0, n - 1)]); if (A_ < .02) continue; yield; for (let i = 0; i < n; i++) { const t = ts[i]; if (t < p.a - .5 || t > p.b + .6) continue; sel_[i] -= p.s * A_ * Math.exp(-(((t - p.a + .07) / .10) ** 2)); wid_[i] += p.s * A_ * Math.exp(-(((t - p.b + .02) / .15) ** 2)); } }
+yield;
+for (let i = 0; i < n; i++) { const k = (1 - td[i]); sw[i] -= (.040 * sel_[i] + .050 * wid_[i]) * k; bob[i] -= (.018 * Math.abs(sel_[i]) + .034 * Math.abs(wid_[i])) * k; }
+yield;
+cuts = pull.map((p) => ({ m: p.m, s: p.s, a: smooth(.35, .9, p.D), w: .13 }));
+yield;
+{ const big = [...cuts.filter((c) => c.a > .25)]; yield; const from = [-9, ...ev.map((e) => e.t + .42)]; yield; const a0 = (() => { let i = 0; while (i < io && work[i] < .7) i++; return ts[i] + .12; })(), end = V0 - (SH ? .62 : .12); yield; const L_ = [{ m: Math.max(a0, t0 + .1) - .46, s: 0 }, ...big.filter((c) => c.m > a0 && c.m < end), { m: end + .30, s: 0 }];
       yield; for (let q = 1; q < L_.length; q++) { yield;  const A = L_[q - 1], B_ = L_[q], g = B_.m - A.m, k = Math.floor(g / .37) - 1; yield; for (let j = 1; j <= k; j++) { const m = A.m + g * j / (k + 1), sd = A.s ? A.s * (j % 2 ? -1 : 1) : B_.s ? B_.s * ((k + 1 - j) % 2 ? -1 : 1) : j % 2 ? 1 : -1; if (m > t0 + .05 && work[clamp(Math.round((m - t0) / DT), 0, n - 1)] > .7) cuts.push({ m, s: sd, a: .62, w: .15, x: 1 }); } } }
-    yield; for (const d of drags) { ev.push({ t: d.a + .30 * (d.b - d.a), s: -1, q: 1.5, d: 1 }, { t: d.a + .58 * (d.b - d.a), s: -1, q: 2.2, d: 1 }); }
-    yield; const WD = gs(arr((i) => { const j = Math.min(i, io), r = ss[j] - .15; return Math.sign(r) * smooth(.34, .74, Math.abs(r)) * smooth(.55, .95, swing[j]) * (1 - lead[j]) * (1 - td[j]) * (1 - fkS[j]) * (1 - .6 * PL[j]) * (1 - smooth(V0 - .60, V0 - .44, ts[i])); }), .045); yield; const QK = gs(arr((i) => { const j = Math.min(i, io); return smooth(9, 22, push_[j]) * (1 - .85 * smooth(.55, .95, swing[j])) * (1 - lead[j]) * (1 - td[j]) * (1 - fkS[j]) * (1 - .6 * PL[j]) * (1 - smooth(V0 - .52, V0 - .38, ts[i])); }), .05); yield; const DR = gs(arr((i) => { const j = Math.min(io, i); return Math.tanh(1.5 * (ss[j] - mid[j]) / (.38 * swing[j] + .05)); }), .026); yield; const FARz = at(pk[2], V0); yield; const TKW = (SH ? 1 : 0) * smooth(4.4, 3.5, FARz); yield; const TKs = at(ss, V0 - .03) > .1 && !BH ? 1 : -1; yield; const TKL = arr((i) => TKW * TKs * smooth(V0 - .30, V0 - .04, ts[i]) * (1 - smooth(V0 + .14, V0 + .40, ts[i]))); // in tight: he reaches round the goalie with all of his side
-    yield; const STG = gs(arr((i) => { const j = Math.min(io, i); return ((BH ? -1 : 1) * .20 + .045 * side_[j]) * (SH ? 1 : 1 - .75 * smooth(V0 - .55, V0 - .22, ts[i])); }), .08); // one skate leads all through the glide, the one that will lead the shot (+: the right)
-    yield; const dSway = new Float64Array(n); yield; const dLow = new Float64Array(n); yield; const dYaw = new Float64Array(n); yield; const dPush = new Float64Array(n); yield; for (const d of [...drags, ...minis]) { yield;  const l = LD(d), w_ = d.w || 1, S_ = curve([[d.a - .60, 0, 0, 0, 0], [d.a - .24, -.085, -.050, .20, -.35], [d.a + .20 * l, -.120, -.095, .26, -.55], [d.a + .62 * l, .030, -.110, -.06, .85], [d.a + l, .125, -.085, -.34, 1], [d.a + l + .16, .075, -.045, -.22, .35], [d.a + l + .42, 0, 0, 0, 0]]), o_ = []; yield; for (let i = 0; i < n; i++) { if (ts[i] < d.a - .6 || ts[i] > d.b + .42) continue; S_(d.a + warp(d, ts[i]), o_); dSway[i] += o_[0] * w_; dLow[i] += o_[1] * w_; dYaw[i] += o_[2] * w_; dPush[i] += o_[3] * w_; } } // (dPush: - he stands on the leg on the puck's side, the other one long; + that leg drives him across)
-    yield; for (let i = 0; i < n; i++) { const h = held[i], t = ts[i]; if (h > .005) dSway[i] -= .085 * h * W1(t + .03), dLow[i] += h * (.014 * W2(t) - .030 * Math.abs(W1(t))), dYaw[i] += .13 * h * W1(t + .12), dPush[i] *= 1 - h; /* (over the leg he rides) */ }
-    yield; for (let i = 0; i < n; i++) { const w = WD[i], q = QK[i], d = DR[i]; dSway[i] += HP.w * w + HP.q * q * d; dLow[i] -= HP.lw * Math.abs(w) + HP.lq * q * (Math.abs(d) - .45); dYaw[i] += (w > 0 ? .18 : -.02) * w - .04 * q * d; if (FST[i]) dLow[i] -= FP.st * FST[i]; if (PL[i]) { const g = FKS[plI[i]].go, k = PL[i]; dSway[i] -= g * FP.sw * k; dLow[i] -= FP.lo * k; dYaw[i] += g * FP.yw * k; } }
-    yield; for (let i = 0; i < n; i++) { const j = Math.min(io, i + 6), k = sml[j]; if (k > .01) dSway[i] -= .085 * k * sell[j], dLow[i] -= .035 * k, dPush[i] += .5 * k * sell[j]; } // (the hips the other way)
-    yield; for (const c of cuts) { yield; if (c.x) for (let i = 0; i < n; i++) sw[i] -= c.s * .060 * bump(c.m + .05, .17)(i) * work[i]; }
-    yield; for (const p of cuts) { yield; for (let i = 0; i < n; i++) bob[i] -= .038 * p.a * bump(p.m, p.w - .03)(i) * work[i]; } // (a little dip in the middle of every pull)
-    yield; const wSh = gs(arr((i) => Math.max(SH ? smooth(V0 - .60, V0 - .40, ts[i]) * (1 - .8 * td[i]) : 0, fkS[i])), .03); yield; const aft = arr((i) => smooth(V0 + .22, V0 + .46, ts[i])); yield; const HI = TB((BH, hot, KD) => curve(BH ? [[-9, .862], [-.68, .86], [-.46, dq_(.775, .785)], [-.31, dq_(.705, .745)], [-.18, dq_(.735, .765)], [-.02, lerp(.785, .83, UPK)], [.12, lerp(.80, .90, UPK)], [.40, lerp(.80, .895, UPK)], [.62, .82], [.9, .82], [3, .86]] : hot ? KD == 'F' ? [[-9, .862], [-.62, .85], [-.40, .78], [-.22, .735], [-.11, .75], [0, .84], [3, .85]] : KD == 'B' ? [[-9, .862], [-.62, .86], [-.36, dq_(.765, .77)], [-.14, .725], [.06, lerp(.69, .74, UPK)], [.20, lerp(.69, .78, UPK)], [.36, lerp(.70, .78, UPK)], [.62, .77], [.9, .82], [3, .88]] : [[-9, .862], [-.64, .87], [-.46, dq_(.845, .83)], [-.29, dq_(.765, .80)], [-.15, dq_(.785, .825)], [0, lerp(.825, .855, UPK)], [.13, lerp(.795, .895, UPK)], [.30, lerp(.79, .89, UPK)], [.46, lerp(.81, .87, UPK)], [.64, .82], [.9, .82], [3, .88]] : [[-9, .862], [-.3, .86], [.2, .83], [.5, .78], [.9, .84], [3, .88]]), KD);
-    yield; const JT = Math.max(V1 + .06, tB + .26); // (his hands leave the stick in the middle of the slide)
-    // how he is happy. Each starts in the last of the slide and is never still: he rolls on round a curve, one leg works, the chest breathes, the arms keep giving, the head goes along the stands.
-    // s: the hand with the stick [t, ahead, to the forehand, how high; the shaft: turned, slope (-: blade up); blade; -]. f: the other hand [t, ahead, out to its side, over the hips]. c: the chest [t, bend, over, turned, dropped, elbow]
-    // b: the hips go with it. h: [t, where he looks: round from the camera, how high]. legs, by the clock of the rolling: A the leg he stands on, B the other one [t, out, ahead, up, toe down]; y: how high the hips are; x: the weight, to the leg he stands on
-    yield; const pulse = (from, per, K) => { const o = []; for (let q = 0; from + q * per / 2 < 2.3; q++) o.push([from + q * per / 2, ...K(q & 1, Math.exp(-q * .10), q)]); return o; }; yield; const JO = [
+yield;
+for (const d of drags) { ev.push({ t: d.a + .30 * (d.b - d.a), s: -1, q: 1.5, d: 1 }, { t: d.a + .58 * (d.b - d.a), s: -1, q: 2.2, d: 1 }); }
+yield;
+WD = gs(arr((i) => { const j = Math.min(i, io), r = ss[j] - .15; return Math.sign(r) * smooth(.34, .74, Math.abs(r)) * smooth(.55, .95, swing[j]) * (1 - lead[j]) * (1 - td[j]) * (1 - fkS[j]) * (1 - .6 * PL[j]) * (1 - smooth(V0 - .60, V0 - .44, ts[i])); }), .045);
+yield;
+QK = gs(arr((i) => { const j = Math.min(i, io); return smooth(9, 22, push_[j]) * (1 - .85 * smooth(.55, .95, swing[j])) * (1 - lead[j]) * (1 - td[j]) * (1 - fkS[j]) * (1 - .6 * PL[j]) * (1 - smooth(V0 - .52, V0 - .38, ts[i])); }), .05);
+yield;
+DR = gs(arr((i) => { const j = Math.min(io, i); return Math.tanh(1.5 * (ss[j] - mid[j]) / (.38 * swing[j] + .05)); }), .026);
+yield;
+FARz = at(pk[2], V0);
+yield;
+TKW = (SH ? 1 : 0) * smooth(4.4, 3.5, FARz);
+yield;
+TKs = at(ss, V0 - .03) > .1 && !BH ? 1 : -1;
+yield;
+TKL = arr((i) => TKW * TKs * smooth(V0 - .30, V0 - .04, ts[i]) * (1 - smooth(V0 + .14, V0 + .40, ts[i])));
+yield;
+STG = gs(arr((i) => { const j = Math.min(io, i); return ((BH ? -1 : 1) * .20 + .045 * side_[j]) * (SH ? 1 : 1 - .75 * smooth(V0 - .55, V0 - .22, ts[i])); }), .08);
+yield;
+dSway = new Float64Array(n);
+yield;
+dLow = new Float64Array(n);
+yield;
+dYaw = new Float64Array(n);
+yield;
+dPush = new Float64Array(n);
+yield;
+for (const d of [...drags, ...minis]) { yield;  const l = LD(d), w_ = d.w || 1, S_ = curve([[d.a - .60, 0, 0, 0, 0], [d.a - .24, -.085, -.050, .20, -.35], [d.a + .20 * l, -.120, -.095, .26, -.55], [d.a + .62 * l, .030, -.110, -.06, .85], [d.a + l, .125, -.085, -.34, 1], [d.a + l + .16, .075, -.045, -.22, .35], [d.a + l + .42, 0, 0, 0, 0]]), o_ = []; yield; for (let i = 0; i < n; i++) { if (ts[i] < d.a - .6 || ts[i] > d.b + .42) continue; S_(d.a + warp(d, ts[i]), o_); dSway[i] += o_[0] * w_; dLow[i] += o_[1] * w_; dYaw[i] += o_[2] * w_; dPush[i] += o_[3] * w_; } }
+yield;
+for (let i = 0; i < n; i++) { const h = held[i], t = ts[i]; if (h > .005) dSway[i] -= .085 * h * W1(t + .03), dLow[i] += h * (.014 * W2(t) - .030 * Math.abs(W1(t))), dYaw[i] += .13 * h * W1(t + .12), dPush[i] *= 1 - h; /* (over the leg he rides) */ }
+yield;
+for (let i = 0; i < n; i++) { const w = WD[i], q = QK[i], d = DR[i]; dSway[i] += HP.w * w + HP.q * q * d; dLow[i] -= HP.lw * Math.abs(w) + HP.lq * q * (Math.abs(d) - .45); dYaw[i] += (w > 0 ? .18 : -.02) * w - .04 * q * d; if (FST[i]) dLow[i] -= FP.st * FST[i]; if (PL[i]) { const g = FKS[plI[i]].go, k = PL[i]; dSway[i] -= g * FP.sw * k; dLow[i] -= FP.lo * k; dYaw[i] += g * FP.yw * k; } }
+yield;
+for (let i = 0; i < n; i++) { const j = Math.min(io, i + 6), k = sml[j]; if (k > .01) dSway[i] -= .085 * k * sell[j], dLow[i] -= .035 * k, dPush[i] += .5 * k * sell[j]; }
+yield;
+    }
+    function* part5_() {
+for (const c of cuts) { yield; if (c.x) for (let i = 0; i < n; i++) sw[i] -= c.s * .060 * bump(c.m + .05, .17)(i) * work[i]; }
+yield;
+for (const p of cuts) { yield; for (let i = 0; i < n; i++) bob[i] -= .038 * p.a * bump(p.m, p.w - .03)(i) * work[i]; }
+yield;
+wSh = gs(arr((i) => Math.max(SH ? smooth(V0 - .60, V0 - .40, ts[i]) * (1 - .8 * td[i]) : 0, fkS[i])), .03);
+yield;
+aft = arr((i) => smooth(V0 + .22, V0 + .46, ts[i]));
+yield;
+HI = TB((BH, hot, KD) => curve(BH ? [[-9, .862], [-.68, .86], [-.46, dq_(.775, .785)], [-.31, dq_(.705, .745)], [-.18, dq_(.735, .765)], [-.02, lerp(.785, .83, UPK)], [.12, lerp(.80, .90, UPK)], [.40, lerp(.80, .895, UPK)], [.62, .82], [.9, .82], [3, .86]] : hot ? KD == 'F' ? [[-9, .862], [-.62, .85], [-.40, .78], [-.22, .735], [-.11, .75], [0, .84], [3, .85]] : KD == 'B' ? [[-9, .862], [-.62, .86], [-.36, dq_(.765, .77)], [-.14, .725], [.06, lerp(.69, .74, UPK)], [.20, lerp(.69, .78, UPK)], [.36, lerp(.70, .78, UPK)], [.62, .77], [.9, .82], [3, .88]] : [[-9, .862], [-.64, .87], [-.46, dq_(.845, .83)], [-.29, dq_(.765, .80)], [-.15, dq_(.785, .825)], [0, lerp(.825, .855, UPK)], [.13, lerp(.795, .895, UPK)], [.30, lerp(.79, .89, UPK)], [.46, lerp(.81, .87, UPK)], [.64, .82], [.9, .82], [3, .88]] : [[-9, .862], [-.3, .86], [.2, .83], [.5, .78], [.9, .84], [3, .88]]), KD);
+yield;
+JT = Math.max(V1 + .06, tB + .26);
+yield;
+pulse = (from, per, K) => { const o = []; for (let q = 0; from + q * per / 2 < 2.3; q++) o.push([from + q * per / 2, ...K(q & 1, Math.exp(-q * .10), q)]); return o; };
+yield;
+    }
+    function* part6_() {
+JO = [
       { // both arms up, the stick across over his head, on one leg, the other one behind him in the air
         s: [[0, .34, -.46, .96, -.95, -.10, .4, .4], [.20, .34, -.42, 1.02, -.90, -.55, .3, .4], [.40, .24, -.46, 1.34, .05, -.74, .2, .4], ...pulse(.62, .40, (u, e, q) => [u ? .30 : .20, u ? -.50 : -.43, u ? 1.71 : 1.93, 1.20 + .10 * Math.sin(q), u ? -.55 : -.63, .2, .4])],
         f: [[0, .22, .58, .10], [.22, .36, .34, .20], [.42, .22, .44, .74], ...pulse(.60, .40, (u, e) => [u ? .18 : .05, u ? .56 : .42, u ? .88 : 1.16])],
@@ -766,19 +993,66 @@ S_L.K.push([V0 - .48, .26, -.16, 0, 0], [V0 - .32, .24, -.20, 0, 0], [V0 - .16, 
         b: [[0, 0], [.28, -.03], [.58, .01], [.84, -.022], [1.06, .008], [1.30, -.02], [1.54, .008], [1.8, -.012], [2.2, 0]],
         h: [[0, 0, 1.6], [.34, 0, 1.7], [.62, .25, 2.6], [.86, .15, .75], [1.08, -.15, 2.2], [1.32, -.30, .85], [1.56, -.1, 2.3], [1.85, .3, 1.7], [2.2, .3, 2.1]],
         A: [[0, .21, 0, 0, 0], [.28, .12, .05, 0, 0], [.9, .09, .08, 0, 0], [1.4, .13, .03, 0, 0], [2, .1, .05, 0, 0]], B: [[0, .21, 0, 0, 0], [.14, .31, -.12, 0, .05], [.30, .38, -.30, .02, .35], [.46, .29, -.31, .07, .42], [.66, .15, -.05, .03, .10], [.82, .13, .13, 0, 0], [1.05, .20, .04, 0, 0], [1.28, .32, -.16, 0, .10], [1.5, .2, -.1, .03, .1], [2, .15, .08, 0, 0]],
-        y: [[0, .86], [.20, .855], [.50, .935], [.9, .945], [1.2, .91], [1.5, .945], [2, .93]], x: [[0, 0], [.28, .06], [.7, .06], [1.05, -.02], [1.35, .05], [1.8, .02]] }][JOY]; yield; const JS = curve(JO.s); yield; const JF = curve(JO.f); yield; const JC = curve(JO.c); yield; const JB = curve(JO.b); yield; const JH = curve(JO.h); yield; const JA = curve(JO.A); yield; const JL = curve(JO.B); yield; const JY = curve(JO.y); yield; const JX = curve(JO.x), sA_ = goal ? ROLL.cv : 1; // (sA_: the leg he stands on)
-    yield; if (goal) for (let i = 0; i < n; i++) { Bx[i] += ROLL.QX[i]; Bz[i] += ROLL.QZ[i]; cheS[i] -= JC(ts[i] - JT)[2] * smooth(JT, JT + .4, ts[i]); }
-    yield; const hY = gs(arr((i) => { const g0 = JT; return (goal && ts[i] > g0 ? JB(ts[i] - g0)[0] : 0) + lerp(lerp(HI(i), HS(ts[i])[0], smooth(st - .06, st + .12, ts[i])), JY(ts[i] - tO)[0], roll[i]) + (bob[i] - .045 * lead[i] + .020 * (1 - work[i]) * (1 - lead[i])) * (1 - wSh[i]) * (1 - stop[i]) + dLow[i] * (1 - .7 * wSh[i]) - .030 * smooth(3, 9, Math.abs(lat[i])) * (1 - aft[i]); }), .03); yield; for (let i = 0; i < n; i++) { const lo = lerp(.725, .66, wSh[i]); if (hY[i] < lo + .05 && ts[i] < V0 + .2) hY[i] = lo + .05 * Math.exp((hY[i] - lo - .05) / .05); } // (never lower than a man can still work the puck from)
-    yield; const leanA = gs(arr((i) => clamp(Math.atan(lat[i] / 9.8) * .72, -.42, .42) * (1 - .6 * stop[i])), .04); // (into the bend)
-    yield; const SHF = TB((BH, hot, KD) => curve(BH ? [[-9, 0], [-.55, 0], [-.34, -.13], [-.20, -.08], [0, .12], [.14, .17], [.28, .15], [.5, .02], [3, 0]] : KD == 'C' ? [[-9, 0], [-.46, -.03], [-.28, -.09], [-.04, .11], [.12, .19], [.28, .19], [.50, .03], [3, 0]] : hot ? [[-9, 0], [-.44, -.07], [-.28, -.14], [-.05, .10], [.12, .16], [.45, .04], [3, 0]] : [[-9, 0], [3, 0]]), KD); yield; const SHS = TB((BH, hot, KD) => curve(BH ? [[-9, 0], [-.5, -.02], [-.32, -.09], [-.16, -.03], [0, .07], [.2, .07], [.5, 0], [3, 0]] : KD == 'C' ? [[-9, 0], [-.46, .06], [-.28, .12], [-.04, .10], [.14, .07], [.42, .05], [.65, 0], [3, 0]] : hot ? [[-9, 0], [-.44, .10], [-.28, .16], [-.04, -.02], [.12, -.10], [.50, 0], [3, 0]] : [[-9, 0], [3, 0]]), KD); // (weight: ahead, to the forehand)
-    yield; const PX = new Float64Array(n); yield; const PZ = new Float64Array(n); yield; for (let i = 0; i < n; i++) { const t = ts[i] - V0, f = SHF(i) + .09 * FST[i] - .05, r = (sw[i] + (.03 - .062 * side_[i]) * work[i]) * (1 - wSh[i]) + dSway[i] - SHS(i) + Math.sin(leanA[i]) * .26, A = nu[i]; const f2 = f * (1 - roll[i]), x_ = roll[i] ? sA_ * JX(ts[i] - tO)[0] * roll[i] : 0; PX[i] = Bx[i] + Math.sin(A) * f2 + Math.cos(A) * r; PZ[i] = Bz[i] - Math.cos(A) * f2 + Math.sin(A) * r; if (x_) PX[i] += Math.cos(ROLL.ph[i]) * x_, PZ[i] += Math.sin(ROLL.ph[i]) * x_; }
-    yield; const YAW = TB((BH, hot) => curve(BH ? [[-9, 0], [-.62, 0], [-.44, dq_(-.56, -.52)], [-.33, dq_(-.72, -.62)], [-.20, dq_(-.46, -.34)], [-.07, .06], [.06, .44], [.24, .60], [.48, .42], [.75, 0], [3, 0]] : hot ? [[-9, 0], [-.66, .02], [-.44, dq_(.46, .42)], [-.30, dq_(.58, .46)], [-.18, dq_(.28, .12)], [-.06, -.26], [.05, -.56 - .10 * SDE], [.17, -.74 - .20 * SDE], [.44, -.66 - .20 * SDE], [.75, 0], [3, 0]] : [[-9, 0], [3, 0]])); // hips turned to the forehand side
-    yield; const yP = gs(arr((i) => lerp(face_[i] - YAW(i) - dYaw[i] + (.20 * pu_[i] - (.20 + .12 * side_[i]) * work[i]) * (1 - wSh[i]), pelS[i], smooth(st + .02, st + .25, ts[i]))), .025);
-    yield;
-    yield; const FF = [[[[-.48, .30, -.12, 0, 0], [-.32, .28, -.20, 0, 0], [-.16, .29, -.32, 0, .10], [-.03, .38, -.56, 0, .36]], [[-.48, .36, .08, 0, 0], [-.34, .33, .22, .020, -.04], [-.22, .31, .34, 0, 0], [-.03, .28, .38, 0, 0]]], [[[-.48, .30, -.04, 0, 0], [-.34, .27, -.14, 0, 0], [-.22, .26, -.28, 0, .04], [-.03, .28, -.60, 0, .40]], [[-.48, .30, .10, 0, 0], [-.34, .28, .18, .012, -.03], [-.22, .26, .26, 0, 0], [-.03, .24, .30, 0, 0]]]].map((q) => q.map((k) => curve(k))); // a fake's feet by its clock, forehand and backhand: the back leg, the front one
-    yield; const fkF = gs(fkS, .050); yield; const PLF = gs(PL, .065); yield; const fkT9 = fkT.slice(); yield; for (let i = 1; i < n; i++) if (fkT9[i] < -8) fkT9[i] = fkT9[i - 1]; yield; for (let i = n - 2; i >= 0; i--) if (fkT9[i] < -8) fkT9[i] = -.5; // (feet are slower than hands)
-    // ---- feet: where they are; which way a blade points follows from the way it really travels
-    yield; for (const L of legs_) { yield;  const C_ = curve(L.K), o = []; L.x = new Float64Array(n); L.z = new Float64Array(n); L.up = new Float64Array(n); L.pt = new Float64Array(n);
+        y: [[0, .86], [.20, .855], [.50, .935], [.9, .945], [1.2, .91], [1.5, .945], [2, .93]], x: [[0, 0], [.28, .06], [.7, .06], [1.05, -.02], [1.35, .05], [1.8, .02]] }][JOY];
+    }
+    function* part7_() {
+yield;
+JS = curve(JO.s);
+yield;
+JF = curve(JO.f);
+yield;
+JC = curve(JO.c);
+yield;
+JB = curve(JO.b);
+yield;
+JH = curve(JO.h);
+yield;
+JA = curve(JO.A);
+yield;
+JL = curve(JO.B);
+yield;
+JY = curve(JO.y);
+yield;
+JX = curve(JO.x); sA_ = goal ? ROLL.cv : 1;
+yield;
+if (goal) for (let i = 0; i < n; i++) { Bx[i] += ROLL.QX[i]; Bz[i] += ROLL.QZ[i]; cheS[i] -= JC(ts[i] - JT)[2] * smooth(JT, JT + .4, ts[i]); }
+yield;
+hY = gs(arr((i) => { const g0 = JT; return (goal && ts[i] > g0 ? JB(ts[i] - g0)[0] : 0) + lerp(lerp(HI(i), HS(ts[i])[0], smooth(st - .06, st + .12, ts[i])), JY(ts[i] - tO)[0], roll[i]) + (bob[i] - .045 * lead[i] + .020 * (1 - work[i]) * (1 - lead[i])) * (1 - wSh[i]) * (1 - stop[i]) + dLow[i] * (1 - .7 * wSh[i]) - .030 * smooth(3, 9, Math.abs(lat[i])) * (1 - aft[i]); }), .03);
+yield;
+for (let i = 0; i < n; i++) { const lo = lerp(.725, .66, wSh[i]); if (hY[i] < lo + .05 && ts[i] < V0 + .2) hY[i] = lo + .05 * Math.exp((hY[i] - lo - .05) / .05); }
+yield;
+leanA = gs(arr((i) => clamp(Math.atan(lat[i] / 9.8) * .72, -.42, .42) * (1 - .6 * stop[i])), .04);
+yield;
+SHF = TB((BH, hot, KD) => curve(BH ? [[-9, 0], [-.55, 0], [-.34, -.13], [-.20, -.08], [0, .12], [.14, .17], [.28, .15], [.5, .02], [3, 0]] : KD == 'C' ? [[-9, 0], [-.46, -.03], [-.28, -.09], [-.04, .11], [.12, .19], [.28, .19], [.50, .03], [3, 0]] : hot ? [[-9, 0], [-.44, -.07], [-.28, -.14], [-.05, .10], [.12, .16], [.45, .04], [3, 0]] : [[-9, 0], [3, 0]]), KD);
+yield;
+SHS = TB((BH, hot, KD) => curve(BH ? [[-9, 0], [-.5, -.02], [-.32, -.09], [-.16, -.03], [0, .07], [.2, .07], [.5, 0], [3, 0]] : KD == 'C' ? [[-9, 0], [-.46, .06], [-.28, .12], [-.04, .10], [.14, .07], [.42, .05], [.65, 0], [3, 0]] : hot ? [[-9, 0], [-.44, .10], [-.28, .16], [-.04, -.02], [.12, -.10], [.50, 0], [3, 0]] : [[-9, 0], [3, 0]]), KD);
+yield;
+PX = new Float64Array(n);
+yield;
+PZ = new Float64Array(n);
+yield;
+for (let i = 0; i < n; i++) { const t = ts[i] - V0, f = SHF(i) + .09 * FST[i] - .05, r = (sw[i] + (.03 - .062 * side_[i]) * work[i]) * (1 - wSh[i]) + dSway[i] - SHS(i) + Math.sin(leanA[i]) * .26, A = nu[i]; const f2 = f * (1 - roll[i]), x_ = roll[i] ? sA_ * JX(ts[i] - tO)[0] * roll[i] : 0; PX[i] = Bx[i] + Math.sin(A) * f2 + Math.cos(A) * r; PZ[i] = Bz[i] - Math.cos(A) * f2 + Math.sin(A) * r; if (x_) PX[i] += Math.cos(ROLL.ph[i]) * x_, PZ[i] += Math.sin(ROLL.ph[i]) * x_; }
+yield;
+YAW = TB((BH, hot) => curve(BH ? [[-9, 0], [-.62, 0], [-.44, dq_(-.56, -.52)], [-.33, dq_(-.72, -.62)], [-.20, dq_(-.46, -.34)], [-.07, .06], [.06, .44], [.24, .60], [.48, .42], [.75, 0], [3, 0]] : hot ? [[-9, 0], [-.66, .02], [-.44, dq_(.46, .42)], [-.30, dq_(.58, .46)], [-.18, dq_(.28, .12)], [-.06, -.26], [.05, -.56 - .10 * SDE], [.17, -.74 - .20 * SDE], [.44, -.66 - .20 * SDE], [.75, 0], [3, 0]] : [[-9, 0], [3, 0]]));
+yield;
+yP = gs(arr((i) => lerp(face_[i] - YAW(i) - dYaw[i] + (.20 * pu_[i] - (.20 + .12 * side_[i]) * work[i]) * (1 - wSh[i]), pelS[i], smooth(st + .02, st + .25, ts[i]))), .025);
+yield;
+yield;
+FF = [[[[-.48, .30, -.12, 0, 0], [-.32, .28, -.20, 0, 0], [-.16, .29, -.32, 0, .10], [-.03, .38, -.56, 0, .36]], [[-.48, .36, .08, 0, 0], [-.34, .33, .22, .020, -.04], [-.22, .31, .34, 0, 0], [-.03, .28, .38, 0, 0]]], [[[-.48, .30, -.04, 0, 0], [-.34, .27, -.14, 0, 0], [-.22, .26, -.28, 0, .04], [-.03, .28, -.60, 0, .40]], [[-.48, .30, .10, 0, 0], [-.34, .28, .18, .012, -.03], [-.22, .26, .26, 0, 0], [-.03, .24, .30, 0, 0]]]].map((q) => q.map((k) => curve(k)));
+yield;
+fkF = gs(fkS, .050);
+yield;
+PLF = gs(PL, .065);
+yield;
+fkT9 = fkT.slice();
+yield;
+for (let i = 1; i < n; i++) if (fkT9[i] < -8) fkT9[i] = fkT9[i - 1];
+yield;
+for (let i = n - 2; i >= 0; i--) if (fkT9[i] < -8) fkT9[i] = -.5;
+yield;
+    }
+    function* part8_() {
+for (const L of legs_) { yield;  const C_ = curve(L.K), o = []; L.x = new Float64Array(n); L.z = new Float64Array(n); L.up = new Float64Array(n); L.pt = new Float64Array(n);
       const O4 = [0, 1, 2, 3].map(() => new Float64Array(n)); yield; for (let i = 0; i < n; i++) { yield;  C_(ts[i], o); yield; for (let q = 0; q < 4; q++) O4[q][i] = o[q]; } yield; for (const q of [0, 1, 3]) O4[q] = gs(O4[q], .024);
       yield; { const W0 = .455, cut_ = gs(arr((i) => { let v = 0; for (const p of cuts) v += -p.s * L.s * p.a * bump(p.m + .03, p.w)(i); return v; }), .02); // (the leg he pushes with goes out as the puck leaves it)
         yield; for (let i = 0; i < n; i++) { yield;  const w = work[i] * (SH ? 1 - smooth(V0 - .52, V0 - .36, ts[i]) : 1 - smooth(V0 - .05, V0 + .15, ts[i])), q = clamp(L.s * lat[i] / 8, -1, 1), g = side_[i];
@@ -798,43 +1072,115 @@ const fo_ = []; yield; for (let i = 0; i < n; i++) { yield;  const w = WD[i], q 
       L.air = new Float64Array(n).fill(-1); yield; for (let i = 0; i < n; i++) { yield; if (L.up[i] > 0) { let a = i, b = i; yield; while (b < n - 1 && L.up[b + 1] > 0) b++; yield; const y0 = L.yaw[Math.max(0, a - 1)]; yield; const y1 = L.yaw[Math.min(n - 1, b + 1)], M_ = b - a + 2; yield; for (let k = a; k <= b; k++) { const u = (k - a + 1) / M_, e = u * u * (3 - 2 * u); L.yaw[k] = lerp(y0, y1, e) + L.s * .22 * Math.sin(Math.PI * u); L.air[k] = u; } i = b; } }
       yield; for (let i = 0; i < n; i++) L.yaw[i] = lerp(L.yaw[i], nu[i] - S1 * (1.57 * TU[i] + .10 * smooth(st + .10, tB + .22, ts[i])), smooth(st - .06, st + .06, ts[i])); L.yaw = gs(L.yaw, .018); yield; for (let k = 0; k < 2; k++) { yield;  for (let i = 1; i < n; i++) if (L.up[i] <= 0 && L.up[i - 1] <= 0 && stop[i] < .05) { const X = (L.x[i] - L.x[i - 1]) / DT, Z = (L.z[i] - L.z[i - 1]) / DT; yield; const v = Math.hypot(X, Z); if (v < 1.5) continue; yield; const e = Math.atan2(X, -Z) - L.yaw[i], tol = .30 / v; yield; if (Math.abs(e) > tol && Math.abs(e) < .9) L.yaw[i] += (e - Math.sign(e) * tol) * (1 - smooth(st - .10, st + .02, ts[i])); } if (!k) L.yaw = gs(L.yaw, .010); } yield; if (goal) { const J_ = L.s == sA_ ? JA : JL, o_ = []; yield; for (let i = 0; i < n; i++) { yield;  const w = roll[i]; if (!w) continue; J_(ts[i] - tO, o_); const A = ROLL.ph[i], X = Bx[i] + Math.cos(A) * L.s * o_[0] + Math.sin(A) * o_[1], Z = Bz[i] + Math.sin(A) * L.s * o_[0] - Math.cos(A) * o_[1];
         L.x[i] = lerp(L.x[i], X, w); L.z[i] = lerp(L.z[i], Z, w); L.up[i] = lerp(L.up[i], Math.max(0, o_[2]), w); if (L.up[i] < .0015) L.up[i] = 0; L.pt[i] = lerp(L.pt[i], o_[3], w); const d = A + L.s * (.07 + .30 * smooth(.02, .2, o_[2])) - L.yaw[i]; L.yaw[i] += Math.atan2(Math.sin(d), Math.cos(d)) * w; } } yield; }
-    yield;
-    // ---- the stick: top hand from the key poses, blade on the puck
-    yield; const NOD = Array.from({ length: n }, () => new Float64Array(10)); yield; { const h9 = [], d9 = [];
+    }
+    function* part9_() {
+yield;
+yield;
+NOD = Array.from({ length: n }, () => new Float64Array(10));
+yield;
+{ const h9 = [], d9 = [];
       yield; for (let i = 0; i < n; i++) { yield;  const j = Math.min(io, i + 4), N = NOD[i], s_ = ss[j], e = td[Math.min(io, i + 3)]; const k_ = sml[j], w_s = s_ - mid[j]; hands_(clamp(s_ + w_s * 1.1 * k_, -.45, 1.1), h9); N[0] = .30; N[1] = h9[0]; N[9] = h9[1]; yield; for (let q = 2; q < 9; q++) N[q] = h9[q]; if (k_ > .01) { hands_(clamp(s_ + w_s * 3.2 * k_, -.45, 1.15), h9); N[8] = h9[8]; const a_ = sell[Math.min(io, i + 7)] * k_; N[4] += .10 * a_; N[5] += .20 * a_; N[6] += .16 * a_; N[3] += .05 * k_; }
         yield; if (e > .001) { drags_(du[Math.min(io, i + 2)], d9); yield; for (let q = 0; q < 9; q++) N[q] = lerp(N[q], d9[q], e); { const h = held[i], t = ts[i]; if (h > .005) N[0] += h * .016 * W3(t), N[1] += h * .014 * W2(t + .2), N[3] += h * .028 * W4(t), N[2] += h * .012 * W3(t + .3), N[8] += h * .13 * W3(t + .08); } } if (i % 90 == 89) yield; }
       yield; for (let i = 0; i < n; i++) { const c = calm[i], N = NOD[i]; N[9] -= .02 * c; N[1] -= .05 * work[i] * Math.tanh(sv[Math.min(io, i + 3)] / 2.5) * (1 - td[i]); N[1] += .035 * c * pu_[i]; N[3] -= .06 * c * (1 - Math.min(1, Math.abs(pu_[i]))); N[4] -= .10 * c * pu_[i]; N[5] += .20 * c * pu_[i]; N[6] += .12 * c * pu_[i]; N[3] += .13 * lead[i]; N[2] += .02 * lead[i]; { const o_ = offer[i] * (1 - td[i]), x_ = out1[i] * (1 - td[i]); N[3] += .08 * o_; N[4] += .10 * o_ - .10 * x_; N[5] += .20 * o_ - .10 * x_; N[6] += .12 * o_; N[2] += .04 * o_; } N[2] -= (.17 * Math.max(0, -DR[i]) + .02) * QK[i]; if (PL[i] > .004) { const k = PL[i], g = FKS[plI[i]].go; N[3] += .10 * k; N[2] -= .05 * k; N[8] += .42 * g * k; N[4] += .10 * g * k; N[5] += .16 * g * k; } } yield; for (let q = 0; q < 10; q++) { yield;  const a = gs(arr((i) => NOD[i][q]), .032); yield; for (let i = 0; i < n; i++) NOD[i][q] = a[i]; } }
-    yield;
-    // [time, top hand ahead, to the forehand, low hand down the shaft, bend, over, turned, shoulder dropped, elbow, blade]
-    yield; const PRE_ = (BH) => curve(BH ? [[-.62, .42, .02, .44, .76, 0, -.22, .02, .2, .10], [-.46, .36, .16, .46, .84, .02, -.86, -.10, .2, .10], [-.33, .32, .22, .48, .84, .03, -1.05, .02, .15, .05], [-.22, .34, .24, .48, .82, .02, -.90, .02, .1, .05], [-.10, .42, .24, .47, .76, 0, -.42, .02, .1, .05], [0, .50, .20, .46, .70, 0, .06, .06, .05, .10]] : [[-.62, .42, -.20, .46, .74, .06, .18, .16, .1, 0], [-.46, .44, -.26, .54, .74, .09, .62, .26, .1, .05], [-.31, .46, -.30, .55, .82, .11, .94, .36, .1, .10], [-.20, .44, -.36, .58, .95, .07, .72, .32, .1, .12], [-.10, .38, -.43, .60, 1.06, .01, .18, .20, .1, .28], [0, .33, -.42, .57, 1.15, -.03, -.36, .08, .1, .55]]); yield; const PRE = PRE_(BH); yield; const PREF = FKS.map((f) => PRE_(f.bh)), o8 = [];
-    const pre = []; yield; const RB = new T.Matrix4(); yield; const hd = new Float64Array(n); yield; const TP = [0, 1, 2].map(() => new Float64Array(n)); yield; const HL = [0, 1, 2].map(() => new Float64Array(n)); yield; const TO = [0, 1, 2].map(() => new Float64Array(n)); yield; const gap = new Float64Array(n); yield; const TK_ = [3, 4, 5, 6, 7].map(() => new Float64Array(n));
-    // which side of the puck the blade is on: +: the forehand side, it pushes to the backhand. Where the puck runs by itself he taps it along, one side and the other, each a little different
-    yield; const quiet = gs(arr((i) => { const j = Math.min(i, io); let m = 0; for (let k = Math.max(0, j - 7); k <= Math.min(io, j + 7); k++) m = Math.max(m, Math.abs(sa[k])); return (1 - smooth(4, 9, m)) * (1 - td[j]) * (1 - smooth(V0 - .62, V0 - .50, ts[i])); }), .04); yield; const tap = (() => { const o = new Float64Array(n); let t = ts[0], v = 1, r = .37; for (let i = 0; i < n; i++) { if (ts[i] > t) { r = (r * 7.13 + .391) % 1; t += .19 + .13 * r; v = -v; } o[i] = v * (.82 + .18 * r); } return gs(o, .022); })(); yield; const flip = gs(arr((i) => { const j = Math.min(i, io); return lerp(lerp(Math.tanh(-sa[j] / 9), tap[j], quiet[i]), 1, td[j]); }), .020), turnT = []; yield; const give = new Float64Array(n); yield; const roll9 = new Float64Array(n);
-    yield; for (let i = 1; i <= io; i++) if (flip[i] * flip[i - 1] < 0) turnT.push(ts[i]); yield; for (const t of turnT) { yield; for (let i = Math.max(0, idx(t) - 4); i < Math.min(n, idx(t) + 14); i++) give[i] = Math.max(give[i], Math.exp(-(((ts[i] - t - .050) / .038) ** 2))); } // (the catch: the blade meets the puck early and goes back with it)
-    yield; for (const p of pull) { yield;  const a_ = Math.max(0, idx(p.a) - 4), b_ = Math.min(io, idx(p.b) + 4); yield; for (let i = a_; i <= b_; i++) { const u = clamp((ts[i] - p.a) / (p.b - p.a), 0, 1); roll9[i] += lerp(-.040, .050, u) * smooth(0, .15, u + .1) * smooth(.15, .45, p.D); } } yield; roll9.set(gs(roll9, .030)); // (heel to toe as he sweeps)
-    const mixK = (A, B) => A.map((k, q) => k.map((v, c) => lerp(v, B[q][c], UPK))); // [time, top hand ahead, to the forehand, height, shaft: off the way of the puck (+: to the forehand), slope (+: blade down), blade, low hand]: a low shot, a high one
-    yield; const WR = smooth(.38, .52, SDE + .5 * (HSH - .5)); yield; const AC = lerp(.24, -1.2, WR); yield; const AL = lerp(.20, -.72, WR), AB = -.20 - .16 * LOW + .10 * SDE; // (how far across the puck's way the stick ends, forehand and backhand)
-    yield; const POST = BH ? curve(mixK( // the hands sweep through from low to high, the blade out to the backhand side: how high, that is the shot's business
+yield;
+yield;
+PRE_ = (BH) => curve(BH ? [[-.62, .42, .02, .44, .76, 0, -.22, .02, .2, .10], [-.46, .36, .16, .46, .84, .02, -.86, -.10, .2, .10], [-.33, .32, .22, .48, .84, .03, -1.05, .02, .15, .05], [-.22, .34, .24, .48, .82, .02, -.90, .02, .1, .05], [-.10, .42, .24, .47, .76, 0, -.42, .02, .1, .05], [0, .50, .20, .46, .70, 0, .06, .06, .05, .10]] : [[-.62, .42, -.20, .46, .74, .06, .18, .16, .1, 0], [-.46, .44, -.26, .54, .74, .09, .62, .26, .1, .05], [-.31, .46, -.30, .55, .82, .11, .94, .36, .1, .10], [-.20, .44, -.36, .58, .95, .07, .72, .32, .1, .12], [-.10, .38, -.43, .60, 1.06, .01, .18, .20, .1, .28], [0, .33, -.42, .57, 1.15, -.03, -.36, .08, .1, .55]]);
+yield;
+PRE = PRE_(BH);
+yield;
+PREF = FKS.map((f) => PRE_(f.bh)); o8 = [];
+pre = [];
+yield;
+RB = new T.Matrix4();
+yield;
+hd = new Float64Array(n);
+yield;
+TP = [0, 1, 2].map(() => new Float64Array(n));
+yield;
+HL = [0, 1, 2].map(() => new Float64Array(n));
+yield;
+TO = [0, 1, 2].map(() => new Float64Array(n));
+yield;
+gap = new Float64Array(n);
+yield;
+TK_ = [3, 4, 5, 6, 7].map(() => new Float64Array(n));
+yield;
+quiet = gs(arr((i) => { const j = Math.min(i, io); let m = 0; for (let k = Math.max(0, j - 7); k <= Math.min(io, j + 7); k++) m = Math.max(m, Math.abs(sa[k])); return (1 - smooth(4, 9, m)) * (1 - td[j]) * (1 - smooth(V0 - .62, V0 - .50, ts[i])); }), .04);
+yield;
+tap = (() => { const o = new Float64Array(n); let t = ts[0], v = 1, r = .37; for (let i = 0; i < n; i++) { if (ts[i] > t) { r = (r * 7.13 + .391) % 1; t += .19 + .13 * r; v = -v; } o[i] = v * (.82 + .18 * r); } return gs(o, .022); })();
+yield;
+flip = gs(arr((i) => { const j = Math.min(i, io); return lerp(lerp(Math.tanh(-sa[j] / 9), tap[j], quiet[i]), 1, td[j]); }), .020); turnT = [];
+yield;
+give = new Float64Array(n);
+yield;
+roll9 = new Float64Array(n);
+yield;
+for (let i = 1; i <= io; i++) if (flip[i] * flip[i - 1] < 0) turnT.push(ts[i]);
+yield;
+for (const t of turnT) { yield; for (let i = Math.max(0, idx(t) - 4); i < Math.min(n, idx(t) + 14); i++) give[i] = Math.max(give[i], Math.exp(-(((ts[i] - t - .050) / .038) ** 2))); }
+yield;
+for (const p of pull) { yield;  const a_ = Math.max(0, idx(p.a) - 4), b_ = Math.min(io, idx(p.b) + 4); yield; for (let i = a_; i <= b_; i++) { const u = clamp((ts[i] - p.a) / (p.b - p.a), 0, 1); roll9[i] += lerp(-.040, .050, u) * smooth(0, .15, u + .1) * smooth(.15, .45, p.D); } }
+yield;
+roll9.set(gs(roll9, .030));
+mixK = (A, B) => A.map((k, q) => k.map((v, c) => lerp(v, B[q][c], UPK)));
+yield;
+WR = smooth(.38, .52, SDE + .5 * (HSH - .5));
+yield;
+AC = lerp(.24, -1.2, WR);
+yield;
+AL = lerp(.20, -.72, WR); AB = -.20 - .16 * LOW + .10 * SDE;
+yield;
+POST = BH ? curve(mixK( // the hands sweep through from low to high, the blade out to the backhand side: how high, that is the shot's business
         [[0, 0, 0, 0, 0, 0, 0, 0], [.035, .56, .08, .84, -.10, .46, .1, .45], [.09, .64, .02, .84, AB * .6, .38, .1, .45], [.17, .69, -.04, .85, AB * 1.0, .30, .2, .44], [.28, .69, -.08, .87, AB * 1.25, .27, .3, .43], [.50, .63, -.10, .90, AB * 1.1, .32, .2, .42], [.85, .50, -.10, .92, -.10, .44, 0, .40], [1.3, .46, -.20, .92, .10, .64, 0, .38], [2.4, .46, -.26, .92, .1, .66, 0, .38]],
         [[0, 0, 0, 0, 0, 0, 0, 0], [.035, .56, .08, .87, -.10, .40, .1, .45], [.09, .64, .02, .96, AB * .7, 0, .1, .43], [.17, .66, -.05, 1.08, AB * 1.1, -.35, .2, .41], [.28, .64, -.10, 1.15, AB * 1.4, -.52, .3, .40], [.50, .60, -.12, 1.13, AB * 1.35, -.45, .3, .40], [.85, .52, -.10, 1.02, -.12, -.10, .1, .40], [1.3, .46, -.18, .93, .10, .40, 0, .38], [2.4, .46, -.26, .92, .1, .60, 0, .38]]))
       : hot ? curve(mixK(
         [[0, 0, 0, 0, 0, 0, 0, 0], [.035, .42, -.34, .88, .22, .53, .35, .55], [.09, .56, -.26, .81, AL * .25, .46, .05, .54], [.17, lerp(.68, .62, WR), lerp(-.20, -.28, WR), .80, AL * .85, .41, -.20, .52], [.26, lerp(.71, .66, WR), lerp(-.18, -.30, WR), .80, AL * 1.06, .40, -.30, lerp(.50, .44, WR)], [.36, lerp(.71, .66, WR), lerp(-.18, -.30, WR), .82, AL * .96, .40, -.28, lerp(.49, .43, WR)], [.52, lerp(.67, .62, WR), lerp(-.20, -.16, WR), .82, AL * .80, .42, -.22, .46], [.85, .52, -.26, .92, -.06, .56, -.1, .40], [1.3, .46, -.26, .92, 0, .66, 0, .38], [2.4, .46, -.26, .92, .1, .66, 0, .38]],
         [[0, 0, 0, 0, 0, 0, 0, 0], [.035, .42, -.34, .90, .22, .46, .35, .55], [.09, .56, -.25, .90, AC * .25, .14, .10, .54], [.17, lerp(0.67, 0.51, WR), lerp(-0.19, -0.01, WR), .94, AC * .80, -.14, -.12, .52], [.26, lerp(0.70, 0.54, WR), lerp(-0.17, 0.01, WR), .98, AC, -.27, -.24, lerp(.50, .44, WR)], [.36, lerp(0.70, 0.54, WR), lerp(-0.17, 0.01, WR), .98, AC * .92, -.24, -.24, lerp(.49, .43, WR)], [.52, lerp(0.66, 0.50, WR), lerp(-0.20, -0.02, WR), .96, AC * .78, -.14, -.24, .46], [.85, .52, -.27, .98, -.06, .02, -.2, .40], [1.3, .46, -.26, .93, 0, .40, 0, .38], [2.4, .46, -.26, .92, .1, .60, 0, .38]]))
       : curve([[0, 0, 0, 0, 0, 0, 0, 0], [.16, .52, -.24, .90, .10, .70, .1, .40], [.4, .48, -.26, .92, .15, .75, 0, .38], [2, .46, -.26, .92, .2, .75, 0, .38]]);
-    yield; const TPO = curve(BH ? [[0, .70, 0, .02, .02, .05], [.06, .62, 0, .30, .01, .08], [.14, .52, -.02, .55, 0, .10], [.28, .42, -.03, .66, -.02, .15], [.48, .40, -.02, .52, 0, .15], [.9, .46, 0, 0, 0, .1], [3, .30, 0, 0, 0, .1]] : hot ? [[0, 1.08, .02, -.32, .10, .10], [.06, 1.12, .05, -.64, .05, .10], [.12, 1.14, .09, -.88, .02, .12], [.24, 1.14, .12, -1.04, 0, .15], [.46, 1.08, .10, -.98, 0, .15], [.64, .88, 0, -.60, 0, .1], [.88, .60, 0, -.12, 0, .1], [1.1, .42, 0, 0, 0, .1], [3, .4, 0, 0, 0, .1]] : [[0, .80, 0, 0, .08, .1], [.3, .62, 0, 0, .06, .1], [.8, .5, 0, 0, 0, .1], [3, .5, 0, 0, 0, .1]]); // chest after the shot
-    yield; const FL = arr((i) => { const t = ts[i] - V0; return (hot || BH ? (BH ? .060 : lerp(.080, .098, POW)) * (smooth(-.30, -.10, t) * (1 - smooth(-.028, .026, t)) - .26 * smooth(-.005, .03, t) * (1 - smooth(.03, .09, t)) + .08 * smooth(.06, .10, t) * (1 - smooth(.10, .17, t))) : 0) + (fkS[i] && !FKS[fkI[i]].none ? fkS[i] * FQ.bow * (smooth(-.24, -.10, fkT[i]) * (1 - smooth(.10, .165, ts[i] - FKS[fkI[i]].t)) - .25 * smooth(.14, .165, ts[i] - FKS[fkI[i]].t) * (1 - smooth(.19, .25, ts[i] - FKS[fkI[i]].t))) : 0); }); yield; const FD = [Math.sin(dirP), -Math.cos(dirP)]; // (how far the middle bows out ahead of the blade, m)
-    yield; const TCK = curve(BH ? [[0, 0, 0, 0, 0, 0, 0, 0], [.035, .56, .07, .84, -.24, .50, .1, .42], [.12, .68, .11, .81, -.42, .44, .2, .42], [.28, .76, .12, .87, -.46, .30, .2, .41], [.50, .72, .04, .96, -.36, .06, .1, .41], [.85, .50, -.14, .90, -.06, .56, 0, .39], [1.3, .46, -.24, .92, .10, .64, 0, .38], [2.4, .46, -.26, .92, .1, .66, 0, .38]] : [[0, 0, 0, 0, 0, 0, 0, 0], [.035, .50, -.28, .84, .26, .52, .3, .50], [.12, .66, -.22, .83, .12, .44, .1, .48], [.26, .76, -.18, .86, -.06, .26, -.1, .46], [.48, .72, -.20, .95, -.12, .04, -.1, .44], [.85, .52, -.25, .91, -.06, .56, 0, .40], [1.3, .46, -.26, .92, 0, .66, 0, .38], [2.4, .46, -.26, .92, .1, .66, 0, .38]]),
-      POSTt = (t, o = []) => { POST(t, o); if (TKW > .01) { const r = TCK(t), w = TKW * (1 - .30 * UPK) * (1 - smooth(.42, .78, t)); if (w > 0) for (let c = 0; c < 7; c++) o[c] = lerp(o[c], r[c], w); } return o; };
-    yield; const u_ = V(); yield; const t_ = V(); yield; const h_ = V(); yield; const e_ = V(), o9 = [], o7 = []; let S0 = null, Sm = null; yield; const T1_ = BH || hot ? .035 : .16, SL_ = 1, dY = (i) => BH || hot ? fH[i] - dirP : 0; yield; const K1_ = POSTt(T1_).slice(); yield; const M1_ = POSTt(T1_ + .012).map((v, c) => (v - K1_[c]) / .012), JO_ = [];
-    yield; const joy = arr((i) => goal ? smooth(JT, JT + .40, ts[i]) : 0); yield; const sad = arr((i) => goal ? 0 : smooth(V1 + .16, V1 + .42, ts[i]) * smooth(V0 + .3, V0 + .5, ts[i]));
-    yield; const fH = arr((i) => goal ? lerp(face_[i], cheS[i], Math.max(joy[i], .85 * smooth(st + .04, st + .46, ts[i]))) : lerp(face_[i], nu[i] - S1 * 1.12, smooth(st + .08, st + .48, ts[i]))); // (once he has stopped, or cheers, his hands go with his chest, not with the way he slides)
-    const loc = (i, f, s) => [PX[i] + Math.sin(fH[i]) * f - Math.cos(fH[i]) * s, PZ[i] - Math.cos(fH[i]) * f - Math.sin(fH[i]) * s];
-    const blade = (u, e, t) => { t.copy(e).addScaledVector(u, -e.dot(u)).normalize().multiplyScalar(Math.sin(LIE)).addScaledVector(u, Math.cos(LIE)); return t; }; // the way of the toe, as near to e as the stick allows
-    yield; const hTop = TB((BH) => curve(BH ? [[-.62, .98], [-.40, .98], [-.16, .98], [0, 1.00]] : [[-.62, .88], [-.46, .85], [-.29, .78], [-.13, .78], [0, .85]])); // (forehand: how high the top hand is over the ice: low, the stick lies long and flat)
-    yield; const RLB = curve([[-.50, 0], [-.30, -.07], [-.16, -.055], [-.05, .04], [0, .075]]);
-    const TM_ = 1.12; // (on the toe the heel stands up to 24 cm off the ice and takes the whole stick with it: how high the top hand may go, all told)
-    yield; const wP = gs(arr((i) => { const j = Math.min(i, io), t = Math.min(0, ts[i] - V0), q = LK_[1](t); return wSh[i] * (1 - td[i]) * Math.max(1, Math.exp(-(((fs[j] - q[0]) / .42) ** 2) - ((ss[j] - q[1]) / .42) ** 2)); }), .025);
-    yield; for (let i = 0; i < n; i++) { yield;  if (i % 60 == 59) yield; const t = ts[i] - V0, w = wP[i], N9 = NOD[i];
+yield;
+    }
+    function* part10_() {
+TPO = curve(BH ? [[0, .70, 0, .02, .02, .05], [.06, .62, 0, .30, .01, .08], [.14, .52, -.02, .55, 0, .10], [.28, .42, -.03, .66, -.02, .15], [.48, .40, -.02, .52, 0, .15], [.9, .46, 0, 0, 0, .1], [3, .30, 0, 0, 0, .1]] : hot ? [[0, 1.08, .02, -.32, .10, .10], [.06, 1.12, .05, -.64, .05, .10], [.12, 1.14, .09, -.88, .02, .12], [.24, 1.14, .12, -1.04, 0, .15], [.46, 1.08, .10, -.98, 0, .15], [.64, .88, 0, -.60, 0, .1], [.88, .60, 0, -.12, 0, .1], [1.1, .42, 0, 0, 0, .1], [3, .4, 0, 0, 0, .1]] : [[0, .80, 0, 0, .08, .1], [.3, .62, 0, 0, .06, .1], [.8, .5, 0, 0, 0, .1], [3, .5, 0, 0, 0, .1]]);
+yield;
+FL = arr((i) => { const t = ts[i] - V0; return (hot || BH ? (BH ? .060 : lerp(.080, .098, POW)) * (smooth(-.30, -.10, t) * (1 - smooth(-.028, .026, t)) - .26 * smooth(-.005, .03, t) * (1 - smooth(.03, .09, t)) + .08 * smooth(.06, .10, t) * (1 - smooth(.10, .17, t))) : 0) + (fkS[i] && !FKS[fkI[i]].none ? fkS[i] * FQ.bow * (smooth(-.24, -.10, fkT[i]) * (1 - smooth(.10, .165, ts[i] - FKS[fkI[i]].t)) - .25 * smooth(.14, .165, ts[i] - FKS[fkI[i]].t) * (1 - smooth(.19, .25, ts[i] - FKS[fkI[i]].t))) : 0); });
+yield;
+FD = [Math.sin(dirP), -Math.cos(dirP)];
+yield;
+TCK = curve(BH ? [[0, 0, 0, 0, 0, 0, 0, 0], [.035, .56, .07, .84, -.24, .50, .1, .42], [.12, .68, .11, .81, -.42, .44, .2, .42], [.28, .76, .12, .87, -.46, .30, .2, .41], [.50, .72, .04, .96, -.36, .06, .1, .41], [.85, .50, -.14, .90, -.06, .56, 0, .39], [1.3, .46, -.24, .92, .10, .64, 0, .38], [2.4, .46, -.26, .92, .1, .66, 0, .38]] : [[0, 0, 0, 0, 0, 0, 0, 0], [.035, .50, -.28, .84, .26, .52, .3, .50], [.12, .66, -.22, .83, .12, .44, .1, .48], [.26, .76, -.18, .86, -.06, .26, -.1, .46], [.48, .72, -.20, .95, -.12, .04, -.1, .44], [.85, .52, -.25, .91, -.06, .56, 0, .40], [1.3, .46, -.26, .92, 0, .66, 0, .38], [2.4, .46, -.26, .92, .1, .66, 0, .38]]); POSTt = (t, o = []) => { POST(t, o); if (TKW > .01) { const r = TCK(t), w = TKW * (1 - .30 * UPK) * (1 - smooth(.42, .78, t)); if (w > 0) for (let c = 0; c < 7; c++) o[c] = lerp(o[c], r[c], w); } return o; };
+yield;
+u_ = V();
+yield;
+t_ = V();
+yield;
+h_ = V();
+yield;
+e_ = V(); o9 = []; o7 = [];
+S0 = null; Sm = null;
+yield;
+T1_ = BH || hot ? .035 : .16; SL_ = 1; dY = (i) => BH || hot ? fH[i] - dirP : 0;
+yield;
+K1_ = POSTt(T1_).slice();
+yield;
+M1_ = POSTt(T1_ + .012).map((v, c) => (v - K1_[c]) / .012); JO_ = [];
+yield;
+joy = arr((i) => goal ? smooth(JT, JT + .40, ts[i]) : 0);
+yield;
+sad = arr((i) => goal ? 0 : smooth(V1 + .16, V1 + .42, ts[i]) * smooth(V0 + .3, V0 + .5, ts[i]));
+yield;
+fH = arr((i) => goal ? lerp(face_[i], cheS[i], Math.max(joy[i], .85 * smooth(st + .04, st + .46, ts[i]))) : lerp(face_[i], nu[i] - S1 * 1.12, smooth(st + .08, st + .48, ts[i])));
+loc = (i, f, s) => [PX[i] + Math.sin(fH[i]) * f - Math.cos(fH[i]) * s, PZ[i] - Math.cos(fH[i]) * f - Math.sin(fH[i]) * s];
+blade = (u, e, t) => { t.copy(e).addScaledVector(u, -e.dot(u)).normalize().multiplyScalar(Math.sin(LIE)).addScaledVector(u, Math.cos(LIE)); return t; };
+yield;
+hTop = TB((BH) => curve(BH ? [[-.62, .98], [-.40, .98], [-.16, .98], [0, 1.00]] : [[-.62, .88], [-.46, .85], [-.29, .78], [-.13, .78], [0, .85]]));
+yield;
+RLB = curve([[-.50, 0], [-.30, -.07], [-.16, -.055], [-.05, .04], [0, .075]]);
+TM_ = 1.12;
+yield;
+wP = gs(arr((i) => { const j = Math.min(i, io), t = Math.min(0, ts[i] - V0), q = LK_[1](t); return wSh[i] * (1 - td[i]) * Math.max(1, Math.exp(-(((fs[j] - q[0]) / .42) ** 2) - ((ss[j] - q[1]) / .42) ** 2)); }), .025);
+yield;
+    }
+    function* part11_() {
+for (let i = 0; i < n; i++) { yield;  if (i % 60 == 59) yield; const t = ts[i] - V0, w = wP[i], N9 = NOD[i];
       yield; if (t <= 0) { PRE(t, o9); yield; if (fkS[i] > 0) { const q = fkS[i] / (fkS[i] + wsh_(i) * (1 - fkS[i])); PREF[fkI[i]](fkT[i], o8); yield; for (let c = 0; c < 9; c++) o9[c] = lerp(o9[c], o8[c], q); } const g = (q) => lerp(N9[q], o9[q], w); gap[i] = g(2); yield; for (let q = 0; q < 5; q++) TK_[q][i] = g(q + 3);
         let [tx, tz] = loc(i, g(0), g(1)); const X = pk[0][i], Z = pk[2][i], f_ = flip[i] * (1 - w) + w * (bhAt(i) ? -1 : 1); // top hand to puck, over the ice
         h_.set(X - tx, 0, Z - tz); let D_ = h_.length(); h_.divideScalar(D_); const cup_ = (1 - w) * (1 - td[i]), be = g(8) - (.30 + .20 * QK[i]) * flip[Math.min(io, i + 2)] * cup_, bu = (lerp(.20, .30, smooth(.2, .8, -g(8)) * lerp(td[i], 1, w)) + roll9[i] * cup_ + w * lerp(.4, 1, POW) * RLB(fkS[i] > .5 ? fkT[i] : t)[0]) * STK / .88; // where on the blade the puck lies
@@ -854,27 +1200,57 @@ const fo_ = []; yield; for (let i = 0; i < n; i++) { yield;  const w = WD[i], q 
         q[3] += dY(i); yield; if (joy[i] > 0) { JS(ts[i] - JT, JO_); yield; for (let c = 0; c < 7; c++) q[c] = lerp(q[c], JO_[c], joy[i]); JC(ts[i] - JT, JO_); }
         TPO(t, o9); yield; for (let c = 0; c < 5; c++) TK_[c][i] = lerp(joy[i] > 0 ? lerp(o9[c], JO_[c], joy[i]) : o9[c], [.16, 0, 0, 0, .1][c], sad[i]); gap[i] = lerp(q[6], .34, goal ? 0 : smooth(st, tB + .12, ts[i])); let [tx, tz] = loc(i, q[0], q[1]); { const k = LS * Math.sin(KAP[i]) * clamp((q[2] - hY[i]) / .45, goal ? .95 : .75, 1.75) * .95; tx -= Math.sin(nu[i]) * k; tz += Math.cos(nu[i]) * k; } const A = fH[i] - q[3], ce = Math.cos(q[4]); u_.set(-Math.sin(A) * ce, Math.sin(q[4]), Math.cos(A) * ce); const B_ = A - q[5]; e_.set(Math.sin(B_), 0, -Math.cos(B_)); if (Math.abs(q[4]) > .9) e_.y = 0; blade(u_, e_, t_);
         TP[0][i] = tx; TP[1][i] = q[2]; TP[2][i] = tz; HL[0][i] = tx - u_.x * LEN; HL[1][i] = q[2] - u_.y * LEN; HL[2][i] = tz - u_.z * LEN; TO[0][i] = t_.x; TO[1][i] = t_.y; TO[2][i] = t_.z; const lo = Math.min(HL[1][i], HL[1][i] + t_.y * BLD); if (lo < .004) { TP[1][i] += .004 - lo; HL[1][i] += .004 - lo; } } }
-    yield;
-    // softened where it is allowed to be: the top hand; the blade stays with the puck
-    yield; { const kill = (a, s0, s1) => { const r = a.map((v, i) => v - Bpos(i, a)), p = gs(r, s0), q = gs(r, s1); for (let i = 0; i < n; i++) a[i] = lerp(p[i], q[i], smooth(V0 - .04, V0 + .04, ts[i])) + Bpos(i, a); }; const Bpos = (i, a) => a === TP[0] || a === HL[0] ? PX[i] : a === TP[2] || a === HL[2] ? PZ[i] : 0; yield; for (const a of TP) { yield;  const c0 = a.slice(); const r = c0.map((v, i) => v - Bpos(i, a)), p = gs(r, .030), q = gs(r, .020); yield; for (let i = 0; i < n; i++) a[i] = lerp(p[i], q[i], smooth(V0 - .10, V0 - .02, ts[i])) + Bpos(i, a); } yield; for (const a of HL) { yield;  const c0 = a.slice(); const r = c0.map((v, i) => v - Bpos(i, a)), p = gs(r, .016); yield; for (let i = 0; i < n; i++) a[i] = lerp(c0[i], p[i], smooth(V0 - .10, V0 - .01, ts[i])) + Bpos(i, a) * smooth(V0 - .10, V0 - .01, ts[i]) * 1; } yield; for (const a of TO) { const p = gs(a, .020); a.set(p); } yield; for (const a of TK_) a.set(gs(a, .035)); yield; gap.set(gs(gap, .04));
-      yield; const dy = arr((i) => { u_.set(TP[0][i] - HL[0][i], TP[1][i] - HL[1][i], TP[2][i] - HL[2][i]).normalize(); const hy_ = TP[1][i] - u_.y * LEN, k = Math.min(0, TO[1][i] * BLD); return HL[1][i] + k - (hy_ + k); }); yield; const dq = gs(dy, .014); yield; for (let i = 0; i < n; i++) TP[1][i] += dq[i]; } // (the shaft is stiff: hands up or down by what the blade would be off the ice)
-    yield;
-    yield; { // hands and blade as one: every row the smoothest that still does its work, relative to his hips. The blade stays with the puck until it goes, the shaft keeps its length; the shot is one sweep, from the loading to the finish
+yield;
+yield;
+    }
+    function* part12_() {
+{ const kill = (a, s0, s1) => { const r = a.map((v, i) => v - Bpos(i, a)), p = gs(r, s0), q = gs(r, s1); for (let i = 0; i < n; i++) a[i] = lerp(p[i], q[i], smooth(V0 - .04, V0 + .04, ts[i])) + Bpos(i, a); }; const Bpos = (i, a) => a === TP[0] || a === HL[0] ? PX[i] : a === TP[2] || a === HL[2] ? PZ[i] : 0; yield; for (const a of TP) { yield;  const c0 = a.slice(); const r = c0.map((v, i) => v - Bpos(i, a)), p = gs(r, .030), q = gs(r, .020); yield; for (let i = 0; i < n; i++) a[i] = lerp(p[i], q[i], smooth(V0 - .10, V0 - .02, ts[i])) + Bpos(i, a); } yield; for (const a of HL) { yield;  const c0 = a.slice(); const r = c0.map((v, i) => v - Bpos(i, a)), p = gs(r, .016); yield; for (let i = 0; i < n; i++) a[i] = lerp(c0[i], p[i], smooth(V0 - .10, V0 - .01, ts[i])) + Bpos(i, a) * smooth(V0 - .10, V0 - .01, ts[i]) * 1; } yield; for (const a of TO) { const p = gs(a, .020); a.set(p); } yield; for (const a of TK_) a.set(gs(a, .035)); yield; gap.set(gs(gap, .04));
+      yield; const dy = arr((i) => { u_.set(TP[0][i] - HL[0][i], TP[1][i] - HL[1][i], TP[2][i] - HL[2][i]).normalize(); const hy_ = TP[1][i] - u_.y * LEN, k = Math.min(0, TO[1][i] * BLD); return HL[1][i] + k - (hy_ + k); }); yield; const dq = gs(dy, .014); yield; for (let i = 0; i < n; i++) TP[1][i] += dq[i]; }
+yield;
+yield;
+{ // hands and blade as one: every row the smoothest that still does its work, relative to his hips. The blade stays with the puck until it goes, the shaft keeps its length; the shot is one sweep, from the loading to the finish
       const rel = (a, P_) => P_ ? a.map((v, i) => v - P_[i]) : a.slice(), lg = (K) => { const c = curve(K); return arr((i) => 10 ** c(ts[i] - V0)[0]); };
       yield; const wH = lg([[-9, 3.3], [-.10, 3.3], [-.02, 3.0], [.004, 2.0], [.03, -1.0], [.10, -.7], [.24, .2], [.5, .3], [9, .3]]); yield; const wT = lg([[-9, .1], [-.45, .1], [-.30, .1], [-.10, -.1], [-.02, -.7], [.06, -.9], [.20, 0], [.5, .3], [9, .3]]); yield; const D_ = [rel(HL[0], PX), rel(HL[1]), rel(HL[2], PZ), rel(TP[0], PX), rel(TP[1]), rel(TP[2], PZ)]; let Q_ = null;
       yield; for (let r = 0; r < 7; r++) { Q_ = yield* sweepBy(D_, [wH, wH, wH, wT, wT, wT], [8e-6, 8e-6, 8e-6, 4e-5, 4e-5, 4e-5], LEN, Q_); yield; }
       yield; for (let i = 0; i < n; i++) { yield;  for (let c = 0; c < 3; c++) { const o = c == 1 ? 0 : (c ? PZ : PX)[i]; HL[c][i] = Q_[c][i] + o; TP[c][i] = Q_[c + 3][i] + o; } u_.set(TP[0][i] - HL[0][i], TP[1][i] - HL[1][i], TP[2][i] - HL[2][i]).normalize(); TP[0][i] = HL[0][i] + u_.x * LEN; TP[1][i] = HL[1][i] + u_.y * LEN; TP[2][i] = HL[2][i] + u_.z * LEN; }
       yield; const wO = lg([[-9, 1], [-.40, .8], [-.14, .3], [-.02, -.6], [.10, -.6], [.24, .3], [9, .3]]); yield; const wG = lg([[-9, 0], [-.14, -.6], [.10, -1], [.3, 0], [9, 0]]); yield; const O_ = yield* sweepBy([TO[0], TO[1], TO[2], gap], [wO, wO, wO, wG], [8e-6, 8e-6, 8e-6, 2e-5]); yield; for (let c = 0; c < 3; c++) TO[c].set(O_[c]); yield; gap.set(O_[3]); yield; }
-    yield; { const up = arr((i) => { u_.set(TP[0][i] - HL[0][i], TP[1][i] - HL[1][i], TP[2][i] - HL[2][i]).normalize(); blade(u_, e_.set(TO[0][i], TO[1][i], TO[2][i]), t_); return Math.max(0, .003 - Math.min(HL[1][i], HL[1][i] + t_.y * BLD)); }); yield; const q = gs(peak(up, 2), .022); yield; for (let i = 0; i < n; i++) { HL[1][i] += q[i]; TP[1][i] += q[i]; } } // (never through the ice)
-    yield;
-    yield; { const la = arr((i) => { const X = TP[0][i] - PX[i], Z = TP[2][i] - PZ[i], A = fH[i], f = X * Math.sin(A) - Z * Math.cos(A), s = Math.abs(X * Math.cos(A) + Z * Math.sin(A)); return Math.max(0, lerp(.31, .37, wSh[i]) * Math.sqrt(Math.max(lerp(.0, .1, wSh[i]), 1 - (s / lerp(.44, .62, wSh[i])) ** 2)) - f); }); yield; const k = gs(peak(la, 5), .06); yield; for (let i = 0; i < n; i++) { yield;  const x = Math.sin(fH[i]) * k[i], z = Math.cos(fH[i]) * k[i], w = smooth(V0 + .14, V0 + .40, ts[i]); PX[i] -= x; PZ[i] += z; yield; for (const L of legs_) { L.x[i] -= x * w; L.z[i] += z * w; } } } // (after the shot his feet come along)
-    // ---- the chest: from the key pose, then as much more as the arms need (the body gives way, not the arms)
-    yield; const NX = [0, 1, 2, 3, 4, 5].map(() => new Float64Array(n)); yield; const SR = V(); yield; const SL = V(); yield; const Nk = V(); yield; const N0 = V(); yield; const ax = V(); yield; const ax0 = V(); yield; const P = V(); yield; const gT = V(); yield; const gL = V(); yield; const w_ = V(), REA = UA + FA + .085 * SZ;
-    yield; const trunkYaw = gs(arr((i) => lerp(face_[i] - TK_[2][i] + (-.17 * pu_[i]) * (1 - wSh[i]), cheS[i], smooth(st + .06, st + .40, ts[i]))), .03); yield; const fakeS = gs(arr((i) => clamp(ss[Math.min(io, Math.max(0, i - 5))] * .10 - .03, -.09, .11) * (1 - wSh[i])), .03);
-    yield; const FX = [0, 1, 2].map(() => new Float64Array(n)); // (the fist stays within his reach)
-    yield; const JFs = [0, 1, 2].map((c) => goal ? gs(arr((i) => JF(ts[i] - JT)[c]), PMP_) : null); // (a fist has weight: no faster than an arm can throw it)
-    const low = (i, o) => { o.set(TP[0][i], TP[1][i], TP[2][i]).addScaledVector(u_, -gap[i]); if (FL[i]) { const k = FL[i] * Math.sin(Math.PI * clamp(gap[i] / LEN, 0, 1)); o.x += FD[0] * k; o.z += FD[1] * k; } if (joy[i] > 0) { const A = cheS[i], k = joy[i], f = JFs[0][i], l = JFs[1][i], y_f = JFs[2][i]; h_.set(PX[i] + Math.sin(A) * f - Math.cos(A) * l, hY[i] + y_f, PZ[i] - Math.cos(A) * f - Math.sin(A) * l); o.lerp(h_, k); o.x += (-Math.cos(A) * .10 + Math.sin(A) * .10) * Math.sin(Math.PI * k); o.z += (-Math.sin(A) * .10 - Math.cos(A) * .10) * Math.sin(Math.PI * k); o.x += FX[0][i]; o.y += FX[1][i]; o.z += FX[2][i]; } return o; }; // (after a goal the low hand leaves the stick: a fist in the air)
-    const room = (i, turns, back, turn) => { // both hands within reach and none too near; no hand inside him
+yield;
+{ const up = arr((i) => { u_.set(TP[0][i] - HL[0][i], TP[1][i] - HL[1][i], TP[2][i] - HL[2][i]).normalize(); blade(u_, e_.set(TO[0][i], TO[1][i], TO[2][i]), t_); return Math.max(0, .003 - Math.min(HL[1][i], HL[1][i] + t_.y * BLD)); }); yield; const q = gs(peak(up, 2), .022); yield; for (let i = 0; i < n; i++) { HL[1][i] += q[i]; TP[1][i] += q[i]; } }
+yield;
+yield;
+{ const la = arr((i) => { const X = TP[0][i] - PX[i], Z = TP[2][i] - PZ[i], A = fH[i], f = X * Math.sin(A) - Z * Math.cos(A), s = Math.abs(X * Math.cos(A) + Z * Math.sin(A)); return Math.max(0, lerp(.31, .37, wSh[i]) * Math.sqrt(Math.max(lerp(.0, .1, wSh[i]), 1 - (s / lerp(.44, .62, wSh[i])) ** 2)) - f); }); yield; const k = gs(peak(la, 5), .06); yield; for (let i = 0; i < n; i++) { yield;  const x = Math.sin(fH[i]) * k[i], z = Math.cos(fH[i]) * k[i], w = smooth(V0 + .14, V0 + .40, ts[i]); PX[i] -= x; PZ[i] += z; yield; for (const L of legs_) { L.x[i] -= x * w; L.z[i] += z * w; } } }
+yield;
+NX = [0, 1, 2, 3, 4, 5].map(() => new Float64Array(n));
+yield;
+SR = V();
+yield;
+SL = V();
+yield;
+Nk = V();
+yield;
+N0 = V();
+yield;
+ax = V();
+yield;
+ax0 = V();
+yield;
+P = V();
+yield;
+gT = V();
+yield;
+gL = V();
+yield;
+w_ = V(); REA = UA + FA + .085 * SZ;
+yield;
+trunkYaw = gs(arr((i) => lerp(face_[i] - TK_[2][i] + (-.17 * pu_[i]) * (1 - wSh[i]), cheS[i], smooth(st + .06, st + .40, ts[i]))), .03);
+yield;
+fakeS = gs(arr((i) => clamp(ss[Math.min(io, Math.max(0, i - 5))] * .10 - .03, -.09, .11) * (1 - wSh[i])), .03);
+yield;
+FX = [0, 1, 2].map(() => new Float64Array(n));
+yield;
+JFs = [0, 1, 2].map((c) => goal ? gs(arr((i) => JF(ts[i] - JT)[c]), PMP_) : null);
+low = (i, o) => { o.set(TP[0][i], TP[1][i], TP[2][i]).addScaledVector(u_, -gap[i]); if (FL[i]) { const k = FL[i] * Math.sin(Math.PI * clamp(gap[i] / LEN, 0, 1)); o.x += FD[0] * k; o.z += FD[1] * k; } if (joy[i] > 0) { const A = cheS[i], k = joy[i], f = JFs[0][i], l = JFs[1][i], y_f = JFs[2][i]; h_.set(PX[i] + Math.sin(A) * f - Math.cos(A) * l, hY[i] + y_f, PZ[i] - Math.cos(A) * f - Math.sin(A) * l); o.lerp(h_, k); o.x += (-Math.cos(A) * .10 + Math.sin(A) * .10) * Math.sin(Math.PI * k); o.z += (-Math.sin(A) * .10 - Math.cos(A) * .10) * Math.sin(Math.PI * k); o.x += FX[0][i]; o.y += FX[1][i]; o.z += FX[2][i]; } return o; };
+room = (i, turns, back, turn) => { // both hands within reach and none too near; no hand inside him
       u_.set(TP[0][i] - HL[0][i], TP[1][i] - HL[1][i], TP[2][i] - HL[2][i]).normalize(); gT.set(TP[0][i], TP[1][i], TP[2][i]); low(i, gL);
       for (let k = 0; k < turns; k++) { SR.copy(Nk).addScaledVector(ax, SHO); SL.copy(Nk).addScaledVector(ax, -SHO);
         for (const [s, g, lo, hi] of [[SR, gT, lerp(lerp(.55, .50, wSh[i]), .34, joy[i]), REA * lerp(.93, .87, stop[i])], [SL, gL, lerp(.545, .27, joy[i]), REA * lerp(.92, .88, stop[i])]]) { w_.subVectors(g, s); const l = w_.length() || 1e-3; if (l > hi) s.addScaledVector(w_, (l - hi) / l * .8); else if (l < lo) s.addScaledVector(w_, (l - lo) / l * .8); }
@@ -882,31 +1258,70 @@ const fo_ = []; yield; for (let i = 0; i < n; i++) { yield;  const w = WD[i], q 
         for (const g of [gT, gL]) { a.subVectors(Nk, P); const L2 = a.lengthSq(), u = clamp(b.subVectors(g, P).dot(a) / L2, 0, 1.15); b.addScaledVector(a, -u); const l = b.length() || 1e-3; if (l < lerp(.325, .22, joy[i])) Nk.addScaledVector(b, (l - lerp(.325, .22, joy[i])) / l * .7 / Math.max(.4, u) * smooth(.02, .3, u)); }
         Nk.sub(P).lerp(N0, back).setLength(LS); { const up = clamp(Nk.y / LS, .42, 1); if (Nk.y / LS < .42) { b.set(Nk.x, 0, Nk.z).setLength(LS * Math.sqrt(1 - up * up)); Nk.set(b.x, up * LS, b.z); } } Nk.add(P); ax.lerp(ax0, turn).normalize(); }
       Nk.sub(P); NX[0][i] = Nk.x; NX[1][i] = Nk.y; NX[2][i] = Nk.z; NX[3][i] = ax.x; NX[4][i] = ax.y; NX[5][i] = ax.z; };
-    yield; const wT = gs(arr((i) => Math.max(SH ? Math.max(.6 * td[i], smooth(V0 - .58, V0 - .40, ts[i])) : .6 * td[i], fkS[i]) * (1 - smooth(st + .04, st + .34, ts[i]))), .03); yield; const n_ = V(); yield; const r_ = V(); yield; const c_ = V();
-    yield; for (let i = 0; i < n; i++) { yield;  P.set(PX[i], hY[i], PZ[i]); const A = trunkYaw[i], ph = TK_[0][i], ro = TK_[1][i] + fakeS[i], ka = TK_[3][i] + fakeS[i] * .8;
+yield;
+wT = gs(arr((i) => Math.max(SH ? Math.max(.6 * td[i], smooth(V0 - .58, V0 - .40, ts[i])) : .6 * td[i], fkS[i]) * (1 - smooth(st + .04, st + .34, ts[i]))), .03);
+yield;
+n_ = V();
+yield;
+r_ = V();
+yield;
+c_ = V();
+yield;
+for (let i = 0; i < n; i++) { yield;  P.set(PX[i], hY[i], PZ[i]); const A = trunkYaw[i], ph = TK_[0][i], ro = TK_[1][i] + fakeS[i], ka = TK_[3][i] + fakeS[i] * .8;
       N0.set(Math.sin(A) * Math.sin(ph) - Math.cos(A) * Math.sin(ro) + Math.cos(nu[i]) * Math.sin(leanA[i]) * .45 - Math.sin(nu[i]) * Math.sin(KAP[i]), Math.cos(ph) * Math.cos(ro), -Math.cos(A) * Math.sin(ph) - Math.sin(A) * Math.sin(ro) + Math.sin(nu[i]) * Math.sin(leanA[i]) * .45 + Math.cos(nu[i]) * Math.sin(KAP[i])).normalize().multiplyScalar(LS); ax0.set(Math.cos(A) * Math.cos(ka), Math.sin(ka), Math.sin(A) * Math.cos(ka));
       if (wT[i] > .001) { const D = face_[i], tw = TK_[2][i], sD = Math.sin(D), cD = Math.cos(D), kk = Math.sin(leanA[i]) * .3; r_.set(cD, 0, sD); n_.set(sD * Math.sin(ph) - cD * (Math.sin(ro) - kk), Math.cos(ph) * Math.cos(ro), -cD * Math.sin(ph) - sD * (Math.sin(ro) - kk)).normalize(); r_.addScaledVector(n_, -r_.dot(n_)).normalize(); c_.crossVectors(n_, r_); r_.multiplyScalar(Math.cos(tw)).addScaledVector(c_, Math.sin(tw)); r_.y += Math.sin(ka) * .8; r_.normalize(); ax0.lerp(r_, wT[i]).normalize(); N0.lerp(n_.multiplyScalar(LS), wT[i]).setLength(LS); }
       Nk.copy(N0).add(P); ax.copy(ax0);
       room(i, 10, .10, .16); if (i % 30 == 29) yield; }
-    yield; for (const a of NX) a.set(gs(a, 0.09)); yield; // (twice, softened in between: he gives way early and slowly, his chest never whips round a hand)
-    yield; for (let i = 0; i < n; i++) { P.set(PX[i], hY[i], PZ[i]); N0.set(NX[0][i], NX[1][i], NX[2][i]); ax0.set(NX[3][i], NX[4][i], NX[5][i]).normalize(); Nk.copy(N0).add(P); ax.copy(ax0); room(i, 5, .05, .08); if (i % 40 == 39) yield; }
-    yield; for (const a of NX) a.set(gs(a, 0.09)); yield;
-    yield; for (let i = 0; i < n; i++) { P.set(PX[i], hY[i], PZ[i]); N0.set(NX[0][i], NX[1][i], NX[2][i]); ax0.set(NX[3][i], NX[4][i], NX[5][i]).normalize(); Nk.copy(N0).add(P); ax.copy(ax0); room(i, 6, .03, .05); if (i % 40 == 39) yield; }
-    yield; for (const a of NX) a.set(gs(a, 0.032));
-    const CH = { w: .36, q: -.38, t: .24, yw: .24, dq: -.14 }; // (wide, quick, in tight: lean; turn; the shoulder on that side drops)
-    // the life of a stride in his chest, put on last (the smoothing above would iron it out): down into the push and up out of it, over the leg he glides on, the shoulders against the hips
-    yield; const SB = (BH ? curve([[-.62, 0, 0, 0, 0], [-.36, .14, .05, -.14, -.24], [-.20, .20, .07, -.12, -.28], [-.07, .14, .05, .02, -.08], [.04, lerp(.16, .12, UPK), .0, .10, lerp(.02, .10, UPK)], [.15, lerp(.20, .06, UPK), .04, .20, lerp(0, .18, UPK)], [.32, lerp(.18, -.04, UPK), .06, .24, lerp(0, .16, UPK)], [.58, 0, 0, 0, 0], [9, 0, 0, 0, 0]]) : hot ? curve([[-.62, 0, 0, 0, 0], [-.34, .00, .12, .10, .20], [-.20, -.02, .13, .12, .20], [-.07, .09, .03, -.08, .05], [.04, lerp(.20, .12, UPK), -.08, lerp(-.10, -.30, UPK), lerp(-.20, -.06, UPK)], [.15, lerp(.10, .02, UPK), lerp(-.20, -.14, UPK), lerp(.05, -.38, UPK), lerp(-.30, -.08, UPK)], [.32, lerp(.06, -.06, UPK), lerp(-.20, -.13, UPK), lerp(.05, -.34, UPK), lerp(-.28, -.06, UPK)], [.58, 0, 0, 0, 0], [9, 0, 0, 0, 0]]) : () => [0, 0, 0, 0]), sb_ = []; yield; const SBA = [0, 1, 2, 3].map(() => new Float64Array(n)); yield; for (let i = 0; i < n; i++) { yield;  const q = SB(ts[i] - V0, sb_), k = (1 - joy[i]) * (1 - stop[i]) * (1 - td[i]) * (ts[i] < V0 ? 1 - DRG : 1); yield; for (let c = 0; c < 4; c++) SBA[c][i] = q[c] * k * SBK; } yield; for (const a of SBA) a.set(gs(a, .022));
-    yield; for (let i = 0; i < n; i++) { yield;  const j = Math.max(0, i - 3), w = 1 - wSh[i], nd = nod_[j] * w * .10, tw = tw_[j] * w; const q_ = QK[i] * (DR[i] + .72 * Math.max(0, -DR[i]) - .45 * (1 - smooth(.20, .62, ss[Math.min(i, io)])) * Math.max(0, DR[i])), ln = CH.w * Math.max(-.6, WD[Math.min(n - 1, i + 2)]) + CH.q * q_ + CH.t * TKL[i] + SBA[1][i] + (PL[i] ? FP.ln * FKS[plI[i]].go * PL[i] : 0), yw_ = CH.yw * (WD[i] > 0 ? 1 : -1.4) * WD[i] - QK[i] * (.26 * Math.max(0, DR[i]) + .20 * Math.max(0, -DR[i])) + SBA[2][i] + (PL[i] ? FP.cy * FKS[plI[i]].go * PL[i] : 0) + .10 * TKL[i], dr_ = (WD[i] > 0 ? .16 : .07) * WD[i] + CH.dq * q_ + SBA[3][i], fw_ = .05 * FST[i] + SBA[0][i]; const se = (sel_[Math.min(n - 1, i + 2)] * 1.0 + .45 * wid_[i]) * w * (1 - td[i]) * (1 - .8 * QK[i]), br = held[i] * (.022 * W4(ts[i]) - .030 * Math.abs(W1(ts[i])) + .02); if (Math.abs(nd) + Math.abs(tw) + Math.abs(se) + Math.abs(br) + Math.abs(ln) + Math.abs(yw_) + Math.abs(fw_) < 1e-3) continue; const A = trunkYaw[i]; a.set(NX[0][i], NX[1][i], NX[2][i]); const l = a.length(); a.x += (Math.sin(A) * nd - Math.cos(A) * tw * .055) * l; a.z += (-Math.cos(A) * nd - Math.sin(A) * tw * .055) * l; a.x -= Math.cos(A) * se * .13 * l; a.z -= Math.sin(A) * se * .13 * l; a.x += Math.sin(A) * br * l; a.z -= Math.cos(A) * br * l; a.x -= Math.cos(A) * ln * l; a.z -= Math.sin(A) * ln * l; a.x += Math.sin(A) * fw_ * l; a.z -= Math.cos(A) * fw_ * l; a.y -= nd * l * .7; a.setLength(l); NX[0][i] = a.x; NX[1][i] = a.y; NX[2][i] = a.z;
+yield;
+for (const a of NX) a.set(gs(a, 0.09));
+yield;
+yield;
+for (let i = 0; i < n; i++) { P.set(PX[i], hY[i], PZ[i]); N0.set(NX[0][i], NX[1][i], NX[2][i]); ax0.set(NX[3][i], NX[4][i], NX[5][i]).normalize(); Nk.copy(N0).add(P); ax.copy(ax0); room(i, 5, .05, .08); if (i % 40 == 39) yield; }
+yield;
+for (const a of NX) a.set(gs(a, 0.09));
+yield;
+yield;
+    }
+    function* part13_() {
+for (let i = 0; i < n; i++) { P.set(PX[i], hY[i], PZ[i]); N0.set(NX[0][i], NX[1][i], NX[2][i]); ax0.set(NX[3][i], NX[4][i], NX[5][i]).normalize(); Nk.copy(N0).add(P); ax.copy(ax0); room(i, 6, .03, .05); if (i % 40 == 39) yield; }
+yield;
+for (const a of NX) a.set(gs(a, 0.032));
+CH = { w: .36, q: -.38, t: .24, yw: .24, dq: -.14 };
+yield;
+SB = BH ? curve([[-.62, 0, 0, 0, 0], [-.36, .14, .05, -.14, -.24], [-.20, .20, .07, -.12, -.28], [-.07, .14, .05, .02, -.08], [.04, lerp(.16, .12, UPK), .0, .10, lerp(.02, .10, UPK)], [.15, lerp(.20, .06, UPK), .04, .20, lerp(0, .18, UPK)], [.32, lerp(.18, -.04, UPK), .06, .24, lerp(0, .16, UPK)], [.58, 0, 0, 0, 0], [9, 0, 0, 0, 0]]) : hot ? curve([[-.62, 0, 0, 0, 0], [-.34, .00, .12, .10, .20], [-.20, -.02, .13, .12, .20], [-.07, .09, .03, -.08, .05], [.04, lerp(.20, .12, UPK), -.08, lerp(-.10, -.30, UPK), lerp(-.20, -.06, UPK)], [.15, lerp(.10, .02, UPK), lerp(-.20, -.14, UPK), lerp(.05, -.38, UPK), lerp(-.30, -.08, UPK)], [.32, lerp(.06, -.06, UPK), lerp(-.20, -.13, UPK), lerp(.05, -.34, UPK), lerp(-.28, -.06, UPK)], [.58, 0, 0, 0, 0], [9, 0, 0, 0, 0]]) : () => [0, 0, 0, 0]; sb_ = [];
+yield;
+SBA = [0, 1, 2, 3].map(() => new Float64Array(n));
+yield;
+for (let i = 0; i < n; i++) { yield;  const q = SB(ts[i] - V0, sb_), k = (1 - joy[i]) * (1 - stop[i]) * (1 - td[i]) * (ts[i] < V0 ? 1 - DRG : 1); yield; for (let c = 0; c < 4; c++) SBA[c][i] = q[c] * k * SBK; }
+yield;
+for (const a of SBA) a.set(gs(a, .022));
+yield;
+for (let i = 0; i < n; i++) { yield;  const j = Math.max(0, i - 3), w = 1 - wSh[i], nd = nod_[j] * w * .10, tw = tw_[j] * w; const q_ = QK[i] * (DR[i] + .72 * Math.max(0, -DR[i]) - .45 * (1 - smooth(.20, .62, ss[Math.min(i, io)])) * Math.max(0, DR[i])), ln = CH.w * Math.max(-.6, WD[Math.min(n - 1, i + 2)]) + CH.q * q_ + CH.t * TKL[i] + SBA[1][i] + (PL[i] ? FP.ln * FKS[plI[i]].go * PL[i] : 0), yw_ = CH.yw * (WD[i] > 0 ? 1 : -1.4) * WD[i] - QK[i] * (.26 * Math.max(0, DR[i]) + .20 * Math.max(0, -DR[i])) + SBA[2][i] + (PL[i] ? FP.cy * FKS[plI[i]].go * PL[i] : 0) + .10 * TKL[i], dr_ = (WD[i] > 0 ? .16 : .07) * WD[i] + CH.dq * q_ + SBA[3][i], fw_ = .05 * FST[i] + SBA[0][i]; const se = (sel_[Math.min(n - 1, i + 2)] * 1.0 + .45 * wid_[i]) * w * (1 - td[i]) * (1 - .8 * QK[i]), br = held[i] * (.022 * W4(ts[i]) - .030 * Math.abs(W1(ts[i])) + .02); if (Math.abs(nd) + Math.abs(tw) + Math.abs(se) + Math.abs(br) + Math.abs(ln) + Math.abs(yw_) + Math.abs(fw_) < 1e-3) continue; const A = trunkYaw[i]; a.set(NX[0][i], NX[1][i], NX[2][i]); const l = a.length(); a.x += (Math.sin(A) * nd - Math.cos(A) * tw * .055) * l; a.z += (-Math.cos(A) * nd - Math.sin(A) * tw * .055) * l; a.x -= Math.cos(A) * se * .13 * l; a.z -= Math.sin(A) * se * .13 * l; a.x += Math.sin(A) * br * l; a.z -= Math.cos(A) * br * l; a.x -= Math.cos(A) * ln * l; a.z -= Math.sin(A) * ln * l; a.x += Math.sin(A) * fw_ * l; a.z -= Math.cos(A) * fw_ * l; a.y -= nd * l * .7; a.setLength(l); NX[0][i] = a.x; NX[1][i] = a.y; NX[2][i] = a.z;
       b.set(NX[3][i], NX[4][i], NX[5][i]); c.crossVectors(a, b).normalize(); b.addScaledVector(c, .22 * tw + .16 * se + yw_); b.y += .07 * tw + .05 * se + dr_; b.normalize(); NX[3][i] = b.x; NX[4][i] = b.y; NX[5][i] = b.z; }
-    yield; if (goal) { for (let i = io; i < n; i++) if (joy[i] > 0) { u_.set(TP[0][i] - HL[0][i], TP[1][i] - HL[1][i], TP[2][i] - HL[2][i]).normalize(); yield; low(i, gL); yield; SL.set(NX[0][i] + PX[i] - NX[3][i] * SHO, NX[1][i] + hY[i] - NX[4][i] * SHO, NX[2][i] + PZ[i] - NX[5][i] * SHO).sub(gL); yield; const l = SL.length(); yield; const k = Math.max(0, l - .555) / l * smooth(0, .30, joy[i]); FX[0][i] = SL.x * k; FX[1][i] = SL.y * k; FX[2][i] = SL.z * k; } yield; for (const a of FX) a.set(gs(a, .03)); }
-    // ---- elbows: out, down and back; up when the top hand is high; never into him
-    yield; const KT_ = [6, 1.1, 0, 1.1, 6], ELB = .030; yield; const WR_ = V(); // (what it costs to turn on by one place, by two)
-    yield; const PO = [0, 1, 2, 3, 4, 5].map(() => new Float64Array(n)); yield; const E = V(); yield; const best = V(); yield; const cand = V(); yield; const pref = V(); yield; const p1 = V(); yield; const p2 = V();
-    const frame = (i) => { const p = man, A = yP[i]; p.so = 1 - smooth(V0 + .10, V0 + .30, ts[i]); p.P.set(PX[i], hY[i], PZ[i]); p.N.set(NX[0][i], NX[1][i], NX[2][i]).add(p.P); p.pu.subVectors(p.N, p.P).normalize(); p.cu.copy(p.pu); p.pu.lerp(Y, .10).normalize(); p.ax.set(NX[3][i], NX[4][i], NX[5][i]).addScaledVector(p.cu, -(NX[3][i] * p.cu.x + NX[4][i] * p.cu.y + NX[5][i] * p.cu.z)).normalize(); p.Tw.crossVectors(p.cu, p.ax).normalize(); { const r = -.14 * pu_[i] * (1 - wSh[i]) - leanA[i] * .5; p.X.set(Math.cos(A) * Math.cos(r), Math.sin(r), Math.sin(A) * Math.cos(r)); } p.tall = 0;
+yield;
+if (goal) { for (let i = io; i < n; i++) if (joy[i] > 0) { u_.set(TP[0][i] - HL[0][i], TP[1][i] - HL[1][i], TP[2][i] - HL[2][i]).normalize(); yield; low(i, gL); yield; SL.set(NX[0][i] + PX[i] - NX[3][i] * SHO, NX[1][i] + hY[i] - NX[4][i] * SHO, NX[2][i] + PZ[i] - NX[5][i] * SHO).sub(gL); yield; const l = SL.length(); yield; const k = Math.max(0, l - .555) / l * smooth(0, .30, joy[i]); FX[0][i] = SL.x * k; FX[1][i] = SL.y * k; FX[2][i] = SL.z * k; } yield; for (const a of FX) a.set(gs(a, .03)); }
+yield;
+KT_ = [6, 1.1, 0, 1.1, 6]; ELB = .030;
+yield;
+WR_ = V();
+yield;
+PO = [0, 1, 2, 3, 4, 5].map(() => new Float64Array(n));
+yield;
+E = V();
+yield;
+best = V();
+yield;
+cand = V();
+yield;
+pref = V();
+yield;
+p1 = V();
+yield;
+p2 = V();
+frame = (i) => { const p = man, A = yP[i]; p.so = 1 - smooth(V0 + .10, V0 + .30, ts[i]); p.P.set(PX[i], hY[i], PZ[i]); p.N.set(NX[0][i], NX[1][i], NX[2][i]).add(p.P); p.pu.subVectors(p.N, p.P).normalize(); p.cu.copy(p.pu); p.pu.lerp(Y, .10).normalize(); p.ax.set(NX[3][i], NX[4][i], NX[5][i]).addScaledVector(p.cu, -(NX[3][i] * p.cu.x + NX[4][i] * p.cu.y + NX[5][i] * p.cu.z)).normalize(); p.Tw.crossVectors(p.cu, p.ax).normalize(); { const r = -.14 * pu_[i] * (1 - wSh[i]) - leanA[i] * .5; p.X.set(Math.cos(A) * Math.cos(r), Math.sin(r), Math.sin(A) * Math.cos(r)); } p.tall = 0;
       u_.set(TP[0][i] - HL[0][i], TP[1][i] - HL[1][i], TP[2][i] - HL[2][i]).normalize(); gT.set(TP[0][i], TP[1][i], TP[2][i]); low(i, gL); };
-    // Which way each elbow bends, for the whole replay at once: every picture has a ring of places it could be, every place has its price (through his body, above the shoulder, away from where an elbow likes to be), and so
-    // has turning on from one picture to the next. The cheapest way through all of them has no flips in it, and no lag. The ring is carried along with the arm, so its zero never jumps.
-    yield; const ga = grips(S_, nm, G), ELBOWS = function* (wr) { const NA = wr ? 32 : 18, TA = Math.PI * 2 / NA, cs_ = Array.from({ length: NA }, (_, q) => [Math.cos(q * TA), Math.sin(q * TA)]), e1 = V(), e2 = V();
+yield;
+ga = grips(S_, nm, G); ELBOWS = function* (wr) { const NA = wr ? 32 : 18, TA = Math.PI * 2 / NA, cs_ = Array.from({ length: NA }, (_, q) => [Math.cos(q * TA), Math.sin(q * TA)]), e1 = V(), e2 = V();
       for (let k = 0; k < (wr ? 1 : 2); k++) { const sd = k ? -1 : 1, E1 = new Float32Array(n * 6), yl = new Float32Array(n * 3), cost = new Float32Array(NA), prev = new Float32Array(NA), from = new Int8Array(n * NA);
         for (let i = 0; i < n; i++) { frame(i); const g = k ? gL : gT, s = SR.copy(man.N).addScaledVector(man.ax, sd * SHO).addScaledVector(man.cu, .026), el = k ? 0 : Math.max(.6 * TK_[4][i], .7 * smooth(1.16, 1.42, gT.y));
           let F1 = FA + .085 * SZ; if (wr) { const gr = ga[0]; F1 = FA; h1.copy(gr.a).normalize(); h2.set(1, 0, 0).addScaledVector(h1, -h1.x).normalize(); h3.crossVectors(h1, h2); h5.set(RO[0][i], RO[1][i], RO[2][i]).addScaledVector(u_, -(RO[0][i] * u_.x + RO[1][i] * u_.y + RO[2][i] * u_.z)).normalize(); h6.crossVectors(u_, h5);
@@ -927,27 +1342,77 @@ const fo_ = []; yield; for (let i = 0; i < n; i++) { yield;  const w = WD[i], q 
         if (!k) for (let r = 0; r < 3; r++) { // (the smoothing lifts it a little over the shoulder here and there: turned down again, eased in before and out after)
           const up_ = new Float64Array(n), dn_ = new Float64Array(n); for (let i = 0; i < n; i++) { let D_ = t2[i] - yl[i * 3 + 2]; D_ = Math.atan2(Math.sin(D_), Math.cos(D_)); const need = Math.acos(clamp((ELB - yl[i * 3]) / yl[i * 3 + 1], -1, 1)) - Math.abs(D_); if (need > 0) (D_ < 0 ? dn_ : up_)[i] = need * (1 - joy[i]); }
           const A_ = gs(peak(up_, 5), .045), B_ = gs(peak(dn_, 5), .045); for (let i = 0; i < n; i++) t2[i] += A_[i] - B_[i]; }
-        for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) PO[k * 3 + c][i] = E1[i * 6 + c] * Math.cos(t2[i]) + E1[i * 6 + 3 + c] * Math.sin(t2[i]); yield; } }; yield; yield* ELBOWS(false);
-    yield; const RO = [0, 1, 2, 3, 4, 5].map(() => new Float64Array(n)); yield; for (let i = 0; i < n; i++) { yield;  frame(i); yield; for (let k = 0; k < 2; k++) { yield;  const g = k ? gL : gT; man.w[k].copy(g); man.po[k].set(PO[k * 3][i], PO[k * 3 + 1][i], PO[k * 3 + 2][i]); reach(man, k); w_.subVectors(man.el[k], g).normalize(); w_.addScaledVector(u_, -w_.dot(u_)); d.copy(man.Tw).multiplyScalar(-1).addScaledVector(man.ax, k ? -.5 : .5).addScaledVector(Y, .15); d.addScaledVector(u_, -d.dot(u_)).normalize(); w_.addScaledVector(d, .30).normalize(); RO[k * 3][i] = w_.x; RO[k * 3 + 1][i] = w_.y; RO[k * 3 + 2][i] = w_.z; } if (i % 60 == 59) yield; }
-    yield; { const e1 = V(); yield; const e2 = V(); yield; const U_ = Array.from({ length: n }, (_, i) => V(TP[0][i] - HL[0][i], TP[1][i] - HL[1][i], TP[2][i] - HL[2][i]).normalize()); yield; const wR = arr((i) => 10 ** lerp(.3, -1.4, Math.exp(-(((ts[i] - V0 - .06) / .24) ** 2))));
+        for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) PO[k * 3 + c][i] = E1[i * 6 + c] * Math.cos(t2[i]) + E1[i * 6 + 3 + c] * Math.sin(t2[i]); yield; } };
+yield;
+yield* ELBOWS(false);
+yield;
+RO = [0, 1, 2, 3, 4, 5].map(() => new Float64Array(n));
+yield;
+for (let i = 0; i < n; i++) { yield;  frame(i); yield; for (let k = 0; k < 2; k++) { yield;  const g = k ? gL : gT; man.w[k].copy(g); man.po[k].set(PO[k * 3][i], PO[k * 3 + 1][i], PO[k * 3 + 2][i]); reach(man, k); w_.subVectors(man.el[k], g).normalize(); w_.addScaledVector(u_, -w_.dot(u_)); d.copy(man.Tw).multiplyScalar(-1).addScaledVector(man.ax, k ? -.5 : .5).addScaledVector(Y, .15); d.addScaledVector(u_, -d.dot(u_)).normalize(); w_.addScaledVector(d, .30).normalize(); RO[k * 3][i] = w_.x; RO[k * 3 + 1][i] = w_.y; RO[k * 3 + 2][i] = w_.z; } if (i % 60 == 59) yield; }
+yield;
+    }
+    function* part14_() {
+{ const e1 = V(); yield; const e2 = V(); yield; const U_ = Array.from({ length: n }, (_, i) => V(TP[0][i] - HL[0][i], TP[1][i] - HL[1][i], TP[2][i] - HL[2][i]).normalize()); yield; const wR = arr((i) => 10 ** lerp(.3, -1.4, Math.exp(-(((ts[i] - V0 - .06) / .24) ** 2))));
       yield; for (const o of [0, 3]) { yield;  const th = new Float64Array(n), E1 = []; e1.set(RO[o][0], RO[o + 1][0], RO[o + 2][0]); yield; for (let i = 0; i < n; i++) { e1.addScaledVector(U_[i], -e1.dot(U_[i])).normalize(); E1.push(e1.clone()); e2.crossVectors(U_[i], e1); w_.set(RO[o][i], RO[o + 1][i], RO[o + 2][i]); let a_ = Math.atan2(w_.dot(e2), w_.dot(e1)); if (i) a_ += Math.round((th[i - 1] - a_) / TAU) * TAU; th[i] = a_; }
         const q = sweep([th], [wR], [6e-5])[0]; yield; for (let i = 0; i < n; i++) { e2.crossVectors(U_[i], E1[i]); w_.copy(E1[i]).multiplyScalar(Math.cos(q[i])).addScaledVector(e2, Math.sin(q[i])); RO[o][i] = w_.x; RO[o + 1][i] = w_.y; RO[o + 2][i] = w_.z; } yield; } }
-    yield; { const E = new Float64Array(n); yield; const e1 = V(); yield; const e2 = V(), Us = [], T_ = []; yield; e1.set(RO[0][0], RO[1][0], RO[2][0]); yield; for (let i = 0; i < n; i++) { yield;  u_.set(TP[0][i] - HL[0][i], TP[1][i] - HL[1][i], TP[2][i] - HL[2][i]).normalize(); e1.addScaledVector(u_, -e1.dot(u_)).normalize(); e2.crossVectors(u_, e1); w_.set(TO[0][i], TO[1][i], TO[2][i]); let q = Math.atan2(w_.dot(e2), w_.dot(e1)); if (i) q += Math.round((E[i - 1] - q) / TAU) * TAU; E[i] = q; Us.push(u_.clone()); }
-      yield; const S0_ = gs(E, .40); yield; for (let i = 0; i < n; i++) { yield;  const q = .55 * Math.tanh((E[i] - S0_[i]) / .55) * (1 - .8 * wSh[i]) * (1 - td[i]) * (i <= io ? 1 : 1 - smooth(V0, V0 + .1, ts[i])); yield; for (const [o, k] of [[0, .62], [3, .16]]) { w_.set(RO[o][i], RO[o + 1][i], RO[o + 2][i]).applyAxisAngle(Us[i], q * k); RO[o][i] = w_.x; RO[o + 1][i] = w_.y; RO[o + 2][i] = w_.z; } } } yield;
-    yield; yield* ELBOWS(true);
-    // the free hand turns by where the forearm is over a moment, not by the elbow of this very picture (the elbow goes by the wrist: the two chased each other)
-    yield; const ER = [0, 1, 2].map(() => new Float64Array(n)); yield; if (goal) { for (let i = 0; i < n; i++) { frame(i); man.w[1].copy(gL); man.po[1].set(PO[3][i], PO[4][i], PO[5][i]); reach(man, 1); ER[0][i] = man.el[1].x - gL.x; ER[1][i] = man.el[1].y - gL.y; ER[2][i] = man.el[1].z - gL.z; } yield; for (const q of ER) q.set(gs(q, .07)); yield; }
-    // ---- eyes: up the ice at the man in the net, a quick look down just before each pull
-    yield; const down = new Float64Array(n); yield; for (const [q, p] of pull.entries()) { yield; for (let i = 0; i < n; i++) down[i] = Math.max(down[i], (q % 3 == 1 ? .25 : .75) * Math.exp(-(((ts[i] - p.a + .09) / .085) ** 2))); } yield; for (const d of drags) { yield;  const L_ = [d.a - .06]; yield; if (d.h0) for (let t = d.h0 + .45; t < d.h1 - .2; t += .78) L_.push(t); yield; for (const t of L_) { yield; for (let i = 0; i < n; i++) down[i] = Math.max(down[i], .7 * Math.exp(-(((ts[i] - t) / .10) ** 2))); } }
-    yield; const LK = [0, 1, 2].map(() => new Float64Array(n)); yield; for (let i = 0; i < n; i++) { yield;  const t = ts[i], j = Math.min(i, ih), dn = lerp(down[i], .35, smooth(V0 - .42, V0 - .30, t) * (1 - smooth(V0 - .16, V0 - .06, t))), fly = smooth(V0 + .04, V0 + .12, t) * (1 - smooth(V1 + .10, V1 + .3, t)) * .6, w = Math.max(dn * (1 - smooth(V0 - .10, V0, t)), fly); LK[0][i] = lerp(net[0], pk[0][j], w); LK[1][i] = lerp(1.0, pk[1][j], w) + (goal ? 0 : 3.2 * smooth(V1 + .24, V1 + .5, t) * smooth(V0 + .3, V0 + .5, t)); LK[2][i] = lerp(net[2] + .8, pk[2][j], w); }
-    yield; if (goal) for (let i = 0; i < n; i++) { const w = smooth(JT, JT + .34, ts[i]); if (w <= 0) continue; const [r, y] = JH(ts[i] - JT), A = Math.atan2(SPOT[0] - PX[i], PZ[i] - SPOT[1]) + r; LK[0][i] = lerp(LK[0][i], PX[i] + Math.sin(A) * 4, w); LK[1][i] = lerp(LK[1][i], y, w); LK[2][i] = lerp(LK[2][i], PZ[i] - Math.cos(A) * 4, w); }
-    const fkE = (f, i) => 1 - smooth(V0 - .50, V0 - .40, ts[i]); yield; for (const f of FKS) { yield;  const sd = f.side || (f.bh ? 1 : -1); yield; for (let i = 0; i < n; i++) { yield;  const u = ts[i] - f.t, w = smooth(-.38, -.24, u) * (1 - smooth(.25, .33, u)) * fkE(f, i), g_ = smooth(.26, .32, u) * (1 - smooth(.40, .50, u)) * fkE(f, i); if (w > 0) LK[0][i] = lerp(LK[0][i], net[0] + sd * 1.9, w), LK[1][i] = lerp(LK[1][i], 1.15, w), LK[2][i] = lerp(LK[2][i], net[2], w); yield; if (g_ > 0) for (let c = 0; c < 3; c++) LK[c][i] = lerp(LK[c][i], pk[c][Math.min(i, io)], .8 * g_); } }
-    yield; for (let i = 0; i < n; i++) { const q = QK[i] * DR[Math.min(n - 1, i + 1)] * .20 + WD[i] * .06; if (Math.abs(q) > .003) LK[0][i] -= q * Math.max(2, PZ[i] - LK[2][i]); } // (the head sells it with the shoulders)
-    yield; for (const a of LK) a.set(gs(a, .035));
-    // ---- all of it on to the bones, a picture at a time
-    yield; const tr = { n, t0, ts, bm: new Float32Array(n * NB * 16), un: new Float32Array(n * 14), ct: new Float32Array(n * 32), lg: new Float32Array(n * 40), gl: new Float32Array(n * 64), po: new Float32Array(n * 60), ge: new Float32Array(n * 7), kg: STK, sg: mir, lgw: 1, bh: BH, hot, ev, drags, pull, cuts, stop, fs, ss, sml, QK, DR, WD, shot: { SDE, POW, UPK, HSH, FAR }, fks: FKS, fkS, fkT, PL, TKL, td, sp, face: face_, nu, P: [PX, hY, PZ], B: [Bx, Bz], legs: legs_, way: WAY, lat, sv, gap, TP, HL, TO, V0, JT, KD, FL, FD, UPK, lead, T1L, soft: G.soft }; TK.tr = tr;
-    yield; const SM = new T.Matrix4(); yield; const SI = new T.Matrix4(); yield; const GM = [new T.Matrix4(), new T.Matrix4(), new T.Matrix4(), new T.Matrix4()]; yield; const sz_ = V(STK, STK, STK); yield; const y_ = V(); yield; const z_ = V(); yield; const x_ = V(); yield; const rt = V(); yield; const qq = new T.Quaternion(); yield; const qp = new T.Quaternion(); yield; const mm = new T.Matrix4();
-    yield; for (let pre_ = -20; pre_ < n; pre_++) { yield;  const i = Math.max(0, pre_), t = ts[i]; if (pre_ > -20 && pre_ % 8 == 0) yield; frame(i); const p = man; p.t = pre_ < 0 ? t + pre_ * DT : t; p.v = clamp(sp[i] / 9, 0, 1); p.look.set(LK[0][i], LK[1][i], LK[2][i]); p.mood = t < V0 - .12 ? 'dangle' : t < V1 + .12 ? 'shot' : goal ? 'goal' : 'miss';
+yield;
+{ const E = new Float64Array(n); yield; const e1 = V(); yield; const e2 = V(), Us = [], T_ = []; yield; e1.set(RO[0][0], RO[1][0], RO[2][0]); yield; for (let i = 0; i < n; i++) { yield;  u_.set(TP[0][i] - HL[0][i], TP[1][i] - HL[1][i], TP[2][i] - HL[2][i]).normalize(); e1.addScaledVector(u_, -e1.dot(u_)).normalize(); e2.crossVectors(u_, e1); w_.set(TO[0][i], TO[1][i], TO[2][i]); let q = Math.atan2(w_.dot(e2), w_.dot(e1)); if (i) q += Math.round((E[i - 1] - q) / TAU) * TAU; E[i] = q; Us.push(u_.clone()); }
+      yield; const S0_ = gs(E, .40); yield; for (let i = 0; i < n; i++) { yield;  const q = .55 * Math.tanh((E[i] - S0_[i]) / .55) * (1 - .8 * wSh[i]) * (1 - td[i]) * (i <= io ? 1 : 1 - smooth(V0, V0 + .1, ts[i])); yield; for (const [o, k] of [[0, .62], [3, .16]]) { w_.set(RO[o][i], RO[o + 1][i], RO[o + 2][i]).applyAxisAngle(Us[i], q * k); RO[o][i] = w_.x; RO[o + 1][i] = w_.y; RO[o + 2][i] = w_.z; } } }
+yield;
+yield;
+yield* ELBOWS(true);
+yield;
+ER = [0, 1, 2].map(() => new Float64Array(n));
+yield;
+if (goal) { for (let i = 0; i < n; i++) { frame(i); man.w[1].copy(gL); man.po[1].set(PO[3][i], PO[4][i], PO[5][i]); reach(man, 1); ER[0][i] = man.el[1].x - gL.x; ER[1][i] = man.el[1].y - gL.y; ER[2][i] = man.el[1].z - gL.z; } yield; for (const q of ER) q.set(gs(q, .07)); yield; }
+yield;
+down = new Float64Array(n);
+yield;
+for (const [q, p] of pull.entries()) { yield; for (let i = 0; i < n; i++) down[i] = Math.max(down[i], (q % 3 == 1 ? .25 : .75) * Math.exp(-(((ts[i] - p.a + .09) / .085) ** 2))); }
+yield;
+for (const d of drags) { yield;  const L_ = [d.a - .06]; yield; if (d.h0) for (let t = d.h0 + .45; t < d.h1 - .2; t += .78) L_.push(t); yield; for (const t of L_) { yield; for (let i = 0; i < n; i++) down[i] = Math.max(down[i], .7 * Math.exp(-(((ts[i] - t) / .10) ** 2))); } }
+yield;
+LK = [0, 1, 2].map(() => new Float64Array(n));
+yield;
+for (let i = 0; i < n; i++) { yield;  const t = ts[i], j = Math.min(i, ih), dn = lerp(down[i], .35, smooth(V0 - .42, V0 - .30, t) * (1 - smooth(V0 - .16, V0 - .06, t))), fly = smooth(V0 + .04, V0 + .12, t) * (1 - smooth(V1 + .10, V1 + .3, t)) * .6, w = Math.max(dn * (1 - smooth(V0 - .10, V0, t)), fly); LK[0][i] = lerp(net[0], pk[0][j], w); LK[1][i] = lerp(1.0, pk[1][j], w) + (goal ? 0 : 3.2 * smooth(V1 + .24, V1 + .5, t) * smooth(V0 + .3, V0 + .5, t)); LK[2][i] = lerp(net[2] + .8, pk[2][j], w); }
+yield;
+if (goal) for (let i = 0; i < n; i++) { const w = smooth(JT, JT + .34, ts[i]); if (w <= 0) continue; const [r, y] = JH(ts[i] - JT), A = Math.atan2(SPOT[0] - PX[i], PZ[i] - SPOT[1]) + r; LK[0][i] = lerp(LK[0][i], PX[i] + Math.sin(A) * 4, w); LK[1][i] = lerp(LK[1][i], y, w); LK[2][i] = lerp(LK[2][i], PZ[i] - Math.cos(A) * 4, w); }
+fkE = (f, i) => 1 - smooth(V0 - .50, V0 - .40, ts[i]);
+yield;
+for (const f of FKS) { yield;  const sd = f.side || (f.bh ? 1 : -1); yield; for (let i = 0; i < n; i++) { yield;  const u = ts[i] - f.t, w = smooth(-.38, -.24, u) * (1 - smooth(.25, .33, u)) * fkE(f, i), g_ = smooth(.26, .32, u) * (1 - smooth(.40, .50, u)) * fkE(f, i); if (w > 0) LK[0][i] = lerp(LK[0][i], net[0] + sd * 1.9, w), LK[1][i] = lerp(LK[1][i], 1.15, w), LK[2][i] = lerp(LK[2][i], net[2], w); yield; if (g_ > 0) for (let c = 0; c < 3; c++) LK[c][i] = lerp(LK[c][i], pk[c][Math.min(i, io)], .8 * g_); } }
+yield;
+for (let i = 0; i < n; i++) { const q = QK[i] * DR[Math.min(n - 1, i + 1)] * .20 + WD[i] * .06; if (Math.abs(q) > .003) LK[0][i] -= q * Math.max(2, PZ[i] - LK[2][i]); }
+yield;
+for (const a of LK) a.set(gs(a, .035));
+yield;
+tr = { n, t0, ts, bm: new Float32Array(n * NB * 16), un: new Float32Array(n * 14), ct: new Float32Array(n * 32), lg: new Float32Array(n * 40), gl: new Float32Array(n * 64), po: new Float32Array(n * 60), ge: new Float32Array(n * 7), kg: STK, sg: mir, lgw: 1, bh: BH, hot, ev, drags, pull, cuts, stop, fs, ss, sml, QK, DR, WD, shot: { SDE, POW, UPK, HSH, FAR }, fks: FKS, fkS, fkT, PL, TKL, td, sp, face: face_, nu, P: [PX, hY, PZ], B: [Bx, Bz], legs: legs_, way: WAY, lat, sv, gap, TP, HL, TO, V0, JT, KD, FL, FD, UPK, lead, T1L, soft: G.soft };
+TK.tr = tr;
+yield;
+SM = new T.Matrix4();
+yield;
+SI = new T.Matrix4();
+yield;
+GM = [new T.Matrix4(), new T.Matrix4(), new T.Matrix4(), new T.Matrix4()];
+yield;
+sz_ = V(STK, STK, STK);
+yield;
+y_ = V();
+yield;
+z_ = V();
+yield;
+x_ = V();
+yield;
+rt = V();
+yield;
+qq = new T.Quaternion();
+yield;
+qp = new T.Quaternion();
+yield;
+mm = new T.Matrix4();
+yield;
+    }
+    function* part15_() {
+for (let pre_ = -20; pre_ < n; pre_++) { yield;  const i = Math.max(0, pre_), t = ts[i]; if (pre_ > -20 && pre_ % 8 == 0) yield; frame(i); const p = man; p.t = pre_ < 0 ? t + pre_ * DT : t; p.v = clamp(sp[i] / 9, 0, 1); p.look.set(LK[0][i], LK[1][i], LK[2][i]); p.mood = t < V0 - .12 ? 'dangle' : t < V1 + .12 ? 'shot' : goal ? 'goal' : 'miss';
       // feet
       yield; for (let k = 0; k < 2; k++) { yield;  const L = legs_[k], A = L.yaw[i]; p.hip[k].copy(p.P).addScaledVector(p.X, (k ? -1 : 1) * HIPW); h_.set(Math.sin(A), 0, -Math.cos(A)); rt.set(Math.cos(A), 0, Math.sin(A)); const pt = L.pt[i], dx_ = (p.hip[k].x - L.x[i]) * rt.x + (p.hip[k].z - L.z[i]) * rt.z, le = lerp(clamp(Math.atan2(dx_, p.hip[k].y - .05) * .85, -.75, .75), Math.atan2(-S1 * AH[i], hY[i] - .05), stop[i]); // the blade stands on its edge as the leg leans
         y_.copy(Y).multiplyScalar(Math.cos(le)).addScaledVector(rt, Math.sin(le)); h_.multiplyScalar(Math.cos(pt)).addScaledVector(y_, -Math.sin(pt)); x_.crossVectors(h_, y_).normalize(); y_.crossVectors(x_, h_); mm.makeBasis(x_, y_, z_.copy(h_).negate()); p.fq[k].setFromRotationMatrix(mm); p.foot[k].set(L.x[i], L.up[i] + .135 * Math.abs(Math.sin(pt)), L.z[i]);
@@ -957,7 +1422,7 @@ const fo_ = []; yield; for (let i = 0; i < n; i++) { yield;  const w = WD[i], q 
       yield; for (let k = 0; k < 2; k++) { yield;  p.po[k].set(PO[k * 3][i], PO[k * 3 + 1][i], PO[k * 3 + 2][i]); const g = k ? gL : gT, gr = ga[k], fist = k && joy[i] > 0 ? e_.set(Math.sin(trunkYaw[i]), .25, -Math.cos(trunkYaw[i])).normalize() : null; if (fist) { const q = joy[i], w = .075 * smooth(0, .09, q) * (1 - smooth(.30, .75, q)); if (w > 0) { rt.set(RO[k * 3][i], RO[k * 3 + 1][i], RO[k * 3 + 2][i]).addScaledVector(y_, -rt.dot(y_)).normalize(); a.crossVectors(y_, rt); g.addScaledVector(a, w); } } p.w[k].copy(g); yield; for (let r = 0; r < 3; r++) { reach(p, k); hand(GM[k * 2], GM[k * 2 + 1], g, y_, p.el[k], gr, k, rt.set(RO[k * 3][i], RO[k * 3 + 1][i], RO[k * 3 + 2][i]), fist, joy[i], fist ? er_.set(g.x + ER[0][i], g.y + ER[1][i], g.z + ER[2][i]) : null); if (r < 2) p.w[k].setFromMatrixPosition(GM[k * 2 + 1]); } }
       dress(p, pre_ == -20 ? 9 : DT); if (pre_ < 0) continue;
       store(tr, i, p, SM, SI, GM, mir); }
-    const seek = function* (V9, BH, us, F9) { // from where the shot is seen: round him and up and down, until puck, blade, both hands and the shaft lie open from the drive to just after the release (the capsules are his body)
+seek = function* (V9, BH, us, F9) { // from where the shot is seen: round him and up and down, until puck, blade, both hands and the shaft lie open from the drive to just after the release (the capsules are his body)
       const Q = [], io_ = idx(V9), seg_ = (p, q, a, b, r) => { const ux = q[0] - p[0], uy = q[1] - p[1], uz = q[2] - p[2], vx = b[0] - a[0], vy = b[1] - a[1], vz = b[2] - a[2], wx = p[0] - a[0], wy = p[1] - a[1], wz = p[2] - a[2], A_ = ux * ux + uy * uy + uz * uz, B_ = ux * vx + uy * vy + uz * vz, C_ = vx * vx + vy * vy + vz * vz + 1e-9, D_ = ux * wx + uy * wy + uz * wz, E_ = vx * wx + vy * wy + vz * wz, d = A_ * C_ - B_ * B_ + 1e-9; let s_ = clamp((B_ * E_ - C_ * D_) / d, 0, .985), t_ = clamp((B_ * s_ + E_) / C_, 0, 1); s_ = clamp((B_ * t_ - D_) / A_, 0, .985); return Math.hypot(wx + ux * s_ - vx * t_, wy + uy * s_ - vy * t_, wz + uz * s_ - vz * t_) < r; };
       for (const t9 of us) { const i = clamp(Math.round((t9 - t0) / DT), 0, n - 1), P_ = (q) => { const o = i * 60 + (mir < 0 ? [1, 0, 3, 2, 5, 4, 6, 8, 7, 10, 9][q] : q) * 3; return [tr.po[o] * mir, tr.po[o + 1], tr.po[o + 2]]; }, hp = [PX[i], hY[i], PZ[i]], nk = [PX[i] + NX[0][i], hY[i] + NX[1][i], PZ[i] + NX[2][i]], he = [HL[0][i], HL[1][i], HL[2][i]], tp = [TP[0][i], TP[1][i], TP[2][i]], ey = P_(6), pt = [];
         pt.push([[pk[0][i], pk[1][i] + .02, pk[2][i]], 3], [he, 1], [[he[0] + TO[0][i] * BLD, he[1] + .03, he[2] + TO[2][i] * BLD], 1.5]); for (let k = 0; k <= 5; k++) pt.push([[0, 1, 2].map((c) => lerp(he[c], tp[c], k / 5)), k == 5 ? 1.5 : .88]); pt.push([[0, 1, 2].map((c) => lerp(tp[c], he[c], gap[i] / LEN)), 1.5]);
@@ -966,9 +1431,34 @@ const fo_ = []; yield; for (let i = 0; i < n; i++) { yield;  const w = WD[i], q 
       for (const fine of [0, 1]) for (const d_ of BH ? [4.0, 4.7] : [lerp(4.35, 4.9, nr)]) for (const f of fine ? [o_[0] - .1, o_[0] + .1] : BH ? [-1.9, -1.7, -1.5, -1.3, -1.1, -.9, -.7, -.5, -.3, .3, .5, .7, .9, 1.1, 1.3, 1.5, 1.7, 1.9] : [-1.3, -1.1, -.9, -.7, -.5, -.3, .3, .5, .7, .9, 1.1, 1.3]) for (const H_ of fine ? [o_[1]] : BH ? [1.6, 2.1, 2.6, 3.1] : [2.1, 2.6, 3.1, 3.6]) { let v = 0, w = 0; for (const q of Q) { const j = F9 ? q.i : Math.min(q.i, io_), cx = Bx[j] + Math.sin(th + f) * d_, cz = Bz[j] + Math.cos(th + f) * d_; for (const [p, g] of q.pt) { w += g; let hid = p === q.pt[0][0] && q.i <= io_ && seg_([cx, H_, cz], p, q.bl[0], q.bl[1], .030); for (const [a, b, r] of q.cap) if (seg_([cx, H_, cz], p, a, b, r)) { hid = true; break; } if (!hid) v += g; } }
         const cx = X0 + Math.sin(th + f) * d_, cz = Z0 + Math.cos(th + f) * d_, an = Math.abs(Math.atan2(Math.sin(f) * r_, d_ + Math.cos(f) * r_)), k = v / w - 1.2 * Math.max(0, .19 - an) / .19 * .5 - 1.4 * Math.max(0, an - (F9 ? .24 : BH ? .50 : .40)) * (F9 ? 2 : 1) - .05 * Math.abs(H_ - (BH ? 2.3 : 2.9)) - (f * (at(pk[0], V9 - .06) - Bx[io_]) < 0 ? .35 : 0) /* (on the side of the stick) */ - 5 * Math.max(0, .5 - inn(cx, cz)); if (k > best) best = k, o_ = [f, H_, v / w, d_]; yield; }
       return { fi: o_[0] * mir, H: o_[1], see: o_[2], d: o_[3] }; };
-    yield; { const fl = FKS[FKS.length - 1], one = fl && fl.bite && !BH && V0 - fl.t < 1.20; yield; const us = [-.28, -.195, -.11, -.025, .06, .145].map((t) => V0 + t); yield; if (one) for (const u of [-.22, -.06, .10, .22]) us.unshift(fl.t + u);
-      yield; tr.cam9 = yield* seek(V0, BH, us, 0); yield; if (one) { const C = tr.cam9; yield; const i = idx(fl.t + .2); yield; const th = Math.atan2(Bx[idx(V0)] - net[0], Bz[idx(V0)]) + C.fi * mir; yield; const cx = Bx[i] + Math.sin(th) * C.d; yield; const cz = Bz[i] + Math.cos(th) * C.d; yield; const d = Math.atan2(net[0] - cx, cz) - Math.atan2(Bx[i] - cx, cz - Bz[i]); yield; fl.one = Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) < .36 ? 1 : 0; } /* (is the goalie in that picture as he sells it? If not the fake gets a place of its own) */ yield; const B_ = fl && fl.one ? null : FKS.filter((f) => f.bite).pop(); yield; if (B_) B_.cam = yield* seek(B_.t + .10, false, [-.25, -.12, 0, .10, .20, .32].map((u) => B_.t + u), 1); } yield;
-    tr.minis = minis; yield; tr.fist = Float32Array.from(joy, (v) => JOY == 2 ? Math.min(v, .2) : v); tr.joy = JOY; tr.spot = legs_.SPOT ? { x: legs_.SPOT[0] * mir, z: legs_.SPOT[1], d: legs_.SPOT[2] } : null; yield; tr.chips = chips(tr); // (snow off the blades)
+yield;
+{ const fl = FKS[FKS.length - 1], one = fl && fl.bite && !BH && V0 - fl.t < 1.20; yield; const us = [-.28, -.195, -.11, -.025, .06, .145].map((t) => V0 + t); yield; if (one) for (const u of [-.22, -.06, .10, .22]) us.unshift(fl.t + u);
+      yield; tr.cam9 = yield* seek(V0, BH, us, 0); yield; if (one) { const C = tr.cam9; yield; const i = idx(fl.t + .2); yield; const th = Math.atan2(Bx[idx(V0)] - net[0], Bz[idx(V0)]) + C.fi * mir; yield; const cx = Bx[i] + Math.sin(th) * C.d; yield; const cz = Bz[i] + Math.cos(th) * C.d; yield; const d = Math.atan2(net[0] - cx, cz) - Math.atan2(Bx[i] - cx, cz - Bz[i]); yield; fl.one = Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) < .36 ? 1 : 0; } /* (is the goalie in that picture as he sells it? If not the fake gets a place of its own) */ yield; const B_ = fl && fl.one ? null : FKS.filter((f) => f.bite).pop(); yield; if (B_) B_.cam = yield* seek(B_.t + .10, false, [-.25, -.12, 0, .10, .20, .32].map((u) => B_.t + u), 1); }
+yield;
+tr.minis = minis;
+yield;
+tr.fist = Float32Array.from(joy, (v) => JOY == 2 ? Math.min(v, .2) : v);
+tr.joy = JOY;
+tr.spot = legs_.SPOT ? { x: legs_.SPOT[0] * mir, z: legs_.SPOT[1], d: legs_.SPOT[2] } : null;
+yield;
+tr.chips = chips(tr);
+    }
+    yield* part0_(); yield;
+    yield* part1_(); yield;
+    yield* part2_(); yield;
+    yield* part3_(); yield;
+    yield* part4_(); yield;
+    yield* part5_(); yield;
+    yield* part6_(); yield;
+    yield* part7_(); yield;
+    yield* part8_(); yield;
+    yield* part9_(); yield;
+    yield* part10_(); yield;
+    yield* part11_(); yield;
+    yield* part12_(); yield;
+    yield* part13_(); yield;
+    yield* part14_(); yield;
+    return yield* part15_();
   }
   // how the two gloves hold the shaft, as in play: [the shaft in the hand, the way out of the cuff, size]
   function grips(S_, nm, G) { const j = S_[Math.max(0, Math.min(S_.length - 1, S_.findIndex((s) => s.t > G.off - .5)))], M = (k) => new T.Matrix4().fromArray(j.m[nm[k]]), th = M('th'), lh = M('lh'), p = V().setFromMatrixPosition(th), q = V().setFromMatrixPosition(lh), dir = p.clone().sub(q).normalize(), out_ = [];

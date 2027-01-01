@@ -348,6 +348,16 @@
     } catch {}
     p(`screen ${screen.width}x${screen.height}, page ${innerWidth}x${innerHeight}, pixel ratio ${devicePixelRatio}, cores ${navigator.hardwareConcurrency ?? '?'}, memory ${navigator.deviceMemory ?? '?'} GB, chip ${gpu}, touch ${navigator.maxTouchPoints}`);
     p(`in a frame ${window != window.top ? 'yes' : 'no'}, reduced motion ${matchMedia('(prefers-reduced-motion:reduce)').matches ? 'yes' : 'no'}, compressed pictures ${g0 ? ['astc', 'etc', 's3tc', 'pvrtc'].filter((k) => g0.getSupportedExtensions()?.some((e) => e.includes('compressed_texture_' + k))).join(' ') || 'none' : '?'}, open for ${s1(up)}`);
+    {
+      const F = window.DANGLEFAST || {},
+        w = window.DANGLESLOW,
+        y = (v) => (v ? 'yes' : 'no');
+      let gone = 0;
+      try {
+        gone = JSON.parse(localStorage.getItem('dangle-lost') || '[]').length;
+      } catch {}
+      p(`switched on: soft shadow ${y(F.shadow)}, smooth ice lines ${y(F.lines)}, gentle ${y(window.DANGLEGENTLE)}, safe ${y(window.DANGLESAFE)}, slow step ${w ? w.l : '?'} of 4, rinks ready ${window.DANGLE?.two?.() ?? '?'}, 3D lost lately ${gone}`);
+    }
     p('');
     p('FRAMES BY SCREEN (late = over 1.5 beats of the screen; script = the game\'s own work; calls and triangles are all passes together)');
     let tot = 0,
