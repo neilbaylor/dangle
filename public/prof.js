@@ -430,7 +430,7 @@
     return O.join('\n');
   };
 
-  const css = 'position:fixed;z-index:20;font:600 13px system-ui,sans-serif;color:#fff;background:#14202bcc;border:1px solid #fff6;touch-action:manipulation;',
+  const css = 'position:fixed;z-index:20;font:600 13px DG,system-ui,sans-serif;color:#fff;background:#14202bcc;border:1px solid #fff6;touch-action:manipulation;',
     dot = document.createElement('button');
   dot.type = 'button';
   dot.textContent = 'fps';
@@ -451,7 +451,7 @@
     ta.readOnly = true;
     ta.style.cssText = 'flex:1;min-height:0;width:100%;box-sizing:border-box;background:#14202b;color:#dfe8ef;border:1px solid #fff4;border-radius:8px;padding:8px;font:11px/1.4 ui-monospace,Menlo,monospace;-webkit-user-select:text;user-select:text;touch-action:pan-y;-webkit-touch-callout:default';
     row.style.cssText = 'display:flex;gap:10px';
-    for (const b of [copy, shut]) b.type = 'button', (b.style.cssText = 'flex:1;min-height:48px;border-radius:12px;border:0;background:#ffb02e;color:#14202b;font:700 16px system-ui,sans-serif');
+    for (const b of [copy, shut]) b.type = 'button', (b.style.cssText = 'flex:1;min-height:48px;border-radius:12px;border:0;background:#ffb02e;color:#14202b;font:700 16px DG,system-ui,sans-serif');
     copy.textContent = 'Copy the report';
     shut.textContent = 'Back to the game';
     copy.onclick = async () => {

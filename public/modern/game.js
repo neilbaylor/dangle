@@ -611,7 +611,7 @@ diffuseColor.rgb=c;}`,
         gap = 54, // between letters, on a 200 px letter
         ky = (1.4 * s) / 150;
       x.save();
-      x.font = 'italic 900 200px system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
+      x.font = 'italic 900 200px DG,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
       x.textAlign = 'left';
       x.textBaseline = 'middle';
       x.lineJoin = 'round';
@@ -1175,7 +1175,7 @@ diffuseColor.rgb=c;}`,
               x.fillStyle = '#000';
               x.fillRect(0, 0, tw, 128); // black adds nothing: the housing shows through, and only the letters and the band of light glow
               x.textBaseline = 'middle';
-              x.font = '900 40px system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
+              x.font = '900 40px DG,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
               const gap = (tw - words.reduce((n, [w]) => n + x.measureText(w).width, 0)) / words.length; // the words fill the picture exactly, so it comes round without a seam
               let X = gap / 2;
               for (const [w, c] of words) {
@@ -1270,7 +1270,7 @@ diffuseColor.rgb=c;}`,
           x.fillRect(cx - 210, 0, 420, 124);
           x.fillRect(cx - 210, 580, 420, 20);
           x.fillStyle = '#0a131c';
-          x.font = '800 88px system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
+          x.font = '800 88px DG,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
           x.fillText(l, cx, 68, 380);
         }
         x.fillStyle = '#ffb02e';
@@ -1311,7 +1311,7 @@ diffuseColor.rgb=c;}`,
             x.fill();
           }
           x.restore();
-          x.font = 'italic 900 168px system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
+          x.font = 'italic 900 168px DG,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
           x.lineJoin = 'round';
           x.lineWidth = 26;
           x.strokeStyle = '#fff';
@@ -1336,7 +1336,7 @@ diffuseColor.rgb=c;}`,
           x.fillRect(X, Y, w, h);
           x.translate(X + w / 2, Y + h / 2);
           x.scale((w / 3.68) / (h / 3.17) / 1, 1); // undo the stretch the screen will give it
-          x.font = 'italic 900 100px system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
+          x.font = 'italic 900 100px DG,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
           const k = Math.min((h * 0.62) / 100, (w / ((w / 3.68) / (h / 3.17)) * 0.86) / x.measureText(word).width);
           x.scale(k, k);
           x.lineJoin = 'round';
@@ -1953,7 +1953,7 @@ else{float h=vH<.5?vH*.72:.36+(vH-.5)*1.28,y=vP.y,ax=abs(vP.x),arm=step(.205,ax)
             x.save();
             x.translate(0, L.length > 1 ? (k ? 50 : -46) : 6);
             x.rotate((i % 2 ? 1 : -1) * 0.05);
-            x.font = '900 100px "Marker Felt","Chalkboard SE","Comic Sans MS",system-ui,sans-serif';
+            x.font = '900 100px DGMark,"Marker Felt","Chalkboard SE","Comic Sans MS",system-ui,sans-serif';
             x.scale(Math.min(1.5, 200 / x.measureText(q).width), L.length > 1 ? 1 : 1.5);
             x.fillText(q, 0, 0);
             x.restore();
@@ -1997,7 +1997,7 @@ else{float h=vH<.5?vH*.72:.36+(vH-.5)*1.28,y=vP.y,ax=abs(vP.x),arm=step(.205,ax)
             x.stroke();
           }
           x.fillStyle = d;
-          x.font = '900 84px system-ui,sans-serif';
+          x.font = '900 84px DG,system-ui,sans-serif';
           x.textAlign = 'center';
           x.fillText('1', 104, 214);
           x.restore();
@@ -2293,7 +2293,7 @@ else{float h=vH<.5?vH*.72:.36+(vH-.5)*1.28,y=vP.y,ax=abs(vP.x),arm=step(.205,ax)
         x.lineTo(X + CW - 320, Y + RH);
         x.fill();
         x.globalAlpha = 1;
-        x.font = '700 72px system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
+        x.font = '700 72px DG,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
         x.textBaseline = 'middle';
         const w = Math.min(x.measureText(n).width, CW - 210),
           L = X + (CW - w - 112) / 2;
@@ -3272,7 +3272,7 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
           x.translate(P(t), 128);
           x.scale(0.62 * stickH * (row ? 1 : -1), -1);
           x.fillStyle = c;
-          x.font = 'italic 900 92px system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
+          x.font = 'italic 900 92px DG,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
           x.textAlign = 'center';
           x.textBaseline = 'middle';
           x.fillText('DANGLE', 0, 4);
@@ -3504,6 +3504,7 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
   const handG = sculpted(GLOVES.hand),
     topG = sculpted(GLOVES.top),
     cuffG = sculpted(GLOVES.cuff),
+    tcufG = sculpted(GLOVES.topcuff || GLOVES.cuff),
     held = (g) => {
       const o = inked(g, shiny);
       o.matrixAutoUpdate = false;
@@ -3516,7 +3517,11 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
   kind(topG, 1.3, GLOVES.top.w); // (still 'a glove' to the paint below, which tells the top one by it: its fist is turned further on the heel of the hand)
   kind(cuffG, 2);
   await breathe();
-  fine[1] = `vec3 f=o,m=n;if(vW>1.1){vec2 q=o.xy-vec2(-.006,-.004);f.xy=vec2(q.x*.9004-q.y*.435,q.x*.435+q.y*.9004);m.xy=vec2(n.x*.9004-n.y*.435,n.x*.435+n.y*.9004);} // f, m: place and facing as the fingers have them. The top hand's fist is sculpted turned 0.45 further than the low hand's, and its knuckle seams were painted where the low hand's are: straight across its fingers at a slant
+  kind(tcufG, 2);
+  // leather grain: pebbles two to three millimetres across, gone before they could sparkle
+  const GRAIN = 'vec3 gq=o*1350.;float gr=(sin(gq.x+1.9*sin(gq.y*.61+gq.z*.33))*sin(gq.y+1.9*sin(gq.z*.57+gq.x*.41))+sin(gq.z+1.7*sin(gq.x*.53+gq.y*.37))*.5)*smoothstep(.0012,.0005,px);';
+  await breathe();
+  fine[1] = GRAIN + `vec3 f=o,m=n;if(vW>1.1){vec2 q=o.xy-vec2(-.006,-.004);f.xy=vec2(q.x*.9004-q.y*.435,q.x*.435+q.y*.9004);m.xy=vec2(n.x*.9004-n.y*.435,n.x*.435+n.y*.9004);} // f, m: place and facing as the fingers have them. The top hand's fist is sculpted turned 0.45 further than the low hand's, and its knuckle seams were painted where the low hand's are: straight across its fingers at a slant
  // the fist's colour bytes are not a colour (see glovepaint.py): shade, a leather field and a pad-seam field; the thumb field rides in aW. Each is read as an edge that stays crisp at any distance
  vec3 GP=#db3037,GD=#64121d,GL=#cdc6b8,GK=#262f3a,GB=#fff4e0;float ST=.0;float sh=c.r,lf=c.g-.5,cf=c.b-.5,lw=fwidth(c.g)+1e-4,cw=fwidth(c.b)+1e-4,tf=(vW-(vW>1.1?1.3:.9))*5.,tw=fwidth(vW)*5.+1e-4;
  float LE=clamp(lf/lw+.5,0.,1.),GU=clamp((lf+.17)/lw+.5,0.,1.),TM=clamp(tf/tw+.5,0.,1.),BK=clamp((cf-.03)/cw+.5,0.,1.),PL=clamp((-cf-.03)/cw+.5,0.,1.);
@@ -3524,16 +3529,17 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
  c=mix(GD,GP,sh)*1.08;c=mix(c,GB*(.5+.5*sh),PL);c=mix(c,mix(GK*.45,GK,sh),max(TM,BK));
  // (old gloves) a row of stitches inside each pad's edge
  float sd=clamp((.022-abs(abs(cf)-.2))/cw+.5,0.,1.)*step(.45,fract((o.x+o.y+o.z)*170.))*smoothstep(.0045,.0015,px);c=mix(c,c*1.6+.07,ST*sd*(1.-TM));
+ float e_=(-.24-lf)*11.54,ew=fwidth(e_)+1e-4,sm=clamp((.17-abs(e_-1.55))/ew+.5,0.,1.)*smoothstep(.9,.3,ew)*(1.-BK)*(1.-LE);c*=1.-.16*ST*sm;c=mix(c,c*1.7+.06,ST*sm*step(.42,fract((o.x+o.y*1.3+o.z)*190.)));c*=1.+gr*(.035+.05*ST);
  // a dark gusset strip where padding meets leather; inside: everything that touches the stick is one pale leather, matte, faintly pricked up close
- c=mix(c,GK*.5,GU);vec2 g=fract(o.xy*150.)-.5;c=mix(c,mix(GL*.5,GL,sh*sh*(3.-2.*sh))*(1.-.16*(1.-smoothstep(.1,.2,length(g)))*smoothstep(.004,.0012,px)),LE);`;
+ c=mix(c,GK*.5,GU);c=mix(c,mix(GL*.42,GL,sh*sh*(3.-2.*sh))*(1.+.07*gr),LE);`;
   await breathe();
-  fine[2] = `float dk=1.-smoothstep(.02,.09,max(c.r,c.g)),ft=smoothstep(.3,.6,abs(n.z));vec2 p=vec2(o.x-.036,o.y);
+  fine[2] = GRAIN + `c*=1.+gr*.05;float dk=1.-smoothstep(.02,.09,max(c.r,c.g)),ft=smoothstep(.3,.6,abs(n.z));vec2 p=vec2(o.x-.036,o.y);
  // his number on the middle panel
  float a=length(p-vec2(0.,.0072)),b=length(p+vec2(0.,.0066)),k=max(ED(.0068-a)*ED(a-.0028),ED(.0078-b)*ED(b-.0034));c=mix(c,#fff4e0,k*ft*NUM);
  c=mix(c,c*2.2+.03,dk*max(DS(o.x-.0025,.0006,o.y+o.z),DS(o.x-.069,.0006,o.y+o.z)));`.replace('NUM', '0.'); // (the little 8 on the glove went when the number changed)
   detail(shiny, 'fine', `if(vW>2.5){${fine[3]}}else if(vW>1.5){${fine[2]}}else if(vW>.5){${fine[1]}}`);
   await breathe();
-  const gTop = { h: held(topG), c: held(cuffG) },
+  const gTop = { h: held(topG), c: held(tcufG) },
     gLow = { h: held(handG), c: held(cuffG) };
   await breathe();
   const mitts = joint(
@@ -3683,7 +3689,7 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
       x.rotate(NUMROT);
       x.textAlign = 'center';
       x.textBaseline = 'middle';
-      x.font = `900 ${NUMBER.length > 1 ? 150 : 190}px "Arial Black",system-ui,sans-serif`;
+      x.font = `900 ${NUMBER.length > 1 ? 150 : 190}px DG,"Arial Black",system-ui,sans-serif`;
       x.lineJoin = 'round';
       x.lineWidth = 26;
       x.strokeStyle = INK;
@@ -4392,10 +4398,10 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
             x.textAlign = 'center';
             x.textBaseline = 'middle';
             x.lineJoin = 'round';
-            x.font = '900 56px "Arial Black",system-ui,sans-serif';
+            x.font = '900 56px DG,"Arial Black",system-ui,sans-serif';
             x.fillStyle = '#fff4e0';
             x.fillText('HOOT', X(0), Yy(0.485));
-            x.font = '900 300px "Arial Black",system-ui,sans-serif';
+            x.font = '900 300px DG,"Arial Black",system-ui,sans-serif';
             x.strokeStyle = '#ffb02e';
             x.lineWidth = 26;
             x.strokeText('31', X(0), Yy(0.295));
@@ -4649,7 +4655,7 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
           [180, 0.2, 150],
           [-180, 0.2, 150],
         ]) {
-          x.font = `900 ${z}px "Arial Black",system-ui,sans-serif`;
+          x.font = `900 ${z}px DG,"Arial Black",system-ui,sans-serif`;
           x.lineWidth = z * 0.16;
           x.strokeText('31', A(a), Yy(y));
           x.fillStyle = '#ffb02e';

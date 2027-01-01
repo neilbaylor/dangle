@@ -71,7 +71,7 @@ window.DANGLEBODY = (T, era, kit) => {
   U.uAr.value = kit.canvasTex(512, 512, (x) => {
     x.clearRect(0, 0, 512, 512); x.lineJoin = 'round'; x.textAlign = 'center'; x.textBaseline = 'middle';
     const word = (t, cx, cy, w, h, px, out, edge, fill, sp = 0, font) => {
-      x.save(); x.translate(cx, cy); x.font = `900 ${px}px ${font || '"Arial Black","Helvetica Neue",Arial,system-ui,sans-serif'}`;
+      x.save(); x.translate(cx, cy); x.font = `900 ${px}px ${font || 'DG,"Arial Black","Helvetica Neue",Arial,system-ui,sans-serif'}`;
       let W = 0; const k = [...t].map((c) => { const m = x.measureText(c).width + sp; W += m; return m; }); x.scale(Math.min(1.25, w / W), h / px);
       for (const pass of [0, 1]) { let a = -W / 2; [...t].forEach((c, i) => { const m = k[i]; x.lineWidth = out; x.strokeStyle = edge; x.fillStyle = fill; pass ? fill && x.fillText(c, a + m / 2, 0) : out && x.strokeText(c, a + m / 2, 0); a += m; }); }
       x.restore();

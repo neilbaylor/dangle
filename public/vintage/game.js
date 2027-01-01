@@ -626,7 +626,7 @@ diffuseColor.rgb=c;}`,
         gap = 54, // between letters, on a 200 px letter
         ky = (1.4 * s) / 150;
       x.save();
-      x.font = 'italic 900 200px system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
+      x.font = 'italic 900 200px DG,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
       x.textAlign = 'left';
       x.textBaseline = 'middle';
       x.lineJoin = 'round';
@@ -1181,12 +1181,12 @@ diffuseColor.rgb=c;}`,
     // ----- the look of it: a big rink clock that keeps real time, number cards on hooks either side
       const wood = (x, X, Y, w, h, base, n = 5) => { x.save(); x.beginPath(); x.rect(X, Y, w, h); x.clip(); x.fillStyle = base; x.fillRect(X, Y, w, h); for (let i = 0; i < 90; i++) { x.strokeStyle = i % 3 ? 'rgba(0,0,0,.09)' : 'rgba(255,240,200,.07)'; x.lineWidth = 2 + (i % 3) * 2; const y = Y + ((i * 0.618) % 1) * h, a = X + ((i * 0.377) % 1) * w; x.beginPath(); x.moveTo(a, y); x.lineTo(a + 90 + ((i * 53) % 260), y + (i % 5) - 2); x.stroke(); } x.fillStyle = 'rgba(0,0,0,.34)'; for (let i = 1; i < n; i++) x.fillRect(X, Y + (h * i) / n - 2, w, 5); x.restore(); };
       const oldBits = (x) => { // number cards, pucks, clock
-        for (let r = 0; r < 2; r++) for (let n = 0; n < 10; n++) { const X = n * 148, Y = 612 + r * 204; x.fillStyle = '#16251b'; x.fillRect(X, Y, 148, 200); x.fillStyle = '#efe0ba'; x.beginPath(); x.roundRect(X + 7, Y + 5, 134, 190, 8); x.fill(); x.strokeStyle = 'rgba(90,60,30,.55)'; x.lineWidth = 4; x.stroke(); x.fillStyle = 'rgba(90,60,30,.7)'; for (const q of [40, 108]) { x.beginPath(); x.arc(X + q, Y + 20, 6, 0, 7); x.fill(); } x.fillStyle = r ? '#2a1c10' : '#7e2a1e'; x.font = `700 172px Georgia,"Times New Roman",serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(n, X + 74, Y + 112); }
+        for (let r = 0; r < 2; r++) for (let n = 0; n < 10; n++) { const X = n * 148, Y = 612 + r * 204; x.fillStyle = '#16251b'; x.fillRect(X, Y, 148, 200); x.fillStyle = '#efe0ba'; x.beginPath(); x.roundRect(X + 7, Y + 5, 134, 190, 8); x.fill(); x.strokeStyle = 'rgba(90,60,30,.55)'; x.lineWidth = 4; x.stroke(); x.fillStyle = 'rgba(90,60,30,.7)'; for (const q of [40, 108]) { x.beginPath(); x.arc(X + q, Y + 20, 6, 0, 7); x.fill(); } x.fillStyle = r ? '#2a1c10' : '#7e2a1e'; x.font = `700 172px DGSerif,Georgia,"Times New Roman",serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(n, X + 74, Y + 112); }
         [0, 1, 2].forEach((i) => { const X = 1500 + i * 180; x.fillStyle = '#4a3018'; x.fillRect(X, 612, 170, 170); x.beginPath(); x.arc(X + 85, 697, [20, 62, 62][i], 0, 7); x.fillStyle = ['#c9a55c', '#17120d', '#ffd98a'][i]; x.fill(); if (i) { x.lineWidth = 10; x.strokeStyle = i == 1 ? '#4a3d2e' : '#c9a55c'; x.stroke(); } });
-        x.fillStyle = '#f0e3c0'; x.fillRect(1548, 0, 488, 400); const cx = 1748, cy = 200; x.strokeStyle = '#2a1c10'; x.lineCap = 'butt'; for (let i = 0; i < 60; i++) { const a = i * 0.10472, b = i % 5 == 0; x.lineWidth = b ? 9 : 3; x.beginPath(); x.moveTo(cx + Math.cos(a) * 188, cy + Math.sin(a) * 188); x.lineTo(cx + Math.cos(a) * (b ? 168 : 178), cy + Math.sin(a) * (b ? 168 : 178)); x.stroke(); } x.fillStyle = '#2a1c10'; x.font = `700 50px Georgia,"Times New Roman",serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; for (let i = 1; i <= 12; i++) { const a = i * 0.5236 - 1.5708; x.fillText(i, cx + Math.cos(a) * 138, cy + Math.sin(a) * 138 + 3); }
+        x.fillStyle = '#f0e3c0'; x.fillRect(1548, 0, 488, 400); const cx = 1748, cy = 200; x.strokeStyle = '#2a1c10'; x.lineCap = 'butt'; for (let i = 0; i < 60; i++) { const a = i * 0.10472, b = i % 5 == 0; x.lineWidth = b ? 9 : 3; x.beginPath(); x.moveTo(cx + Math.cos(a) * 188, cy + Math.sin(a) * 188); x.lineTo(cx + Math.cos(a) * (b ? 168 : 178), cy + Math.sin(a) * (b ? 168 : 178)); x.stroke(); } x.fillStyle = '#2a1c10'; x.font = `700 50px DGSerif,Georgia,"Times New Roman",serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; for (let i = 1; i <= 12; i++) { const a = i * 0.5236 - 1.5708; x.fillText(i, cx + Math.cos(a) * 138, cy + Math.sin(a) * 138 + 3); }
         x.fillStyle = '#fff'; x.fillRect(1550, 410, 60, 60); x.fillStyle = '#2a1c10'; x.fillRect(1630, 410, 60, 60); };
     const spots = { goals: [-2.3, -0.2, 0.74, 1.02], shots: [2.3, -0.2, 0.74, 1.02], pips: [-0.68, 0.34, -1.84, 0.3], clock: [0, 0, 1.3] },
-      art = (x) => { wood(x, 0, 0, 1536, 600, '#6d4726', 5); x.textAlign = 'center'; x.textBaseline = 'middle'; for (const [cx, l] of [[250, 'GOALS'], [1286, 'SHOTS']]) { x.lineWidth = 12; x.strokeStyle = '#d8b56c'; x.strokeRect(cx - 232, 18, 464, 564); x.fillStyle = '#f2e2b8'; x.font = `700 88px Georgia,"Times New Roman",serif`; x.fillText(l, cx, 96); x.fillStyle = '#2c1c0f'; x.fillRect(cx - 200, 172, 400, 372); } oldBits(x); },
+      art = (x) => { wood(x, 0, 0, 1536, 600, '#6d4726', 5); x.textAlign = 'center'; x.textBaseline = 'middle'; for (const [cx, l] of [[250, 'GOALS'], [1286, 'SHOTS']]) { x.lineWidth = 12; x.strokeStyle = '#d8b56c'; x.strokeRect(cx - 232, 18, 464, 564); x.fillStyle = '#f2e2b8'; x.font = `700 88px DGSerif,Georgia,"Times New Roman",serif`; x.fillText(l, cx, 96); x.fillStyle = '#2c1c0f'; x.fillRect(cx - 200, 172, 400, 372); } oldBits(x); },
       body = () => { for (const s of [-1, 1]) { block(s * 2.3 - 1.12, s * 2.3 + 1.12, -0.98, 0.98, -0.28, -0.1, '#4a2f17'); face(s * 2.3 - 1.04, s * 2.3 + 1.04, -0.9, 0.9, -0.06, s < 0 ? [0, 0, 500, 600] : [1036, 0, 500, 600], '#fff'); block(s * 2.5 - 0.035, s * 2.5 + 0.035, 0.98, 8, -0.335, -0.265, '#5a4326'); } disc(0, 0, 1.64, 0.02, '#8a6a33'); disc(0, 0, 1.53, 0.03, '#d8b56c'); disc(0, 0, 1.42, 0.04, '#fff', 1, [1748, 200, 196]); block(-0.92, 0.92, -2.05, -1.45, -0.14, 0, '#4a3018'); block(-0.035, 0.035, 1.6, 8, -0.335, -0.265, '#5a4326'); for (let i = 0; i < 40; i++) { const a = (i / 40) * 6.28319, b = ((i + 1) / 40) * 6.28319, at = (t, z) => [Math.cos(t) * 1.64, Math.sin(t) * 1.64, z]; quad([at(a, -0.4), at(b, -0.4), at(b, 0.02), at(a, 0.02)], BL, '#8a6a33', 0.5 + 0.25 * Math.sin((a + b) / 2)); } };
     // ----- end of the look
     // On a phone the board is never drawn near its full size: nothing of the finest copy is ever read (84 moments looked at in each rink, not one point of the picture
@@ -1719,7 +1719,7 @@ else{float h=vH<.5?vH*.72:.36+(vH-.5)*1.28,y=vP.y,ax=abs(vP.x),arm=step(.205,ax)
             x.save();
             x.translate(0, L.length > 1 ? (k ? 50 : -46) : 6);
             x.rotate((i % 2 ? 1 : -1) * 0.05);
-            x.font = '700 100px Rockwell,Georgia,"Times New Roman",serif';
+            x.font = '700 100px DGSlab,Rockwell,Georgia,"Times New Roman",serif';
             x.scale(Math.min(1.5, 200 / x.measureText(q).width), L.length > 1 ? 1 : 1.5);
             x.fillText(q, 0, 0);
             x.restore();
@@ -1743,7 +1743,7 @@ else{float h=vH<.5?vH*.72:.36+(vH-.5)*1.28,y=vP.y,ax=abs(vP.x),arm=step(.205,ax)
           x.fill();
           x.fillStyle = '#e9d8b4';
           x.fillRect(44, 20, 16, 124);
-          x.font = '700 54px Georgia,"Times New Roman",serif';
+          x.font = '700 54px DGSerif,Georgia,"Times New Roman",serif';
           x.textBaseline = 'middle';
           x.fillText('OWLS', 68, 84, 120);
           x.restore();
@@ -1959,8 +1959,8 @@ else{float h=vH<.5?vH*.72:.36+(vH-.5)*1.28,y=vP.y,ax=abs(vP.x),arm=step(.205,ax)
       RH = 256,
       t = canvasTex(CW * 2, RH * 8, () => {}),
       x = t.image.getContext('2d'),
-      SERIF = 'Rockwell,"Rockwell Std",Copperplate,Georgia,"Times New Roman",serif',
-      SCRIPT = '"Snell Roundhand","Savoye LET","Brush Script MT",Georgia,serif';
+      SERIF = 'DGSlab,Rockwell,"Rockwell Std",Copperplate,Georgia,"Times New Roman",serif',
+      SCRIPT = 'DGScript,"Snell Roundhand","Savoye LET","Brush Script MT",Georgia,serif';
     const blob = (P, close = true) => {
       x.beginPath();
       P.forEach((p, i) => (p.length > 2 ? x.quadraticCurveTo(...p) : i ? x.lineTo(...p) : x.moveTo(...p)));
@@ -2224,7 +2224,7 @@ else{float h=vH<.5?vH*.72:.36+(vH-.5)*1.28,y=vP.y,ax=abs(vP.x),arm=step(.205,ax)
           }
           fit(name, 104, NF, 610);
           text(name, 512, 100, f, a);
-          const w = fit(say, 44, 'italic 700 $px Georgia,"Times New Roman",serif', 470);
+          const w = fit(say, 44, 'italic 700 $px DGSerif,Georgia,"Times New Roman",serif', 470);
           text(say, 512, 190, a);
           x.fillStyle = a;
           for (const s of [-1, 1])
@@ -2244,7 +2244,7 @@ else{float h=vH<.5?vH*.72:.36+(vH-.5)*1.28,y=vP.y,ax=abs(vP.x),arm=step(.205,ax)
           x.fillStyle = a;
           blob([[250, 158], [930, 158], [904, 188], [930, 218], [250, 218], [276, 188]]);
           x.fill();
-          fit(say, 42, '700 $px Georgia,"Times New Roman",serif', 560);
+          fit(say, 42, '700 $px DGSerif,Georgia,"Times New Roman",serif', 560);
           text(say, 590, 190, a == cream || a == mustard ? dark : cream);
         } else if (lay == 2) {
           // picture in a medallion, block name with a drop shadow
@@ -2265,7 +2265,7 @@ else{float h=vH<.5?vH*.72:.36+(vH-.5)*1.28,y=vP.y,ax=abs(vP.x),arm=step(.205,ax)
           text(name, 618, 98, f, a);
           x.fillStyle = f;
           x.fillRect(270, 150, 696, 4);
-          fit(say, 46, 'italic 700 $px Georgia,"Times New Roman",serif', 640);
+          fit(say, 46, 'italic 700 $px DGSerif,Georgia,"Times New Roman",serif', 640);
           text(say, 618, 192, f);
         } else {
           x.save();
@@ -2275,7 +2275,7 @@ else{float h=vH<.5?vH*.72:.36+(vH-.5)*1.28,y=vP.y,ax=abs(vP.x),arm=step(.205,ax)
           x.restore();
           fit(name, 138, NF, 680);
           text(name, 620, 104, f, a);
-          fit(say, 44, '700 $px Georgia,"Times New Roman",serif', 600);
+          fit(say, 44, '700 $px DGSerif,Georgia,"Times New Roman",serif', 600);
           text(say, 620, 200, f);
         }
         // planks showing through, chipped paint, puck marks
@@ -3278,7 +3278,7 @@ c=mix(c,mix(#6b5a46,#b0a184,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
           x.scale(0.62 * stickH * (row ? 1 : -1), -1);
           x.globalAlpha = k;
           x.fillStyle = '#3a1c0b';
-          x.font = '700 128px Georgia,"Times New Roman",serif';
+          x.font = '700 128px DGSerif,Georgia,"Times New Roman",serif';
           x.textAlign = 'center';
           x.textBaseline = 'middle';
           x.fillText('DANGLE', 0, 4);
@@ -3474,6 +3474,7 @@ c=mix(c,mix(#6b5a46,#b0a184,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
   const handG = sculpted(GLOVES.hand),
     topG = sculpted(GLOVES.top),
     cuffG = sculpted(GLOVES.cuff),
+    tcufG = sculpted(GLOVES.topcuff || GLOVES.cuff),
     held = (g) => {
       const o = inked(g, shiny);
       o.matrixAutoUpdate = false;
@@ -3486,7 +3487,11 @@ c=mix(c,mix(#6b5a46,#b0a184,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
   kind(topG, 1.3, GLOVES.top.w); // (still 'a glove' to the paint below, which tells the top one by it: its fist is turned further on the heel of the hand)
   kind(cuffG, 2);
   await breathe();
-  fine[1] = `vec3 f=o,m=n;if(vW>1.1){vec2 q=o.xy-vec2(-.006,-.004);f.xy=vec2(q.x*.9004-q.y*.435,q.x*.435+q.y*.9004);m.xy=vec2(n.x*.9004-n.y*.435,n.x*.435+n.y*.9004);} // f, m: place and facing as the fingers have them. The top hand's fist is sculpted turned 0.45 further than the low hand's, and its knuckle seams were painted where the low hand's are: straight across its fingers at a slant
+  kind(tcufG, 2);
+  // leather grain: pebbles two to three millimetres across, gone before they could sparkle
+  const GRAIN = 'vec3 gq=o*1350.;float gr=(sin(gq.x+1.9*sin(gq.y*.61+gq.z*.33))*sin(gq.y+1.9*sin(gq.z*.57+gq.x*.41))+sin(gq.z+1.7*sin(gq.x*.53+gq.y*.37))*.5)*smoothstep(.0012,.0005,px);';
+  await breathe();
+  fine[1] = GRAIN + `vec3 f=o,m=n;if(vW>1.1){vec2 q=o.xy-vec2(-.006,-.004);f.xy=vec2(q.x*.9004-q.y*.435,q.x*.435+q.y*.9004);m.xy=vec2(n.x*.9004-n.y*.435,n.x*.435+n.y*.9004);} // f, m: place and facing as the fingers have them. The top hand's fist is sculpted turned 0.45 further than the low hand's, and its knuckle seams were painted where the low hand's are: straight across its fingers at a slant
  // the fist's colour bytes are not a colour (see glovepaint.py): shade, a leather field and a pad-seam field; the thumb field rides in aW. Each is read as an edge that stays crisp at any distance
  vec3 GP=#a9713c,GD=#4a2a14,GL=#d3ccba,GK=#33200f,GB=#ddc79a;float ST=1.;float sh=c.r,lf=c.g-.5,cf=c.b-.5,lw=fwidth(c.g)+1e-4,cw=fwidth(c.b)+1e-4,tf=(vW-(vW>1.1?1.3:.9))*5.,tw=fwidth(vW)*5.+1e-4;
  float LE=clamp(lf/lw+.5,0.,1.),GU=clamp((lf+.17)/lw+.5,0.,1.),TM=clamp(tf/tw+.5,0.,1.),BK=clamp((cf-.03)/cw+.5,0.,1.),PL=clamp((-cf-.03)/cw+.5,0.,1.);
@@ -3494,16 +3499,17 @@ c=mix(c,mix(#6b5a46,#b0a184,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
  c=mix(GD,GP,sh)*1.08;c=mix(c,GB*(.5+.5*sh),PL);c=mix(c,mix(GK*.45,GK,sh),max(TM,BK));
  // (old gloves) a row of stitches inside each pad's edge
  float sd=clamp((.022-abs(abs(cf)-.2))/cw+.5,0.,1.)*step(.45,fract((o.x+o.y+o.z)*170.))*smoothstep(.0045,.0015,px);c=mix(c,c*1.6+.07,ST*sd*(1.-TM));
+ float e_=(-.24-lf)*11.54,ew=fwidth(e_)+1e-4,sm=clamp((.17-abs(e_-1.55))/ew+.5,0.,1.)*smoothstep(.9,.3,ew)*(1.-BK)*(1.-LE);c*=1.-.16*ST*sm;c=mix(c,c*1.7+.06,ST*sm*step(.42,fract((o.x+o.y*1.3+o.z)*190.)));c*=1.+gr*(.035+.05*ST);
  // a dark gusset strip where padding meets leather; inside: everything that touches the stick is one pale leather, matte, faintly pricked up close
- c=mix(c,GK*.5,GU);vec2 g=fract(o.xy*150.)-.5;c=mix(c,mix(GL*.5,GL,sh*sh*(3.-2.*sh))*(1.-.16*(1.-smoothstep(.1,.2,length(g)))*smoothstep(.004,.0012,px)),LE);`;
+ c=mix(c,GK*.5,GU);c=mix(c,mix(GL*.42,GL,sh*sh*(3.-2.*sh))*(1.+.07*gr),LE);`;
   await breathe();
-  fine[2] = `float dk=1.-smoothstep(.02,.09,max(c.r,c.g)),ft=smoothstep(.3,.6,abs(n.z));vec2 p=vec2(o.x-.036,o.y);
+  fine[2] = GRAIN + `c*=1.+gr*.05;float dk=1.-smoothstep(.02,.09,max(c.r,c.g)),ft=smoothstep(.3,.6,abs(n.z));vec2 p=vec2(o.x-.036,o.y);
  // his number on the middle panel
  float a=length(p-vec2(0.,.0072)),b=length(p+vec2(0.,.0066)),k=max(ED(.0068-a)*ED(a-.0028),ED(.0078-b)*ED(b-.0034));c=mix(c,#e9d8b4,k*ft*NUM);
  c=mix(c,c*2.2+.03,dk*max(DS(o.x-.0025,.0006,o.y+o.z),DS(o.x-.069,.0006,o.y+o.z)));`.replace('NUM', '0.'); // (the little 8 on the glove went when the number changed)
   detail(shiny, 'fine', `if(vW>2.5){${fine[3]}}else if(vW>1.5){${fine[2]}}else if(vW>.5){${fine[1]}}`);
   await breathe();
-  const gTop = { h: held(topG), c: held(cuffG) },
+  const gTop = { h: held(topG), c: held(tcufG) },
     gLow = { h: held(handG), c: held(cuffG) };
   await breathe();
   const mitts = joint(
@@ -3653,7 +3659,7 @@ c=mix(c,mix(#6b5a46,#b0a184,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
       x.rotate(NUMROT);
       x.textAlign = 'center';
       x.textBaseline = 'middle';
-      x.font = `900 ${NUMBER.length > 1 ? 150 : 190}px "Arial Black",system-ui,sans-serif`;
+      x.font = `900 ${NUMBER.length > 1 ? 150 : 190}px DG,"Arial Black",system-ui,sans-serif`;
       x.lineJoin = 'round';
       x.lineWidth = 26;
       x.strokeStyle = INK;
@@ -4346,9 +4352,9 @@ c=mix(c,mix(#6b5a46,#b0a184,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
             x.textAlign = 'center';
             x.textBaseline = 'middle';
             x.lineJoin = 'round';
-            x.font = '900 56px "Arial Black",system-ui,sans-serif';
+            x.font = '900 56px DG,"Arial Black",system-ui,sans-serif';
             x.fillStyle = '#e9d8b4';
-            x.font = '900 300px "Arial Black",system-ui,sans-serif';
+            x.font = '900 300px DG,"Arial Black",system-ui,sans-serif';
             x.strokeStyle = '#c58f3a';
             x.lineWidth = 26;
             x.strokeText('31', X(0), Yy(0.295));

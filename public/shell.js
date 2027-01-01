@@ -414,6 +414,7 @@
     kept[era] = h;
     h.start = () =>
       (h.done ??= load(era, h)
+        .then(() => window.DANGLEFONTS) // its own fonts are in before anything is painted with them
         .then(() => window.DANGLESND?.up) // sound asked for (#sound-N): its worker gets going first, so it works beside the build, not after it
         // with the loading board up, two pictures are let through before the build takes the page over: the board's slide in from the top starts in the first
         // and then runs by itself beside the build (started in the same breath as the build, it stayed out of sight until the build's first pause)

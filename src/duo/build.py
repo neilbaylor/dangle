@@ -402,6 +402,7 @@ open(O+'index.html','w').write(_p.replace(_k,'var(--sat)')) # (the two definitio
 # the replays (replay/put.py): last of all, on the finished rinks and page
 subprocess.run([sys.executable,'/home/claude/duo/replay/put.py',O],check=True)
 # the build's name (a fingerprint of every file), the list the offline copy is made from, and the two files the update check reads
+subprocess.run([sys.executable,'/home/claude/duo/fonts.py',O],check=True)
 import hashlib,json
 _F=sorted(os.path.relpath(os.path.join(d,f),O) for d,_,fs in os.walk(O) for f in fs if f not in('sw.js','version.json','robots.txt','sitemap.xml','share-1200x630.png','lite.js') and not f.startswith('.'))
 _h=hashlib.sha1()

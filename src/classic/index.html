@@ -3436,6 +3436,7 @@ c=mix(c,mix(#6b5a46,#b0a184,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
   const handG = sculpted(GLOVES.hand),
     topG = sculpted(GLOVES.top),
     cuffG = sculpted(GLOVES.cuff),
+    tcufG = sculpted(GLOVES.topcuff || GLOVES.cuff),
     held = (g) => {
       const o = inked(g, shiny);
       o.matrixAutoUpdate = false;
@@ -3445,7 +3446,10 @@ c=mix(c,mix(#6b5a46,#b0a184,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
   kind(handG, 0.9, GLOVES.hand.w);
   kind(topG, 1.3, GLOVES.top.w); // (still 'a glove' to the paint below, which tells the top one by it: its fist is turned further on the heel of the hand)
   kind(cuffG, 2);
-  fine[1] = `vec3 f=o,m=n;if(vW>1.1){vec2 q=o.xy-vec2(-.006,-.004);f.xy=vec2(q.x*.9004-q.y*.435,q.x*.435+q.y*.9004);m.xy=vec2(n.x*.9004-n.y*.435,n.x*.435+n.y*.9004);} // f, m: place and facing as the fingers have them. The top hand's fist is sculpted turned 0.45 further than the low hand's, and its knuckle seams were painted where the low hand's are: straight across its fingers at a slant
+  kind(tcufG, 2);
+  // leather grain: pebbles two to three millimetres across, gone before they could sparkle
+  const GRAIN = 'vec3 gq=o*1350.;float gr=(sin(gq.x+1.9*sin(gq.y*.61+gq.z*.33))*sin(gq.y+1.9*sin(gq.z*.57+gq.x*.41))+sin(gq.z+1.7*sin(gq.x*.53+gq.y*.37))*.5)*smoothstep(.0012,.0005,px);';
+  fine[1] = GRAIN + `vec3 f=o,m=n;if(vW>1.1){vec2 q=o.xy-vec2(-.006,-.004);f.xy=vec2(q.x*.9004-q.y*.435,q.x*.435+q.y*.9004);m.xy=vec2(n.x*.9004-n.y*.435,n.x*.435+n.y*.9004);} // f, m: place and facing as the fingers have them. The top hand's fist is sculpted turned 0.45 further than the low hand's, and its knuckle seams were painted where the low hand's are: straight across its fingers at a slant
  // the fist's colour bytes are not a colour (see glovepaint.py): shade, a leather field and a pad-seam field; the thumb field rides in aW. Each is read as an edge that stays crisp at any distance
  vec3 GP=#a9713c,GD=#4a2a14,GL=#d3ccba,GK=#33200f,GB=#ddc79a;float ST=1.;float sh=c.r,lf=c.g-.5,cf=c.b-.5,lw=fwidth(c.g)+1e-4,cw=fwidth(c.b)+1e-4,tf=(vW-(vW>1.1?1.3:.9))*5.,tw=fwidth(vW)*5.+1e-4;
  float LE=clamp(lf/lw+.5,0.,1.),GU=clamp((lf+.17)/lw+.5,0.,1.),TM=clamp(tf/tw+.5,0.,1.),BK=clamp((cf-.03)/cw+.5,0.,1.),PL=clamp((-cf-.03)/cw+.5,0.,1.);
@@ -3453,14 +3457,15 @@ c=mix(c,mix(#6b5a46,#b0a184,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
  c=mix(GD,GP,sh)*1.08;c=mix(c,GB*(.5+.5*sh),PL);c=mix(c,mix(GK*.45,GK,sh),max(TM,BK));
  // (old gloves) a row of stitches inside each pad's edge
  float sd=clamp((.022-abs(abs(cf)-.2))/cw+.5,0.,1.)*step(.45,fract((o.x+o.y+o.z)*170.))*smoothstep(.0045,.0015,px);c=mix(c,c*1.6+.07,ST*sd*(1.-TM));
+ float e_=(-.24-lf)*11.54,ew=fwidth(e_)+1e-4,sm=clamp((.17-abs(e_-1.55))/ew+.5,0.,1.)*smoothstep(.9,.3,ew)*(1.-BK)*(1.-LE);c*=1.-.16*ST*sm;c=mix(c,c*1.7+.06,ST*sm*step(.42,fract((o.x+o.y*1.3+o.z)*190.)));c*=1.+gr*(.035+.05*ST);
  // a dark gusset strip where padding meets leather; inside: everything that touches the stick is one pale leather, matte, faintly pricked up close
- c=mix(c,GK*.5,GU);vec2 g=fract(o.xy*150.)-.5;c=mix(c,mix(GL*.5,GL,sh*sh*(3.-2.*sh))*(1.-.16*(1.-smoothstep(.1,.2,length(g)))*smoothstep(.004,.0012,px)),LE);`;
-  fine[2] = `float dk=1.-smoothstep(.02,.09,max(c.r,c.g)),ft=smoothstep(.3,.6,abs(n.z));vec2 p=vec2(o.x-.036,o.y);
+ c=mix(c,GK*.5,GU);c=mix(c,mix(GL*.42,GL,sh*sh*(3.-2.*sh))*(1.+.07*gr),LE);`;
+  fine[2] = GRAIN + `c*=1.+gr*.05;float dk=1.-smoothstep(.02,.09,max(c.r,c.g)),ft=smoothstep(.3,.6,abs(n.z));vec2 p=vec2(o.x-.036,o.y);
  // his number on the middle panel
  float a=length(p-vec2(0.,.0072)),b=length(p+vec2(0.,.0066)),k=max(ED(.0068-a)*ED(a-.0028),ED(.0078-b)*ED(b-.0034));c=mix(c,#e9d8b4,k*ft*NUM);
  c=mix(c,c*2.2+.03,dk*max(DS(o.x-.0025,.0006,o.y+o.z),DS(o.x-.069,.0006,o.y+o.z)));`.replace('NUM', '0.'); // (the little 8 on the glove went when the number changed)
   detail(shiny, 'fine', `if(vW>2.5){${fine[3]}}else if(vW>1.5){${fine[2]}}else if(vW>.5){${fine[1]}}`);
-  const gTop = { h: held(topG), c: held(cuffG) },
+  const gTop = { h: held(topG), c: held(tcufG) },
     gLow = { h: held(handG), c: held(cuffG) };
   const mitts = joint(
     [gTop, gLow].flatMap((g) => [g.h, g.c].map((o) => [o.children[0], o, g == gLow])), // the low hand is the top hand's mirror image
