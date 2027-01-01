@@ -69,7 +69,8 @@ RP=r'''
       if (e.a.version != e.v || !e.was) {
         // (this shape has changed since the last look: a copy of it, into a slot of its own)
         e.v = e.a.version;
-        (e.s[i] ||= new Float32Array(e.a.array.length)).set(e.a.array);
+        if (i || e.v0 !== e.v || !e.s[0]) (e.s[i] ||= new Float32Array(e.a.array.length)).set(e.a.array);
+        if (!i) e.v0 = e.v;
         e.at[i] = i;
         e.was = true;
       } else e.at[i] = RP.n ? e.at[(RP.n - 1) % RP.K] : -1;
@@ -258,6 +259,23 @@ RP=r'''
     const p = R.properties.get(m).currentProgram, g = R.getContext();
     return !!p && !!g.getProgramParameter(p.program, g.LINK_STATUS);
   };
+  function* rpStore() {
+    if (!RP.L) rpList();
+    yield 1;
+    for (const e of RP.A) {
+      const n = e.a.array.length;
+      if (e.s[0]) continue; // (a rush came first)
+      if (e.a.version > 12) {
+        // (it has changed all through the run-through behind the loading screen: it will in play)
+        const all = new Float32Array(n * RP.K);
+        for (let i = 0; i < RP.K; i++) e.s[i] = all.subarray(i * n, i * n + n);
+      } else e.s[0] = new Float32Array(n);
+      e.s[0].set(e.a.array);
+      e.v0 = e.a.version;
+      yield;
+    }
+    yield 1;
+  }
   function* rpJob() {
     while (!window.DANGLEBODY) yield 1; // (body.js comes in its own time)
     if (!RP.far) yield* (RP.farJob ||= rpFarBy());
@@ -1030,7 +1048,7 @@ for era in ('modern','vintage'):
     sub("    step(dt);\n    poseGear(dt);\n    poseCam();\n    draw();\n  }\n","    step(dt);\n    poseGear(dt);\n    poseCam();\n    draw();\n    rpNote(dt);\n  }\n")
     sub("  function reset() {\n    SLOW.ice","  function reset() {\n    if (RP.L) rpStop();\n    RP.n = RP.wait = 0;\n    RP.hit = RP.off = -1;\n    RP.done = false;\n    for (const e of RP.A || []) e.was = null;\n    SLOW.ice")
     sub("  function takeOver() {\n","  function takeOver() {\n    if (RP.on) rpStop();\n")
-    sub("  host.rest = () => {\n","  host.ahead = () => !!RP.going && !RP.ready && !RP.no;\n  rpAhead();\n  host.rest = () => {\n    if (RP.on) rpStop();\n")
+    sub("  host.rest = () => {\n","  host.ahead = () => !!RP.going && !RP.ready && !RP.no;\n  if (!still && !LITE[1]) rpAll(rpStore());\n  rpAhead();\n  host.rest = () => {\n    if (RP.on) rpStop();\n")
     sub("e=d+.5*max(0.,(modelMatrix","e=d+uLeg*max(0.,(modelMatrix")
     sub("        const i = q.vertexShader.lastIndexOf('}');\n","        q.uniforms.uLeg = LU.uLeg;\n        q.vertexShader = 'uniform float uLeg;\\n' + q.vertexShader;\n        const i = q.vertexShader.lastIndexOf('}');\n")
     sub("  const LU = {","  const LU = { uLeg: { value: 0.5 },")

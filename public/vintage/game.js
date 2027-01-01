@@ -11286,7 +11286,8 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
       if (e.a.version != e.v || !e.was) {
         // (this shape has changed since the last look: a copy of it, into a slot of its own)
         e.v = e.a.version;
-        (e.s[i] ||= new Float32Array(e.a.array.length)).set(e.a.array);
+        if (i || e.v0 !== e.v || !e.s[0]) (e.s[i] ||= new Float32Array(e.a.array.length)).set(e.a.array);
+        if (!i) e.v0 = e.v;
         e.at[i] = i;
         e.was = true;
       } else e.at[i] = RP.n ? e.at[(RP.n - 1) % RP.K] : -1;
@@ -11475,6 +11476,23 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
     const p = R.properties.get(m).currentProgram, g = R.getContext();
     return !!p && !!g.getProgramParameter(p.program, g.LINK_STATUS);
   };
+  function* rpStore() {
+    if (!RP.L) rpList();
+    yield 1;
+    for (const e of RP.A) {
+      const n = e.a.array.length;
+      if (e.s[0]) continue; // (a rush came first)
+      if (e.a.version > 12) {
+        // (it has changed all through the run-through behind the loading screen: it will in play)
+        const all = new Float32Array(n * RP.K);
+        for (let i = 0; i < RP.K; i++) e.s[i] = all.subarray(i * n, i * n + n);
+      } else e.s[0] = new Float32Array(n);
+      e.s[0].set(e.a.array);
+      e.v0 = e.a.version;
+      yield;
+    }
+    yield 1;
+  }
   function* rpJob() {
     while (!window.DANGLEBODY) yield 1; // (body.js comes in its own time)
     if (!RP.far) yield* (RP.farJob ||= rpFarBy());
@@ -12950,6 +12968,7 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
   };
   await breathe();
   host.ahead = () => !!RP.going && !RP.ready && !RP.no;
+  if (!still && !LITE[1]) rpAll(rpStore());
   rpAhead();
   host.rest = () => {
     if (RP.on) rpStop();

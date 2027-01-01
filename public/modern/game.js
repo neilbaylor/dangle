@@ -602,7 +602,7 @@ diffuseColor.rgb=c;}`,
           x.fillRect(X(c + a * 0.55), Z(6.1 + b * 0.35) - (b < 0 ? 0.8 * s : 0), 0.06 * s, 0.8 * s);
         }
     }
-    x.fillStyle = '#2a5bd7';
+    x.fillStyle = '#5f88e6';
     x.fillRect(0, Z(17.6), W, 0.3 * s);
     if (ICEMSG) {
       // "LET'S GO OWLS" painted in the ice just inside the blue line, read as you come in: gold with a navy edge, slanted like the board ads, the letters set well apart
@@ -624,8 +624,8 @@ diffuseColor.rgb=c;}`,
       for (const pass of [0, 1]) {
         let at = -all / 2;
         [...t].forEach((c, i) => {
-          if (pass) ((x.fillStyle = '#ffb02e'), x.fillText(c, at, 0));
-          else ((x.lineWidth = 30), (x.strokeStyle = '#14306e'), x.strokeText(c, at, 0));
+          if (pass) ((x.fillStyle = '#fcc35a'), x.fillText(c, at, 0));
+          else ((x.lineWidth = 30), (x.strokeStyle = '#5b7fc4'), x.strokeText(c, at, 0));
           at += w[i];
         });
       }
@@ -932,7 +932,7 @@ vec4 k=g.y*(g.x*textureLod(map,u,0.)+h.x*textureLod(map,vec2(v.x,u.y),0.))+h.y*(
     owlArt = t.image;
     const m = new T.Mesh(
       new T.PlaneGeometry(6.2, 6.2).rotateX(-Math.PI / 2).translate(0, 0.0012, 26.3),
-      new T.MeshBasicMaterial({ map: t, transparent: true, opacity: 0.62, depthWrite: false }),
+      new T.MeshBasicMaterial({ map: t, transparent: true, opacity: 0.48, depthWrite: false }),
     );
     m.renderOrder = -4.6;
     if (FAST.lines) also(m.material, smoothRead); // (the big owl at centre ice)
@@ -11222,7 +11222,8 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
       if (e.a.version != e.v || !e.was) {
         // (this shape has changed since the last look: a copy of it, into a slot of its own)
         e.v = e.a.version;
-        (e.s[i] ||= new Float32Array(e.a.array.length)).set(e.a.array);
+        if (i || e.v0 !== e.v || !e.s[0]) (e.s[i] ||= new Float32Array(e.a.array.length)).set(e.a.array);
+        if (!i) e.v0 = e.v;
         e.at[i] = i;
         e.was = true;
       } else e.at[i] = RP.n ? e.at[(RP.n - 1) % RP.K] : -1;
@@ -11411,6 +11412,23 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
     const p = R.properties.get(m).currentProgram, g = R.getContext();
     return !!p && !!g.getProgramParameter(p.program, g.LINK_STATUS);
   };
+  function* rpStore() {
+    if (!RP.L) rpList();
+    yield 1;
+    for (const e of RP.A) {
+      const n = e.a.array.length;
+      if (e.s[0]) continue; // (a rush came first)
+      if (e.a.version > 12) {
+        // (it has changed all through the run-through behind the loading screen: it will in play)
+        const all = new Float32Array(n * RP.K);
+        for (let i = 0; i < RP.K; i++) e.s[i] = all.subarray(i * n, i * n + n);
+      } else e.s[0] = new Float32Array(n);
+      e.s[0].set(e.a.array);
+      e.v0 = e.a.version;
+      yield;
+    }
+    yield 1;
+  }
   function* rpJob() {
     while (!window.DANGLEBODY) yield 1; // (body.js comes in its own time)
     if (!RP.far) yield* (RP.farJob ||= rpFarBy());
@@ -12886,6 +12904,7 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
   };
   await breathe();
   host.ahead = () => !!RP.going && !RP.ready && !RP.no;
+  if (!still && !LITE[1]) rpAll(rpStore());
   rpAhead();
   host.rest = () => {
     if (RP.on) rpStop();
