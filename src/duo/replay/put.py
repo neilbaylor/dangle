@@ -79,11 +79,16 @@ RP=r'''
     RP.F[i] = S.fk > 0 ? FAKE - S.fk + 1.001 + Math.round(clamp(S.fa || 0, -1, 1)) + (gl.bite > 0 ? 3 : 0) : 0; // (a fake shot: how far into it, and the side it is thrown at, 3 more once the goalie goes for it; 0: none)
     RP.n++;
     if (RP.off < 0 && S.phase == 'shot' && S.shot && !(S.shot.w > 0)) RP.off = RP.clock;
+    // as the shot goes: how late he is on it, and is it going where a move has left him open? (RP.sf: the rush this was noted for)
+    if (S.phase == 'shot' && RP.hit < 0 && !RP.sf) { RP.sf = 1; RP.sl = gl.late; RP.so = gl.bite > 0 && gl.dir * gl.sx < 0; }
+    else if (S.phase == 'skate') RP.sf = 0;
     if (RP.hit < 0 && (S.phase == 'goal' || S.phase == 'save' || S.phase == 'miss')) {
       RP.hit = RP.clock;
       RP.kind = S.phase;
       RP.side = Math.sign(outX(S.px, S.pz)) || 1;
-      RP.caught = !!(gl.caught || S.shot?.hold);
+      // one of the best saves: beaten on paper (late on a shot that was placed, or sold the other way), and he still got across to it
+      const far = Math.abs(S.px - gl.x);
+      RP.best = S.phase == 'save' && !!RP.sf && ((RP.sl > 0.6 && (far > 0.4 || (gl.caught && far > 0.25))) || (RP.so && far > 0.6));
     }
   }
   const rpJoin = () => {
@@ -868,13 +873,13 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
   function rpFrame(dt) {
     if (!RP.on) {
       // he is worked out a little at a time while the puck lies in the net, so the replay starts without a hitch
-      if (S.wait && !RP.done && RP.hit >= 0 && RP.n > 20 && !still && window.DANGLEBODY && (RP.kind == 'goal' || (RP.kind == 'save' && RP.caught)) && RP.wait > 0.03) {
+      if (S.wait && !RP.done && RP.hit >= 0 && RP.n > 20 && !still && window.DANGLEBODY && (RP.kind == 'goal' || RP.best) && RP.wait > 0.03) {
         const ms = clamp(dt * 400, 3, 8) * (RP.wait > 0.9 ? 1.5 : 1); // (the player waits: a little more a picture)
         if (!rpWork(ms)) RP.set = false, RP.wait > 3.2 && (RP.done = true); // (not ready by then: no replay of this one, never the rest in one lump)
         else if (RP.planK !== RP.n + ':' + RP.hit) rpPlan();
         else RP.set = !rpMake().bake || RP.body.bake(rpArgs(), ms);
       }
-      if (S.wait && !RP.done && RP.hit >= 0 && RP.n > 20 && !RP.cutT && !still && (RP.kind == 'goal' || (RP.kind == 'save' && RP.caught)) && (RP.wait += dt) > (RP.kind == 'goal' ? 0.88 : 0.76) + (RP.set || !window.DANGLEBODY ? 0 : window.DANGLEGENTLE && !RP.ready ? 99 : 1.6)) { RP.done = true; rpWipe(rpStart); }
+      if (S.wait && !RP.done && RP.hit >= 0 && RP.n > 20 && !RP.cutT && !still && (RP.kind == 'goal' || RP.best) && (RP.wait += dt) > (RP.kind == 'goal' ? 0.88 : 0.76) + (RP.set || !window.DANGLEBODY ? 0 : window.DANGLEGENTLE && !RP.ready ? 99 : 1.6)) { RP.done = true; rpWipe(rpStart); }
       return false;
     }
     RP.ran += dt;
@@ -935,6 +940,7 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
         a = legs[0].a.getWorldPosition(RP.p3 ||= V()),
         e = legs[1].a.getWorldPosition(RP.p4 ||= V());
       if (RP.segT < 0.03) RP.hid = false;
+      if (RP.view == 2) RP.hid = true; // (the close-up of the save: the goalie's alone. The camera stands in the shooter's way there)
       if (Math.hypot(c.x - (a.x + e.x) / 2, c.z - (a.z + e.z) / 2) < 1.2) RP.hid = true;
       if (RP.hid) {
         rig.visible = lower.visible = false;
