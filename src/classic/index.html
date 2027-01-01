@@ -7931,6 +7931,8 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
       S.tch = false;
       S.wob *= 0.3;
       S.hk = 0;
+      S.tlow = S.ty; // the furthest back the thumb has been in this drag, and the furthest in
+      S.tin = S.tx * S.hand;
       SND && SND('drag');
     }
     for (let k = 0; k < n; k++) hands(h, X);
@@ -8030,7 +8032,13 @@ float b=a+(d-.5)*(.25+u.y*.75),s=smoothstep(.14,.32,b);if(s<.02)discard;gl_FragC
       S.hx = S.ox;
       S.ha = 0;
       const a = S.t - S.dt0;
-      if (a > 0.16 && (S.tyv > 0.6 || (Math.abs(S.tyv) < 0.2 && (a > 0.5 || (X * S.hand > 0.2 && a > 0.3))))) {
+      // Held back, the drag holds: the toe stays over the puck for as long as the thumb rests down there or only slides slowly. Every other drag ends as it always has: pushed
+      // forward, or stickhandled on with. (A thumb springs forward a little by itself after a pull: that is not a push.)
+      S.tlow = Math.min(S.tlow, S.ty);
+      S.tin = Math.max(S.tin, S.tx * S.hand);
+      const up = S.ty - S.tlow,
+        held = up < 0.13 && Math.abs(S.txv) < 2 && X * S.hand < 0.35 && S.tx * S.hand > S.tin - 0.35;
+      if (a > 0.16 && ((S.tyv > 0.6 && (up > 0.09 || S.tyv > 1.6)) || (!held && Math.abs(S.tyv) < 0.2 && (a > 0.5 || (X * S.hand > 0.2 && a > 0.3))))) {
         S.dm = 'hold';
         S.ct = 0;
         S.wob = Math.max(S.wob, 0.25); // let go of: it settles flat again
