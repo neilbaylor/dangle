@@ -542,7 +542,10 @@
     setTimeout(() => store('dangle-two', null), 15000);
   };
   addEventListener('pagehide', () => solo || store('dangle-two', null));
-  document.addEventListener('visibilitychange', () => nudge());
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && !solo) store('dangle-two', null); // put away by hand, not a crash (a crash never gets to say anything)
+    nudge();
+  });
 
   // the new rink opens up in a circle from under your thumb, the old one holding still beneath it
   const iris = async (h, from) => {
@@ -567,6 +570,34 @@
     } finally {
       ring.remove();
     }
+  };
+  // the loading board once more, in the coming rink's colours, while a phone that keeps one rink at a time changes over
+  const board = (era) => {
+    const b = LD.cloneNode(true),
+      bar = b.querySelector('u'),
+      num = b.querySelector('em'),
+      t0 = performance.now();
+    b.classList.remove('out');
+    b.classList.add('held');
+    b.classList.toggle('v', era == 'vintage');
+    b.querySelector('.logo')?.remove();
+    bar.style.cssText = 'transition:none;transform:scaleX(0)';
+    num.textContent = '1%';
+    document.body.append(b);
+    b.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
+    bar.getBoundingClientRect();
+    bar.style.cssText = 'transition:transform 5s cubic-bezier(.15,.6,.3,1);transform:scaleX(.96)';
+    const iv = setInterval(() => (num.textContent = Math.round(96 * (1 - Math.exp(-(performance.now() - t0) / 1700))) + 1 + '%'), 60);
+    return {
+      up: wait(190),
+      away() {
+        clearInterval(iv);
+        num.textContent = '100%';
+        bar.style.cssText = 'transition:transform .12s;transform:scaleX(1)';
+        setTimeout(() => b.classList.add('out'), 140);
+        setTimeout(() => b.remove(), 1000);
+      },
+    };
   };
   const above = (h, old) => {
     h.root.style.zIndex = 2;
@@ -607,12 +638,15 @@
         h.root.dataset.hold = st.w ? 'away' : '';
         above(h, old);
         await pictures(h, 60);
+        const cover = solo && board(era); // (it used to be the still picture of the rink, soft and frozen for seconds: 'My first click to vintage flashed a low res image')
+        if (cover) await cover.up;
         old.on = false; // the old rink holds still under the wipe
         h.root.dataset.on = '';
         if (!solo) h.start(); // it goes on building in small steps under the wipe
         const got = solo && load(era).catch(() => 0);
-        await iris(h, from);
+        if (!cover) await iris(h, from);
         if (solo && !(await got)) {
+          cover.away();
           drop(h); // no connection: stay as we were
           old.resume(st);
           throw 0;
@@ -639,7 +673,9 @@
         }
         h.resume(st);
         live = h;
+        if (cover) h.still.remove(); // (under the board: nothing to dissolve)
         h.show(true);
+        cover?.away();
         if (!solo) {
           pill(old, old.era);
           old.rest();
@@ -741,6 +777,20 @@
     dk();
     addEventListener('resize', dk);
   }
+  const fresh = async () => {
+    const t0 = performance.now();
+    let over = false;
+    Promise.resolve(window.DANGLEFRESH).then(() => (over = true));
+    for (;;) {
+      await Promise.race([window.DANGLEFRESH, wait(120)]);
+      if (over) return;
+      const g = window.DANGLEGET, // { t: when the newer build was asked for, k: how much of it is here, 0 to 1 }
+        been = performance.now() - t0,
+        left = g ? (g.k > 0.03 ? ((performance.now() - g.t) * (1 - g.k)) / g.k : 1e9) : 1e9;
+      if (been > 6000 || (left < 1e9 ? been > 700 && left > 2500 : been > (g ? 1800 : 700))) break; // ('When I have a slow connection the game doesn't load from offline and just takes forever')
+    }
+    await Promise.race([window.DANGLEKEPT?.(), wait(3000)]); // a whole newer build that came in behind the last visit: that one, then (it is on the phone already)
+  };
   const LD = document.getElementById('ld'),
     ldN = LD.querySelector('em'),
     ldB = LD.querySelector('u');
@@ -847,7 +897,7 @@
         async () => {
           live = first;
           prog(solo ? 86 : 74, solo ? 700 : 2400); // the second rink
-          if (!solo) await prepare(true).catch(() => 0);
+          if (!solo) for (let i = 0; i < 3 && D.two() < 2; i++) await (i && wait(400 * i), prepare(true).catch(() => 0));
           prog(90, 500); // the music and the sounds // (a phone that keeps one rink at a time skips this and builds the other when asked)
           await Promise.race([D.settle?.(), wait(250)]); // the music hands its pieces to the decoder now, behind the loader, not on the opening screen's first second (music.js; nothing to wait for with #quiet)
           const st = first.state();
@@ -860,7 +910,7 @@
           // (at 120 if this phone has been seen to do 120 before), or for a few seconds at most.
           prog(98, 1400); // and a moment for the rink to get up to speed
           if (/\bholdload\b/.test(location.hash)) await new Promise(() => 0); // a test link: the loading screen stays up, to be looked at
-          await Promise.race([window.DANGLEFRESH, wait(21000)]); // served from its own address: a newer build, if the network has one, is taken now (the page reloads into it) and never once the game is showing
+          await fresh(); // served from its own address: a newer build, if the network has one, is taken now (the page reloads into it) and never once the game is showing
           window.DANGLEUP = true;
           await steady();
           prog(100, 160);

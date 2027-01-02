@@ -24,15 +24,19 @@ import shutil;shutil.copyfile('/home/claude/hockey/node_modules/three/build/thre
 FRESH = """(()=>{const B='__DANGLE_BUILD__';window.DANGLEBUILD=B;window.DANGLEVER='__DANGLE_VER__';let done;window.DANGLEFRESH=new Promise(r=>done=r);
 const sw=navigator.serviceWorker,ok=sw&&window.top===window&&(location.protocol=='https:'||/^(localhost|127[.]0[.]0[.]1)$/.test(location.hostname))&&!/\\bnosw\\b/.test(location.hash);
 if(!ok)return done('off');
-let tried=null,want=false;try{tried=sessionStorage.getItem('dangle-fresh')}catch(e){}
+let tried=null,want=false,REG=null;const G=()=>window.DANGLEGET=window.DANGLEGET||{t:performance.now(),k:0};sw.onmessage=e=>{const d=e.data;if(d&&d.dangle&&d.dangle!=B)G().k=d.k};
+window.DANGLEKEPT=()=>new Promise(r=>{const w=REG&&REG.waiting;if(!w||tried==B||window.DANGLEUP)return r();take(w);setTimeout(r,2600)});
+try{tried=sessionStorage.getItem('dangle-fresh')}catch(e){}
 sw.addEventListener('controllerchange',()=>{if(want&&!window.DANGLEUP){try{sessionStorage.setItem('dangle-ld',parseInt(document.querySelector('#ld em').textContent)||1)}catch(e){}location.reload()}});
 const take=w=>{if(window.DANGLEUP)return done('later');want=true;try{sessionStorage.setItem('dangle-fresh',B)}catch(e){}w.postMessage('go');setTimeout(()=>done('slow'),20000)};
-sw.register('sw.js').then(async reg=>{
-if(!sw.controller)return done('first');
+// the very first visit: the game's own files go first, the copy for later is made once the opening screen is up
+if(!sw.controller){done('first');const go=()=>window.DANGLEUP?setTimeout(()=>sw.register('sw.js').catch(()=>0),1500):setTimeout(go,300);return go()}
+sw.register('sw.js').then(async reg=>{REG=reg;
 if(tried==B)return done('tried');
-let v=null;try{const c=new AbortController();setTimeout(()=>c.abort(),2000);v=(await(await fetch('version.json',{cache:'no-store',signal:c.signal})).json()).build}catch(e){}
+let v=null;try{const c=new AbortController();setTimeout(()=>c.abort(),2500);v=(await(await fetch('version.json',{cache:'no-store',signal:c.signal})).json()).build}catch(e){}
 if(!v)return reg.waiting?take(reg.waiting):done('offline');
 if(v==B)return done('same');
+G();
 // a build fetched earlier and kept waiting is only taken if it is the current one: an older one is passed over (it used to be taken first, so a phone that had been away went up build by build)
 const has=async()=>(await caches.keys()).includes('dangle-'+v);
 if(reg.waiting&&!reg.installing&&await has())return take(reg.waiting);
@@ -62,7 +66,7 @@ for era,d in SRC.items():
   assert js[0]=='{' and js[-1]=='}'
   js=js[:-1].rstrip()+"""
   // what the switch needs: where things stand, carry on from there, stop, and give memory back
-  host.state = () => ({ g: S.goals, n: S.shots, h: S.hand, y: [...tally], t: S.t, x: gl.x, q: Q.dpr, r: Q.refl, k: [Q.held, Q.cut, Q.was, Q.full, Q.back], w: !!S.wait });
+  host.state = () => ({ g: S.goals, n: S.shots, h: S.hand, e: S.dry || 0, y: [...tally], t: S.t, x: gl.x, q: Q.dpr, r: Q.refl, k: [Q.held, Q.cut, Q.was, Q.full, Q.back], w: !!S.wait });
   host.calm = (n) => (Q.n = Math.min(Q.n, -n)); // the next n frames are no reason to drop sharpness: an entrance or a wipe is on
   host.resume = (s) => {
     const r0 = performance.now();
@@ -73,6 +77,7 @@ for era,d in SRC.items():
     S.hold = false;
     S.goals = s.g;
     S.shots = s.n;
+    S.dry = s.e || 0; // rushes that ended with no shot
     tally.splice(0, 9, ...(s.y || []));
     dots();
     $('score').classList.remove('hit');
@@ -136,7 +141,7 @@ for era,d in SRC.items():
 }"""
   # sound (test links #sound-1..3, see sound.js): each rink gets its own caller; without the word in the address there is no sound.js and SND stays null
   # the rink joins the sound engine the first time it has something to say after the engine is there (it comes with the Sound switch: at load if left on, or when first turned on)
-  r("  const SND = null;","  let SNDr = null; const SND = (a, b, c) => { if (!SNDr) { const E = window.DANGLESND; if (!E || !(SNDr = E.rink(host, S, gl, () => (trying ? NaN : stride)))) return; } SNDr(a, b, c); };")
+  r("  const SND = null;","  let SNDr = null; const SND = (a, b, c) => { host.heard?.(a, b, c); if (!SNDr) { const E = window.DANGLESND; if (!E || !(SNDr = E.rink(host, S, gl, () => (trying ? NaN : stride)))) return; } SNDr(a, b, c); };")
   r("const $ = (i) => document.getElementById(i),","const $ = (i) => root.querySelector('#' + i),")
   r("      document.body.className = n;","      root.className = 'look ' + n;")
   # compile without blocking, then hand pictures to the graphics chip one at a time
@@ -417,11 +422,16 @@ _page=open(O+'index.html').read().replace('__DANGLE_BUILD__',BUILD).replace('__D
 open(O+'index.html','w').write(_page)
 open(O+'version.json','w').write(json.dumps({'build':BUILD,'version':VER}))
 open(O+'sw.js','w').write("""// Dangle: the copy kept on the device (see build.py). One cache per build, filled whole or not at all; the page decides when a new one takes over.
-const B='%s',C='dangle-'+B,F=%s;
-self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>Promise.all(F.map(f=>fetch(f,{cache:'no-cache'}).then(r=>{if(!r.ok)throw new Error(f+' '+r.status);return c.put(f,r)}))))));
+const B='%s',C='dangle-'+B,F=%s; // F: each file, a print of what is in it, and its size
+// what an earlier build's copy on this phone already holds is taken from there; only files that changed are fetched
+self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(C),L=Object.keys(F),all=L.reduce((a,f)=>a+F[f][1],0),have={};let got=0,said=0;
+for(const n of await caches.keys())if(n.startsWith('dangle-')&&n!=C){const o=await caches.open(n),r=await o.match('files.json');if(r){const m=await r.json();for(const f in m)have[m[f][0]]=[o,f]}}
+const say=async()=>{const t=Date.now();if(t-said<100&&got<all)return;said=t;for(const w of await self.clients.matchAll({includeUncontrolled:true,type:'window'}))w.postMessage({dangle:B,k:got/all})};
+await Promise.all(L.map(async f=>{const h=have[F[f][0]];let r=h&&await h[0].match(h[1]);if(!r){r=await fetch(f,{cache:'no-cache'});if(!r.ok)throw new Error(f+' '+r.status)}await c.put(f,r);got+=F[f][1];say()}));
+await c.put('files.json',new Response(JSON.stringify(F)))})()));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith('dangle-')&&n!=C).map(n=>caches.delete(n)))).then(()=>self.clients.claim())));
 self.addEventListener('message',e=>{if(e.data=='go')self.skipWaiting()});
 self.addEventListener('fetch',e=>{const q=e.request,u=new URL(q.url);if(q.method!='GET'||u.origin!=location.origin||/[?&]prof\b/.test(u.search)||/(version[.]json|sw[.]js|robots[.]txt|sitemap[.]xml|share-1200x630[.]png)$/.test(u.pathname))return;
 e.respondWith(caches.open(C).then(c=>c.match(q.mode=='navigate'?'./':q,{ignoreSearch:true})).then(r=>r||fetch(q)))});
-"""%(BUILD,json.dumps(['./']+[f for f in _F if f!='index.html'])))
+"""%(BUILD,json.dumps({n:[hashlib.sha1(open(O+f,"rb").read()).hexdigest()[:12],os.path.getsize(O+f)] for n,f in [("./","index.html")]+[(f,f) for f in _F if f!="index.html"]})))
 print('built',len(html),BUILD)

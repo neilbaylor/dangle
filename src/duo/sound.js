@@ -997,6 +997,8 @@
       }
     }
   };
+  E.kit = () => live && kit(live);
+  E.crowd = (v, tau) => live && crowdL && crowdL.to(kit(live).cv * v, tau);
   // what the game calls
   E.rink = (host, S, gl, aux) => {
     const r = { host, S, gl, aux, run: -1, wait: false, sn: [0, 0], tap: 0, yn: 2, yat: 0, yk: 0 };

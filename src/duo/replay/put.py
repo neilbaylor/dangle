@@ -52,6 +52,20 @@ RP=r'''
   const rpKeepX = (E, o0) => {
     for (let i = 0; i < RP.X.length; i++) RP.X[i].matrix.toArray(E, o0 + i * 16);
   };
+  // what was heard in the rush, and when: the replay gives it back at its own pace (each look from the side brings back what belongs to it)
+  const HEARD = [];
+  host.heard = (n, a, w) => {
+    if (!S.user || RP.on || n == 'go') return;
+    HEARD.push({ t: RP.clock + (n == 'shot' || n == 'back' ? w || 0 : 0), n, a: a || 0 });
+    if (HEARD.length > 90) HEARD.shift();
+  };
+  function rpHear(a, b, v) {
+    const f = window.DANGLE?.rps;
+    if (!f) return;
+    f('pace', v);
+    for (const e of HEARD) if (e.t > a && e.t <= b) f('ev', v, e);
+    if (RP.hit > a && RP.hit <= b) f('hit', v, RP.kind);
+  }
   function rpNote(dt) {
     RP.clock += dt;
     if (RP.no) return; // (a device that showed it cannot do it: see rpFrame)
@@ -677,7 +691,8 @@ RP=r'''
     for (const o of crowd.children)
       if (o.isInstancedMesh) {
         const q = new T.InstancedMesh(o.geometry, o.material, 1);
-        q.count = o.count;
+        q.count = o.instanceMatrix.count; // (all of them: the block here shows only those in view just now)
+        q.seats = o.seats && o.seats.map((v, i) => (i % 3 == 0 ? -v : i % 3 == 2 ? FZ - v : v)); // (the same people, turned round to the far end)
         q.instanceMatrix = o.instanceMatrix;
         q.instanceColor = o.instanceColor;
         q.boundingSphere = o.boundingSphere;
@@ -696,6 +711,7 @@ RP=r'''
     F.position.z = FZ;
     F.visible = false;
     world.add(F);
+    crowds.push(F);
     F.updateMatrixWorld(true);
     RP.far = F;
   }
@@ -859,6 +875,7 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
     for (const e of RP.A) e.last = null;
     rpPaints(true);
     root.classList.add('rp');
+    window.DANGLE?.rps?.('on', 0, RP.kind);
   }
   function rpStop() {
     RP.wait = 0;
@@ -895,6 +912,7 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
     LU.uLeg.value = 0.5;
     if (RP.body) RP.body.group.visible = false, RP.body.end();
     root.classList.remove('rp');
+    window.DANGLE?.rps?.('off');
   }
   // the stripe that crosses the screen: whatever is under it changes while it covers everything
   // (there: it runs back, right to left, and says so; back again: forward, left to right, the name alone. It waits, closed, until the first new picture is drawn)
@@ -935,6 +953,7 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
       }
     }, calm ? 0 : 235);
     setTimeout(() => n == RP.wn && w.className && !/out/.test(w.className) && rpOpen(), 900);
+    window.DANGLE?.rps?.('wipe', !RP.on, RP.kind);
   };
   // one frame of the wait: is it time, is one running? (true: this frame is taken care of)
   function rpFrame(dt) {
@@ -972,7 +991,9 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
       v = slowF(q.view == 7 ? mix(1.06, mix(0.58, 0.42, rpSmall(RP.t)), rpBusy(RP.t)) : q.view == 8 ? mix(mix(q.v, 0.36, smooth(RP.dg.a - 0.20, RP.dg.a + 0.03, RP.t) * (1 - smooth(RP.dg.b - 0.10, RP.dg.b + 0.12, RP.t))), 1, RP.dg.h1 ? smooth(RP.dg.h0 - 0.05, RP.dg.h0 + 0.20, RP.t) * (1 - smooth(RP.dg.h1 - 0.22, RP.dg.h1, RP.t)) : 0) /* (held: the time he waits runs at its own speed) */ : q.view == 9 ? mix(mix(q.v, 0.50, smooth(RP.off + 0.04, RP.off + 0.14, RP.t) * (1 - smooth(RP.off + 0.26, RP.off + 0.40, RP.t))), 0.22, smooth(RP.off - 0.20, RP.off - 0.11, RP.t) * (1 - smooth(RP.off + 0.05, RP.off + 0.14, RP.t))) /* (the load at speed, the release slowly, the finish has a moment to be seen) */ : near > -0.1 && near < 0.14 ? q.slow : q.view == 0 && near > 0.14 ? mix(q.v, 0.72, smooth(0.2, 0.45, near)) : q.v); // (once it is in, on to his stop: a little quicker)
     RP.v = RP.ran == dt ? v : mix(RP.v, v, 1 - Math.exp(-dt * 14));
     RP.segT += dt;
-    RP.t = Math.min(q.to, RP.t + dt * RP.v * 1.17); // (all of it a touch quicker: "like 5%", and again to make up for the longer way in)
+    const t9 = RP.t;
+    RP.t = Math.min(q.to, RP.t + dt * RP.v * 1.17);
+    rpHear(t9, RP.t, RP.v); // (all of it a touch quicker: "like 5%", and again to make up for the longer way in)
     const l = rpShow(RP.t),
       f = l > 0 ? smooth(0, 0.35, (1 - l) / 0.45) * smooth(0, 0.55, l) : 0;
     rig.visible = lower.visible = true;

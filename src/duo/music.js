@@ -43,6 +43,10 @@
     tries = 0,
     vt = 0,
     shown = 0, // when the opening screen came up
+    veil = null, // what all the music passes through: open, but for a replay
+    air = null,
+    slow = 1,
+    opened = false,
     mine0 = 99; // where in the order the other rink's pieces begin
   // the horn and the goal sting overlap: the sting starts under the horn HORN seconds in and swells over SWELL seconds, full just as the horn dies away
   const HORN = 0.7,
@@ -81,7 +85,7 @@
       if (p.b) (src.loop = true), (src.loopStart = p.a), (src.loopEnd = p.b);
       g.gain.setValueAtTime(0, t);
       g.gain.linearRampToValueAtTime(p.v, t + fade);
-      src.connect(g).connect(ctx.destination);
+      src.connect(g).connect(veil || ctx.destination);
       src.start(t, p.a || 0);
       window.DANGLE.prof?.event('sound starts: ' + f);
       const o = (on[k] = { src, g, end: p.b ? Infinity : t + buf[f].duration });
@@ -96,13 +100,14 @@
         if (n == 'title') {
           all('vamp', 0.4), all('goal', 1.4), all('miss', 1.4);
         } else if (n == 'play') {
+          lift(0.1);
           all('home', 1.4), all('vamp', 0.6), all('goal', 1.4), all('miss', 1.4); // a sting still sounding fades under the next rush, it is not cut off
           clearTimeout(vt);
         } else if (n == 'wait') {
           // the riff waits for the sting to finish
           const e = Math.max(mine('goal')?.end || 0, mine('miss')?.end || 0);
           clearTimeout(vt);
-          vt = setTimeout(() => at() == 'wait' && play('vamp', 0, 0.6), Math.max(0, (e - now() - 0.5) * 1000));
+          if (!mine('vamp')) vt = setTimeout(() => at() == 'wait' && play('vamp', 0, 0.6), Math.max(0, (e - now() - 0.5) * 1000)); // (the replay may have brought it in already: then it just goes on)
         }
         was = n;
       }
@@ -130,6 +135,74 @@
       // in the present-day rink the goal horn sounds first, as in a real building, and the sting comes in as it dies away (the owner: together, the horn drowned the sting)
       const horn = goal && era() == 'modern' && !window.DANGLE?.soundOff;
       if (!play(goal ? 'goal' : 'miss', horn ? now() + HORN : 0, horn ? SWELL : 0.14)) window.DANGLE.prof?.event('NO STING: ' + era() + (goal ? '/goal' : '/miss') + ' not ready'); // comes in quickly, not all at once
+    },
+    // ---- the replay's sound. The rush is heard again as it was, at the replay's pace (slow: longer and deeper), and the riff that waits for the next tap already starts under it, as if from
+    // behind a door and as slow as the picture; the moment the puck is in (or stopped) the door opens, it is up to speed, and it simply goes on when the replay is over.
+    how = (/\brps-([a-c])\b/.exec(location.hash) || [0, 'c'])[1], // test links: a the rink alone, b the riff behind the door, c the riff slowed with the picture too
+    lift = (tau) => {
+      if (!veil) return;
+      const t = now();
+      veil.frequency.cancelScheduledValues(t);
+      veil.frequency.setTargetAtTime(19000, t, tau);
+    },
+    speed = (r, tau) => {
+      const o = mine('vamp');
+      if (o) o.src.playbackRate.setTargetAtTime(r, now(), tau);
+    },
+    swish = (back) => {
+      // the stripe going across: a breath of air that closes with a soft thud, and the same the other way round
+      const s = ctx.createBufferSource(),
+        g = ctx.createGain();
+      s.buffer = air[back ? 1 : 0];
+      g.gain.value = 0.34;
+      s.connect(g).connect(window.DANGLE.audioOut || ctx.destination);
+      s.start();
+    },
+    rps = (what, v, x) => {
+      if (!want || !ctx || ctx.state != 'running') return;
+      const E = window.DANGLESND,
+        Mx = E?.mixer,
+        k = E?.kit?.();
+      if (what == 'wipe') {
+        swish(!v);
+        if (v) {
+          all('goal', 0.45), all('miss', 0.45);
+          clearTimeout(vt);
+        }
+      } else if (what == 'on') {
+        slow = 1;
+        opened = false;
+        E?.crowd?.(0.3, 0.2);
+        if (how != 'a') {
+          veil.frequency.cancelScheduledValues(now());
+          veil.frequency.setValueAtTime(520, now());
+          const o = play('vamp', 0, 0.3);
+          if (o) {
+            o.g.gain.linearRampToValueAtTime(P[era() + '/vamp'].v * 1.5, now() + 0.31);
+            if (how == 'c') o.src.playbackRate.value = 0.8;
+          }
+        }
+      } else if (what == 'pace') {
+        slow = Math.min(1, v);
+        if (how == 'c' && !opened) speed(0.66 + 0.3 * slow, 0.06);
+      } else if (what == 'ev') {
+        if (!Mx || !k || /^(goal|around|bottle|top|dangle|snipe|wrong|clean|glove|blocker|pad|chest|poke|wide|high|side|yell)$/.test(x.n)) return;
+        const r = Math.max(0.5, Math.pow(slow, 0.55));
+        window.DANGLESYN.fire({ play: (n, g, p, q = 1, d = 0) => /^(roar|groan|horn|ooh)/.test(n) || Mx.play(n, g * 1.1, p, q * r, d) }, k, x.n, x.a, 0);
+      } else if (what == 'hit') {
+        opened = true;
+        if (Mx && k) {
+          if (x == 'goal') Mx.play(k.mesh, 1, 0, 0.72), Mx.play('roar' + k.crowd, k.cv * 0.75, 0, 0.9, 0.02);
+          else Mx.play('pad' + k.save, 1, 0, 0.62), Mx.play('ooh' + k.crowd, k.cv * 0.8, 0, 0.85, 0.02);
+        }
+        lift(0.09);
+        speed(1, 0.1);
+      } else if (what == 'off') {
+        lift(0.1);
+        speed(1, 0.08);
+        const o = mine('vamp');
+        if (o) o.g.gain.setTargetAtTime(P[era() + '/vamp'].v, now(), 0.5);
+      }
     },
     wake = () => {
       if (!want || !ctx || document.hidden) return;
@@ -233,6 +306,24 @@
       try {
         ctx = window.DANGLE.audio || new AC({ latencyHint: 'playback' }); // one for the whole page: the rink sounds' (sound.js, test links) if they are on, and they take this one otherwise
         window.DANGLE.audio = ctx;
+        veil = ctx.createBiquadFilter();
+        veil.type = 'lowpass';
+        veil.frequency.value = 19000;
+        veil.Q.value = 0.6;
+        veil.connect(ctx.destination);
+        const n = 13200,
+          b = ctx.createBuffer(1, n, 24000),
+          d = b.getChannelData(0);
+        for (let i = 0, a = 0, c = 0, q = 7; i < n; i++) {
+          const t = i / 24000,
+            u = t < 0.235 ? t / 0.235 : Math.max(0, 1 - (t - 0.235) / 0.3);
+          q = (q * 16807) % 2147483647;
+          a += (0.05 + 0.5 * u * u) * ((q / 1073741823 - 1) - a);
+          c += 0.02 * (a - c);
+          d[i] = (a - c) * u * u * 0.8 + (t > 0.235 ? Math.sin(6.283 * (52 * (t - 0.235) + 2.2 * (1 - Math.exp(-(t - 0.235) * 30)))) * Math.exp(-(t - 0.235) * 16) * 0.8 : 0);
+        }
+        air = [b, b];
+        window.DANGLE.rps = rps;
       } catch {
         return;
       }

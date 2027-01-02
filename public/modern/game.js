@@ -2114,7 +2114,8 @@ else{float h=vH<.5?vH*.72:.36+(vH-.5)*1.28,y=vP.y,ax=abs(vP.x),arm=step(.205,ax)
         const e = f[2] < -2.2 ? 'e' : (f[0] < 0 ? 'l' : 'r') + Math.floor((f[2] + 2.2) / 10); // (the end stand is one block, not three: a rush has all of it in view)
         blocks.has(e) ? blocks.get(e).push(f) : blocks.set(e, [f]);
       }
-    for (const L of blocks.values()) {
+    for (const [e, L] of blocks) {
+      L.sort(e == 'e' ? (a, b) => Math.abs(a[0]) - Math.abs(b[0]) : (a, b) => a[2] - b[2]); // (the end stand: from the middle outwards; the long sides: from the far end towards you)
       // each block has a shape object of its own over the same points: sharing one, the phone was told afresh where every block's points are, each frame
       const own = (g) => {
           const h = new T.BufferGeometry();
@@ -2146,9 +2147,28 @@ else{float h=vH<.5?vH*.72:.36+(vH-.5)*1.28,y=vP.y,ax=abs(vP.x),arm=step(.205,ax)
       B.geometry.setAttribute('aHM', hm);
       B.geometry.setAttribute('aHC', hc);
       B.boundingSphere = ball;
+      B.seats = Float32Array.from(L.flatMap((f) => [f[0], f[1] + 0.5, f[2]])); // the middle of each, for seated()
       crowd.add(B);
     }
   }
+  // just before a picture is drawn, whoever asks for it (the game, a replay): how many of each block it can show
+  const seatF = new T.Frustum(),
+    seatM = new T.Matrix4(),
+    seatS = new T.Sphere(new T.Vector3(), 1.25); // (room for arms up and jumping)
+  const crowds = [crowd]; // (a replay adds the far end of the building)
+  function seated(r, sc, cam) {
+    seatF.setFromProjectionMatrix(seatM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    for (const C of crowds) if (C.visible) for (const B of C.children) {
+      const q = B.seats;
+      if (!q) continue;
+      let n = q.length / 3;
+      if (seatF.intersectsSphere(B.boundingSphere)) for (; n > 0; n--) if (seatF.intersectsSphere((seatS.center.set(q[n * 3 - 3], q[n * 3 - 2], q[n * 3 - 1]), seatS))) break;
+      B.visible = n > 0;
+      B.count = n;
+    }
+  }
+  await breathe();
+  scene.onBeforeRender = seated;
   await breathe();
   let bob = 0;
   function cheer(t, amp) {
@@ -3262,17 +3282,17 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
           x.fillStyle = c;
           x.fillRect(P(a), 0, P(b - a) + 1, 256);
         };
-        band(0, 0.62, '#1d2731');
+        band(0, 0.62, '#eadbb9');
         let g = x.createLinearGradient(P(0.33), 0, P(0.6), 0);
-        g.addColorStop(0, '#1b252f');
-        g.addColorStop(0.62, '#1b252f');
-        g.addColorStop(1, '#1b252f');
+        g.addColorStop(0, '#eadbb9');
+        g.addColorStop(0.62, '#eadbb9');
+        g.addColorStop(1, '#eadbb9');
         x.fillStyle = g;
         x.fillRect(P(0.325), 0, P(0.262), 256);
         // slashes where the colours meet
         for (const [a, w, c] of [
-          [0.3, 0.012, '#fff4e0'],
-          [0.317, 0.007, '#ffb02e'],
+          [0.3, 0.012, '#c8102e'],
+          [0.317, 0.007, '#1b252f'],
         ]) {
           x.fillStyle = c;
           x.beginPath();
@@ -3299,8 +3319,8 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
         }
         // name down both sides (second row is flipped for right-hand sticks)
         for (const [t, c] of [
-          [0.412, '#fff4e0'],
-          [0.215, '#5b6d7e'],
+          [0.412, '#1b252f'],
+          [0.215, '#cfbd93'],
         ]) {
           x.save();
           x.translate(P(t), 128);
@@ -3309,29 +3329,29 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
           x.font = 'italic 900 92px DG,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
           x.textAlign = 'center';
           x.textBaseline = 'middle';
-          x.fillText('DANGLE', 0, 4);
+          x.fillText('FLOWMASTERZ', 0, 4);
           x.restore();
         }
         // grip tape, wrapped on a slant
-        band(0, 0.105, '#f3e9d6');
-        for (const t of [0.0035, 0.0068, 0.0101, 0.0134]) band(t - 0.0003, t + 0.0003, '#cfc4ae'); // the turns of the knob, faint
+        band(0, 0.105, '#1d2228');
+        for (const t of [0.0035, 0.0068, 0.0101, 0.0134]) band(t - 0.0003, t + 0.0003, '#0c0f13'); // the turns of the knob, faint
         for (let i = 1.4; i < 10; i++) {
-          x.strokeStyle = '#b9ad98';
+          x.strokeStyle = '#0c0f13';
           x.lineWidth = 5;
           x.beginPath();
           x.moveTo(P(i * 0.0112), 0);
           x.lineTo(P(i * 0.0112) + 22, 256);
           x.stroke();
-          x.fillStyle = '#ffffff55';
+          x.fillStyle = '#ffffff1c';
           x.fillRect(P(i * 0.0112) + 16, 0, 9, 256);
         }
         // hosel and blade: dark carbon, then white tape with overlaps, fuzz and puck marks
-        band(0.62, 1, '#222d38');
+        band(0.62, 1, '#eadbb9');
         for (let i = 0; i < 120; i++) {
-          x.fillStyle = i % 2 ? '#2b3845' : '#1b252f';
+          x.fillStyle = '#eadbb9';
           x.fillRect(P(0.625) + ((i * 37) % 440), (i * 53) % 256, 16, 16);
         }
-        band(0.722, TEND, '#f6eddc');
+        band(0.722, TEND, '#1d2228');
         x.fillStyle = 'rgba(190,225,255,.3)';
         x.fillRect(P(TEND + 0.006), 26, P(0.02), 10);
         // each wrap overlaps the last: a shaded lip, a bright edge, and the odd bit of dark blade showing at the end of the roll
@@ -3339,10 +3359,10 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
           const a = P(0.722 + (i * (TEND - 0.722)) / 8),
             slant = 20 + ((i * 7) % 5) * 3;
           for (const [o, w, c] of [
-            [-34, 34, 'rgba(120,108,90,.13)'],
-            [-9, 9, 'rgba(96,86,72,.3)'],
-            [0, 7, '#a89c87'],
-            [7, 12, '#fffaf0'],
+            [-34, 34, 'rgba(0,0,0,.16)'],
+            [-9, 9, 'rgba(0,0,0,.34)'],
+            [0, 7, '#0c0f13'],
+            [7, 12, '#39424c'],
           ]) {
             x.fillStyle = c;
             x.beginPath();
@@ -3359,7 +3379,7 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
             b = 20 + 190 * ((i * 0.377) % 1),
             q = 22 + 34 * ((i * 0.29) % 1),
             g = x.createRadialGradient(0, 0, 0, 0, 0, q);
-          g.addColorStop(0, 'rgba(48,58,70,.34)');
+          g.addColorStop(0, 'rgba(120,134,148,.2)');
           g.addColorStop(1, 'rgba(48,58,70,0)');
           x.save();
           x.translate(a, b);
@@ -3368,7 +3388,7 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
           x.fillRect(-q, -q, 2 * q, 2 * q);
           x.restore();
         }
-        x.strokeStyle = 'rgba(52,62,74,.42)';
+        x.strokeStyle = 'rgba(150,164,178,.3)';
         for (let i = 0; i < 16; i++) {
           const a = P(0.76 + (TEND - 0.776) * ((i * 0.618) % 1)),
             b = i % 3 ? 4 + ((i * 13) % 34) : 60 + ((i * 41) % 150);
@@ -3566,7 +3586,7 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
  // a dark gusset strip where padding meets leather; inside: everything that touches the stick is one pale leather, matte, faintly pricked up close
  c=mix(c,GK*.5,GU);c=mix(c,mix(GL*.42,GL,sh*sh*(3.-2.*sh))*(1.+.07*gr),LE);`;
   await breathe();
-  fine[2] = GRAIN + `c*=1.+gr*.05;float sf=(vW-2.)*5.,sw=fwidth(sf)+1e-4;c=mix(c,c*.42,clamp((.035-abs(sf-.27))/sw+.5,0.,1.)*smoothstep(.25,.1,sw)*step(.4,fract((o.x+o.y)*150.)));float dk=1.-smoothstep(.02,.09,max(c.r,c.g)),ft=smoothstep(.3,.6,abs(n.z));vec2 p=vec2(o.x-.036,o.y);
+  fine[2] = GRAIN + `float sf=(vW-2.)*5.,sw=fwidth(sf)+1e-4;c=mix(c,vec3(.0125,.016,.022),clamp((sf-.05)/sw+.5,0.,1.));c*=1.+gr*.05;c=mix(c,c*.42,clamp((.035-abs(sf-.27))/sw+.5,0.,1.)*smoothstep(.25,.1,sw)*step(.4,fract((o.x+o.y)*150.)));float dk=1.-smoothstep(.02,.09,max(c.r,c.g)),ft=smoothstep(.3,.6,abs(n.z));vec2 p=vec2(o.x-.036,o.y);
  // his number on the middle panel
  float a=length(p-vec2(0.,.0072)),b=length(p+vec2(0.,.0066)),k=max(ED(.0068-a)*ED(a-.0028),ED(.0078-b)*ED(b-.0034));c=mix(c,#fff4e0,k*ft*NUM);
  c=mix(c,c*2.2+.03,dk*max(DS(o.x-.0025,.0006,o.y+o.z),DS(o.x-.069,.0006,o.y+o.z)));`.replace('NUM', '0.'); // (the little 8 on the glove went when the number changed)
@@ -5019,7 +5039,7 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
   // The goalie's stick, in three parts the way one is made: the blade (flat on the ice, a round heel, the toe's upper corner rounded off), the paddle (as wide as the blade is
   // tall, narrowing at a shoulder) and above it a plain shaft as long again, ending in a knob of tape. About 1.5 m from the ice to the knob. He holds it just above the shoulder.
   // GSP: the wood of the paddle and of the blade, then bands of paint or tape: [from, to, colour] in metres up from the heel, and along the blade from the heel.
-  const GSP = { wood: [CREAM, CREAM], pad: [[0.2875, 0.3325, GOLD], [0.36, 0.48, BLUE], [1.3, 9, INK]], blade: [[0.1925, 0.2675, BLUE], [0.28, 0.31, GOLD]] };
+  const GSP = { wood: ['#1d242c', '#1d242c'], pad: [[1.27, 9, '#f6eddc']], blade: [[0.0850, 0.1210, '#f6eddc'], [0.1210, 0.1245, '#cfc6b4'], [0.1245, 0.1605, '#f6eddc'], [0.1605, 0.1640, '#cfc6b4'], [0.1640, 0.2000, '#f6eddc'], [0.2000, 0.2035, '#cfc6b4'], [0.2035, 0.2395, '#f6eddc'], [0.2395, 0.2430, '#cfc6b4'], [0.2430, 0.2790, '#f6eddc'], [0.2790, 0.2825, '#cfc6b4'], [0.2825, 0.3185, '#f6eddc'], [0.3185, 0.3220, '#cfc6b4'], [0.3220, 0.3380, '#f6eddc']] }; // (black, white tape on the blade, each turn of it showing, and on the grip; it was cream with blue and gold bands)
   // a flat board cut to an outline: rows [along, from, to, half thickness] (across the board), its edges eased; up = 1: "along" is y, else x
   const plank = (R, up, bands, wood) => {
     const P = [],
@@ -7638,7 +7658,7 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
     while (run < tally.length && tally[tally.length - 1 - run]) run++;
     n.textContent = S.goals;
     e.dataset.shots = S.shots;
-    e.setAttribute('aria-label', `${S.goals} goals on ${S.shots} shots, ${run} in a row`);
+    e.setAttribute('aria-label', `${S.goals} goals in ${S.shots} rushes, ${run} in a row`);
   }
   function call(big, small) {
     const e = $('call'),
@@ -7702,7 +7722,7 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
   // after that ("it should take longer to get to where he is after 20 shots. And he should reach a maximum too": he used to be at his sharpest within
   // eight shots; that same sharpest is now the most he ever is).
   const PACE = 8.817; // your one skating speed, m/s (was 9: "skate 3% slower than now", then "Make him 1% faster")
-  const ken = () => 0.3 + 0.5 * smooth(0, 40, S.shots); // ("Let's make the goalie a bit easier": he acts on 0.3 of it at first and 0.8 at most; was 0.35 and all of it) // (30 was tried and taken back: "Actually don't adjust the difficulty. Your previous adjustment was good")
+  const ken = () => 0.3 + 0.5 * smooth(0, 40, S.shots - (S.dry || 0)); // ("Let's make the goalie a bit easier": he acts on 0.3 of it at first and 0.8 at most; was 0.35 and all of it) // (30 was tried and taken back: "Actually don't adjust the difficulty. Your previous adjustment was good")
   function sharp() {
     let g = 0,
       run = 0;
@@ -8054,7 +8074,7 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
   }
   await breathe();
   let trying = false; // running through a rush out of sight, see rehearsal()
-  let SNDr = null; const SND = (a, b, c) => { if (!SNDr) { const E = window.DANGLESND; if (!E || !(SNDr = E.rink(host, S, gl, () => (trying ? NaN : stride)))) return; } SNDr(a, b, c); }; // sound: none here. The two-look page gives each rink its own when the address asks for it (duo/sound.js); every call below is `SND && SND(what, how hard)`
+  let SNDr = null; const SND = (a, b, c) => { host.heard?.(a, b, c); if (!SNDr) { const E = window.DANGLESND; if (!E || !(SNDr = E.rink(host, S, gl, () => (trying ? NaN : stride)))) return; } SNDr(a, b, c); }; // sound: none here. The two-look page gives each rink its own when the address asks for it (duo/sound.js); every call below is `SND && SND(what, how hard)`
   // The puck is carried on the forehand side, not dead ahead: a left shot has it to the left of his feet, a right shot to the right. Nothing in the play
   // itself moves: puck, blade and goalie are where they always were, and the skater (eyes, shoulders, feet) rides this far to the other side of them.
   const CARRY = 0.36;
@@ -8124,6 +8144,11 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
       S._bx = (S._bx || 0) + S.lat;
       S._cy = S.lat / Math.max(S.bz, 1.6);
       S.lat = 0;
+    }
+    if (S.user && S.phase == 'skate') {
+      // poked off, or past the net with no shot: the count is of rushes, so this one goes up too ('The shot counter should still go up even if you don't shoot')
+      S.shots++;
+      if (k != 'goal') S.dry = (S.dry || 0) + 1; // (the goalie still learns from shots only)
     }
     S.phase = k;
     S.end = S.t + 2.1;
@@ -8749,10 +8774,6 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
         const x = S.px,
           z = S.pz;
         finish('goal', say('around'), '#ffb02e');
-        if (S.user) {
-          S.shots++;
-          score();
-        }
         gl.st = S.t;
         gl.side = Math.sign(x - gl.x) || 1;
         S.bul = 0.7;
@@ -10865,9 +10886,18 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
         e.drawRange = g.drawRange;
         seen.set(g, e);
       }
-      light.push([o, g, e]);
+      let w = seen.get(e);
+      if (!w) {
+        w = new T.BufferGeometry();
+        w.attributes = g.attributes;
+        w.setIndex(thin(g, 0.035));
+        w.boundingSphere = g.boundingSphere;
+        w.drawRange = g.drawRange;
+        seen.set(e, w);
+      }
+      light.push([o, g, w]);
       const all = g.index,
-        few = e.index;
+        few = o.parent === suit ? w.index : e.index;
       o.onBeforeShadow = () => (g.index = few);
       o.onAfterShadow = () => (g.index = all);
     });
@@ -10977,6 +11007,26 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
           if (o.castShadow) casts.push(o);
         });
       solid(99, 0, 99); // sort his shape into patches now, not on the first shot
+      {
+        // (a list made beforehand, one number after the other as the step from the last; taken only if the shell is the one it was made for)
+        const few = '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',
+          was = [12528, 2448];
+        G.traverse((o) => {
+          const g = o.geometry;
+          if (!o.isMesh || !g.index || g.index.count != was[0] || g.attributes.position.count != was[1]) return;
+          const b = atob(few),
+            I = [];
+          for (let i = 0, v = 0; i < b.length; ) {
+            let n = 0,
+              k = 0,
+              c;
+            do (c = b.charCodeAt(i++)), (n |= (c & 127) << (7 * k++));
+            while (c > 127);
+            I.push((v += (n >> 1) ^ -(n & 1)));
+          }
+          g.setIndex(new T.BufferAttribute(new Uint16Array(I), 1));
+        });
+      }
       farInk.vertexShader = ink.vertexShader.replace('void main(){', 'void main(){float fine=min(1.,length(normal)*1.03);').replace('clamp(-m.z*k,.0016,.022)', 'clamp(-m.z*k,.0016,.022)*fine');
       for (const o of far) o.material = o.at ? bony(farInk, o.at) : farInk;
       merge(stands, 6);
@@ -11205,6 +11255,20 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
   const rpKeepX = (E, o0) => {
     for (let i = 0; i < RP.X.length; i++) RP.X[i].matrix.toArray(E, o0 + i * 16);
   };
+  // what was heard in the rush, and when: the replay gives it back at its own pace (each look from the side brings back what belongs to it)
+  const HEARD = [];
+  host.heard = (n, a, w) => {
+    if (!S.user || RP.on || n == 'go') return;
+    HEARD.push({ t: RP.clock + (n == 'shot' || n == 'back' ? w || 0 : 0), n, a: a || 0 });
+    if (HEARD.length > 90) HEARD.shift();
+  };
+  function rpHear(a, b, v) {
+    const f = window.DANGLE?.rps;
+    if (!f) return;
+    f('pace', v);
+    for (const e of HEARD) if (e.t > a && e.t <= b) f('ev', v, e);
+    if (RP.hit > a && RP.hit <= b) f('hit', v, RP.kind);
+  }
   function rpNote(dt) {
     RP.clock += dt;
     if (RP.no) return; // (a device that showed it cannot do it: see rpFrame)
@@ -11830,7 +11894,8 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
     for (const o of crowd.children)
       if (o.isInstancedMesh) {
         const q = new T.InstancedMesh(o.geometry, o.material, 1);
-        q.count = o.count;
+        q.count = o.instanceMatrix.count; // (all of them: the block here shows only those in view just now)
+        q.seats = o.seats && o.seats.map((v, i) => (i % 3 == 0 ? -v : i % 3 == 2 ? FZ - v : v)); // (the same people, turned round to the far end)
         q.instanceMatrix = o.instanceMatrix;
         q.instanceColor = o.instanceColor;
         q.boundingSphere = o.boundingSphere;
@@ -11849,6 +11914,7 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
     F.position.z = FZ;
     F.visible = false;
     world.add(F);
+    crowds.push(F);
     F.updateMatrixWorld(true);
     RP.far = F;
   }
@@ -12012,6 +12078,7 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
     for (const e of RP.A) e.last = null;
     rpPaints(true);
     root.classList.add('rp');
+    window.DANGLE?.rps?.('on', 0, RP.kind);
   }
   function rpStop() {
     RP.wait = 0;
@@ -12048,6 +12115,7 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
     LU.uLeg.value = 0.5;
     if (RP.body) RP.body.group.visible = false, RP.body.end();
     root.classList.remove('rp');
+    window.DANGLE?.rps?.('off');
   }
   // the stripe that crosses the screen: whatever is under it changes while it covers everything
   // (there: it runs back, right to left, and says so; back again: forward, left to right, the name alone. It waits, closed, until the first new picture is drawn)
@@ -12088,6 +12156,7 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
       }
     }, calm ? 0 : 235);
     setTimeout(() => n == RP.wn && w.className && !/out/.test(w.className) && rpOpen(), 900);
+    window.DANGLE?.rps?.('wipe', !RP.on, RP.kind);
   };
   // one frame of the wait: is it time, is one running? (true: this frame is taken care of)
   function rpFrame(dt) {
@@ -12125,7 +12194,9 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
       v = slowF(q.view == 7 ? mix(1.06, mix(0.58, 0.42, rpSmall(RP.t)), rpBusy(RP.t)) : q.view == 8 ? mix(mix(q.v, 0.36, smooth(RP.dg.a - 0.20, RP.dg.a + 0.03, RP.t) * (1 - smooth(RP.dg.b - 0.10, RP.dg.b + 0.12, RP.t))), 1, RP.dg.h1 ? smooth(RP.dg.h0 - 0.05, RP.dg.h0 + 0.20, RP.t) * (1 - smooth(RP.dg.h1 - 0.22, RP.dg.h1, RP.t)) : 0) /* (held: the time he waits runs at its own speed) */ : q.view == 9 ? mix(mix(q.v, 0.50, smooth(RP.off + 0.04, RP.off + 0.14, RP.t) * (1 - smooth(RP.off + 0.26, RP.off + 0.40, RP.t))), 0.22, smooth(RP.off - 0.20, RP.off - 0.11, RP.t) * (1 - smooth(RP.off + 0.05, RP.off + 0.14, RP.t))) /* (the load at speed, the release slowly, the finish has a moment to be seen) */ : near > -0.1 && near < 0.14 ? q.slow : q.view == 0 && near > 0.14 ? mix(q.v, 0.72, smooth(0.2, 0.45, near)) : q.v); // (once it is in, on to his stop: a little quicker)
     RP.v = RP.ran == dt ? v : mix(RP.v, v, 1 - Math.exp(-dt * 14));
     RP.segT += dt;
-    RP.t = Math.min(q.to, RP.t + dt * RP.v * 1.17); // (all of it a touch quicker: "like 5%", and again to make up for the longer way in)
+    const t9 = RP.t;
+    RP.t = Math.min(q.to, RP.t + dt * RP.v * 1.17);
+    rpHear(t9, RP.t, RP.v); // (all of it a touch quicker: "like 5%", and again to make up for the longer way in)
     const l = rpShow(RP.t),
       f = l > 0 ? smooth(0, 0.35, (1 - l) / 0.45) * smooth(0, 0.55, l) : 0;
     rig.visible = lower.visible = true;
@@ -12606,7 +12677,7 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
   $('hL').onclick = $('hR').onclick = () => (setHand(-S.hand), S.wait && takeOver());
   // Back to the opening screen is a fresh start: the count of goals and shots goes back to nothing and the goalie forgets what he has seen of you (in both rinks: each hears of it)
   addEventListener('dangle-home', () => {
-    S.goals = S.shots = 0;
+    S.goals = S.shots = S.dry = 0;
     ledTo.copy(ledWarm);
     ledNew = true;
     tally.length = form.length = 0;
@@ -12850,7 +12921,7 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
     });
   }
   // what the switch needs: where things stand, carry on from there, stop, and give memory back
-  host.state = () => ({ g: S.goals, n: S.shots, h: S.hand, y: [...tally], t: S.t, x: gl.x, q: Q.dpr, r: Q.refl, k: [Q.held, Q.cut, Q.was, Q.full, Q.back], w: !!S.wait });
+  host.state = () => ({ g: S.goals, n: S.shots, h: S.hand, e: S.dry || 0, y: [...tally], t: S.t, x: gl.x, q: Q.dpr, r: Q.refl, k: [Q.held, Q.cut, Q.was, Q.full, Q.back], w: !!S.wait });
   await breathe();
   host.calm = (n) => (Q.n = Math.min(Q.n, -n)); // the next n frames are no reason to drop sharpness: an entrance or a wipe is on
   host.resume = (s) => {
@@ -12862,6 +12933,7 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
     S.hold = false;
     S.goals = s.g;
     S.shots = s.n;
+    S.dry = s.e || 0; // rushes that ended with no shot
     tally.splice(0, 9, ...(s.y || []));
     dots();
     $('score').classList.remove('hit');
