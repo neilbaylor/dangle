@@ -17,7 +17,7 @@ class Q(http.server.SimpleHTTPRequestHandler):
       with PIPE: # one pipe for everybody
         d=a.read(8192)
         if not d: return
-        time.sleep(len(d)/NET['rate'])
+        time.sleep(len(d)/NET['rate'] if NET['rate'] else 0)
       o.write(d)
   def end_headers(s): s.send_header('Cache-Control','no-cache');super().end_headers()
 T=tempfile.mkdtemp(prefix='swt');D=T+'/site';shutil.copytree('/home/claude/duo/out',D)

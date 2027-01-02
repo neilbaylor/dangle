@@ -241,6 +241,7 @@
           if (d) {
             delete window.DANGLEMUSIC[k];
             window.DANGLE.prof?.event('music in: ' + k);
+            window.DANGLEBUSY = performance.now() + 600; // (the pace judge: unpacking sound is not the picture's fault)
             ctx.decodeAudioData(bytes(d), (b) => ((buf[k] = b), window.DANGLE.prof?.event('music decoded: ' + k), sync()), () => {});
           }
           done();
@@ -254,9 +255,16 @@
     fetchNext = (i) => {
       const k = order[i];
       if (!k) return;
-      if (at() == 'play') return void setTimeout(fetchNext, 700, i);
+      // a piece of the rink that is not on screen is not heard before a switch: those come one at a time with room between, never in the first moments of a wait (the save call, the replay starting, its
+      // shader programs), nor under a replay
+      const a = at(),
+        other = !k.startsWith((window.DANGLE.now?.() || '-') + '/');
+      if (a != 'wait') fetchNext.w = 0;
+      else fetchNext.w ||= performance.now();
+      if (a == 'play') return void setTimeout(fetchNext, 700, i);
       if (!shown || performance.now() - shown < 2200) return void setTimeout(fetchNext, 300, i);
-      piece(k, () => setTimeout(fetchNext, 90, i + 1));
+      if (other && a == 'wait' && (performance.now() - fetchNext.w < 2500 || document.querySelector('.look.rp'))) return void setTimeout(fetchNext, 400, i);
+      piece(k, () => setTimeout(fetchNext, other ? 700 : 90, i + 1));
     },
     show = () => {
       for (const b of document.querySelectorAll('#snd button')) b.setAttribute('aria-pressed', want);

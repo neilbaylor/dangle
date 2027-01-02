@@ -15,7 +15,7 @@ const root = host.root,
   };
 """
 # the 3D library (three.js r160, MIT licence, its notice is at the top of the file) is served with the game, not fetched from a public CDN
-import shutil;shutil.copyfile('/home/claude/hockey/node_modules/three/build/three.min.js',O+'three.min.js')
+import shutil;HINT='' if os.environ.get('DANGLE_NOHINT') else '//# allFunctionsCalledOnLoad\n';open(O+'three.min.js','w').write(HINT+open('/home/claude/hockey/node_modules/three/build/three.min.js' if os.environ.get('DANGLE_THREE_FULL') else '/home/claude/duo/three/three.cut.js').read())
 
 # ---- offline and updates (only where the game is served from its own address, top-level: never inside a frame such as the Claude app's) ----
 # sw.js keeps one complete copy of the game per build, so it starts with no network after one visit. On each start the page asks the network which build is
@@ -53,7 +53,7 @@ for era,d in SRC.items():
   s=open(d+'index.html').read();os.makedirs(O+era,exist_ok=True)
   css=re.search(r'<style>(.*?)</style>',s,re.S)[1].strip();body=re.search(r'<body[^>]*>(.*?)<script src="https',s,re.S)[1].strip();js=re.findall(r'<script>(.*?)</script>',s,re.S)[-1].strip()
   for f in('gloves','legs','goalie','body'):
-    t,n=re.subn(r'^const ([A-Z]+)=','DANGLE.'+era+r'.\1=',open(d+f+'.js').read(),flags=re.M);assert n==1,(f,n);open(O+era+'/'+f+'.js','w').write(t)
+    t,n=re.subn(r'^const ([A-Z]+)=','DANGLE.'+era+r'.\1=',open(d+f+'.js').read(),flags=re.M);assert n==1,(f,n);open(O+era+'/'+f+'.js','w').write(HINT+t)
   def r(a,b):
     global js
     assert js.count(a)==1,(era,js.count(a),a);js=js.replace(a,b)
@@ -86,8 +86,11 @@ for era,d in SRC.items():
     if (s.k) [Q.held, Q.cut, Q.was, Q.full, Q.back] = s.k;
     Q.twice = false;
     if (s.r === false) Q.refl = false;
-    R.setPixelRatio(Q.dpr);
-    size();
+    if (!(ENG.kp && host.dim === dimNow(Q.dpr))) {
+      R.setPixelRatio(Q.dpr);
+      size();
+    }
+    host.dim = '';
     r1 = performance.now();
     $('call').classList.remove('on');
     S.t = s.t;
@@ -110,15 +113,21 @@ for era,d in SRC.items():
     DANGLE.prof?.event?.(`shown: buffers ${(r1 - r0).toFixed(0)} ms, first picture ${(performance.now() - r1).toFixed(0)} ms`);
   };
   // a thumb is coming down on the switch: grow the picture buffers back and draw one picture out of sight now, so the switch itself has nothing left to wait for
-  host.wake = (q) => {
+  const dimNow = (v) => innerWidth + 'x' + innerHeight + '@' + v; // (what the buffers were made for: kept ones are only reused as they are)
+  host.wake = (q, part) => {
     if (host.on) return;
     const t = performance.now();
-    R.setPixelRatio(q || Q.dpr);
-    size();
-    frame(1 / 60);
+    if (part != 2 && !(ENG.kp && host.dim === dimNow(q || Q.dpr))) {
+      R.setPixelRatio(q || Q.dpr);
+      size();
+      host.dim = ENG.kp ? dimNow(q || Q.dpr) : '';
+    }
+    if (part != 1) frame(1 / 60);
     DANGLE.prof?.event?.(`woken early: ${(performance.now() - t).toFixed(0)} ms`);
   };
   host.rest = () => {
+    if (ENG.kp && !window.DANGLEGENTLE && !window.DANGLESAFE) return void (host.dim = dimNow(R.getPixelRatio())); // (kept as they are: showing it again costs the chip nothing)
+    host.dim = '';
     // out of sight: keep everything built, but let go of the big picture buffers
     R.setPixelRatio(1);
     R.setSize(8, 8, false);
@@ -195,7 +204,7 @@ for era,d in SRC.items():
   js='\n'.join(out);print(era,'pauses',pauses)
   # and one before the ice is painted: the longest single job, which otherwise ran on straight after the 3D was switched on
   r("  // ---------- ice: 26 m wide","  await breathe();\n  // ---------- ice: 26 m wide")
-  open(O+era+'/game.js','w').write(HEAD(era)+js+"\n};\n")
+  open(O+era+'/game.js','w').write(HINT+HEAD(era)+js+"\n};\n")
   css=css.replace('.play #shoots{pointer','.play #picks{pointer');css=re.sub(r'[^{}\n]*#shoots[^{}]*\{[^{}]*\}','',css);assert '#shoots' not in css
   i=body.index('<div id="shoots"');j=body.index('</div></div>',i)+12
   # the hand toggle shows this look's own stick, blade and puck on your side, and says L or R
@@ -424,10 +433,11 @@ open(O+'version.json','w').write(json.dumps({'build':BUILD,'version':VER}))
 open(O+'sw.js','w').write("""// Dangle: the copy kept on the device (see build.py). One cache per build, filled whole or not at all; the page decides when a new one takes over.
 const B='%s',C='dangle-'+B,F=%s; // F: each file, a print of what is in it, and its size
 // what an earlier build's copy on this phone already holds is taken from there; only files that changed are fetched
-self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(C),L=Object.keys(F),all=L.reduce((a,f)=>a+F[f][1],0),have={};let got=0,said=0;
+self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(C),L=Object.keys(F),have={};let got=0,said=0,all=0;
 for(const n of await caches.keys())if(n.startsWith('dangle-')&&n!=C){const o=await caches.open(n),r=await o.match('files.json');if(r){const m=await r.json();for(const f in m)have[m[f][0]]=[o,f]}}
-const say=async()=>{const t=Date.now();if(t-said<100&&got<all)return;said=t;for(const w of await self.clients.matchAll({includeUncontrolled:true,type:'window'}))w.postMessage({dangle:B,k:got/all})};
-await Promise.all(L.map(async f=>{const h=have[F[f][0]];let r=h&&await h[0].match(h[1]);if(!r){r=await fetch(f,{cache:'no-cache'});if(!r.ok)throw new Error(f+' '+r.status)}await c.put(f,r);got+=F[f][1];say()}));
+all=L.reduce((a,f)=>a+(have[F[f][0]]?0:F[f][1]),0); // (only what has to be fetched: what is on the phone already said 'nearly here' of an update that had yet to come)
+const say=async()=>{const t=Date.now();if(t-said<100&&got<all)return;said=t;for(const w of await self.clients.matchAll({includeUncontrolled:true,type:'window'}))w.postMessage({dangle:B,k:all?got/all:1})};
+await Promise.all(L.map(async f=>{const h=have[F[f][0]];let r=h&&await h[0].match(h[1]);const was=!!h;if(!r){r=await fetch(f,{cache:'no-cache'});if(!r.ok)throw new Error(f+' '+r.status)}await c.put(f,r);if(!was)got+=F[f][1];say()}));
 await c.put('files.json',new Response(JSON.stringify(F)))})()));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith('dangle-')&&n!=C).map(n=>caches.delete(n)))).then(()=>self.clients.claim())));
 self.addEventListener('message',e=>{if(e.data=='go')self.skipWaiting()});
@@ -435,3 +445,10 @@ self.addEventListener('fetch',e=>{const q=e.request,u=new URL(q.url);if(q.method
 e.respondWith(caches.open(C).then(c=>c.match(q.mode=='navigate'?'./':q,{ignoreSearch:true})).then(r=>r||fetch(q)))});
 """%(BUILD,json.dumps({n:[hashlib.sha1(open(O+f,"rb").read()).hexdigest()[:12],os.path.getsize(O+f)] for n,f in [("./","index.html")]+[(f,f) for f in _F if f!="index.html"]})))
 print('built',len(html),BUILD)
+
+if not os.environ.get('DANGLE_THREE_FULL'):
+  import json as _pj,glob as _pg
+  _P=_pj.load(open(os.path.join(os.path.dirname('/home/claude/duo/three/three.cut.js'),'parts.json')));_miss=set()
+  for _f in _pg.glob(O+'*.js')+_pg.glob(O+'*/*.js')+[O+'index.html']:
+    if not _f.endswith('three.min.js'): _miss|=(set(re.findall(r'\b(?:THREE|T)\.([A-Za-z_][A-Za-z0-9_]*)',open(_f,encoding='utf-8',errors='ignore').read()))&set(_P['all']))-set(_P['parts'])
+  assert not _miss,('three.js parts named by the game but not in the cut-down file: run engine/three/make_three.py again',sorted(_miss))

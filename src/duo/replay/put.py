@@ -205,6 +205,7 @@ RP=r'''
       if (two) (m.side = side), (m.needsUpdate = true);
       R.setRenderTarget(to);
       R.compile(o, cam, scene);
+      window.DANGLEBUSY = performance.now() + 1000; // (the pace judge: a program being made is not the picture's fault)
       R.setRenderTarget(was);
       if (two) (m.side = T.DoubleSide), (m.needsUpdate = true);
       yield 1;
@@ -358,7 +359,11 @@ RP=r'''
     return { S_, names: ['gear', 'lower', 'th', 'tc', 'lh', 'lc', 'cR', 'cL', 'aR', 'aL', 'puck', 'gl', 'blade'], gk: S_.filter((_, i) => i % 2 == 0).map((s) => [s.t, 0, 1.2]), fakes: [], first: 0, off: 2.9, hit: 3.25, kind: 'goal', side: -1, hand: -1, joy: 0, lead: 0.4, soft: false, THIGH: 0.5, net: [0, 0, 0] };
   };
   async function rpAhead() {
-    if (still || !host.idle || LITE[1] || SLOW.light) return; // (no replays; or a device whose shapes are still being made lighter: there it waits for the first shot)
+    if (still || !host.idle || LITE[1]) return; // (no replays)
+    if (SLOW.light) {
+      if (typeof slimmed == 'undefined' || !slimmed) return; // (without apply_engine.py's note of when the lighter shapes are done: as before, at the first shot)
+      await slimmed;
+    }
     while (!RP.ready && !RP.no) {
       await host.idle();
       if (!window.DANGLEBODY) {
@@ -367,7 +372,7 @@ RP=r'''
       }
       if (host.on && S.user && !(S.wait && RP.done)) continue;
       RP.going = true; // (the rink behind waits for this second)
-      rpWork(6);
+      rpWork(host.soon && host.soon() ? 2.5 : 6);
     }
     RP.going = false;
     if (RP.no || !RP.body || !RP.body.bake) return;
@@ -451,10 +456,16 @@ RP=r'''
         while (f < 0.85 && Math.atan2(r * Math.sin(f), d + r * Math.cos(f)) < 0.205) f += 0.01;
         RP.fi = f;
       }
-      const e = Math.max(0, RP.t - let9), c = rpWay(Math.min(RP.t, let9) + 0.42 * e + 0.145 * (1 - Math.exp(-e / 0.25)), (RP.w2 ||= {})), th = Math.atan2(o.x, o.z) + (sc ? sc.fi : m1 * RP.fi), w = F9 ? 0 : smooth(RP.off - 0.03, RP.hit + 0.10, RP.t), g = rpGoal();
+      const e = Math.max(0, RP.t - let9), c = rpWay(Math.min(RP.t, let9) + 0.42 * e + 0.145 * (1 - Math.exp(-e / 0.25)), (RP.w2 ||= {})), th = (() => {
+          const a0 = Math.atan2(o.x, o.z); let f = sc ? sc.fi : m1 * RP.fi; if (F9 || !RPSEE) return a0 + f;
+          const an = (x, z, f) => { const X = x + Math.sin(a0 + f) * D9, Z = z + Math.cos(a0 + f) * D9, v = Math.atan2(RP.g9x - X, Z) - Math.atan2(x - X, Z - z); return Math.atan2(Math.sin(v), Math.cos(v)); };
+          if (RP.g9K !== RP.off + RP.hit) (RP.g9K = RP.off + RP.hit), (RP.g9x = net.getWorldPosition(RP.v1 ||= V()).x), (RP.g9 = 0.27); // (so far apart they still fit into a tall picture)
+          for (let k = 0; k < 8; k++) { const v = an(c.x, c.z, f), q = Math.abs(v) - RP.g9; if (q < 0.002) break; f += Math.sign(v) * q * (an(c.x, c.z, f + 0.05) > v ? -1 : 1) * 1.1; }
+          return a0 + f;
+        })(), w = F9 ? 0 : smooth(RP.off - 0.03, RP.hit + 0.10, RP.t), g = rpGoal();
       RP.cam.set(clamp(c.x + Math.sin(th) * D9, -12, 12), H, c.z + Math.cos(th) * D9);
       const A = (RP.v1 ||= V()).set(b.x, 0.72, b.z).sub(RP.cam), B = (RP.v2 ||= V()).set(g.x, g.y, g.z).sub(RP.cam), la = Math.hypot(A.x, A.z), lb = Math.hypot(B.x, B.z),
-        aa = Math.atan2(A.x, -A.z), dab = Math.atan2(Math.sin(Math.atan2(B.x, -B.z) - aa), Math.cos(Math.atan2(B.x, -B.z) - aa)), fit = Math.min(1, Math.max(0.40, (0.50 - 1.02 / la) / Math.max(0.01, Math.abs(dab)))), /* (never so far over to the goalie that he himself is cut off) */ ab = aa + dab * mix(0.40, 1, Math.max(seeG * (fit - 0.40) / 0.60, F9 ? 0 : smooth(RP.off - 0.16, Math.max(RP.off + 0.06, Math.min(RP.hit, RP.off + 0.14)), RP.t))), /* (while he loads it is his picture: the net only comes into it as he lets go) */ ma = mix(1.02, 0.66, w) / la, mb = mix(0.12, 0.75, w) / lb, lo = Math.min(aa - ma, ab - mb), hi = Math.max(aa + ma, ab + mb), // (room for the leg behind him and for the stick; the whole net once the puck is on its way)
+        aa = Math.atan2(A.x, -A.z), dab = Math.atan2(Math.sin(Math.atan2(B.x, -B.z) - aa), Math.cos(Math.atan2(B.x, -B.z) - aa)), fit = Math.min(1, Math.max(0.40, ((F9 || !RPSEE ? 0.50 : 0.60) - 1.02 / la) / Math.max(0.01, Math.abs(dab)))), /* (never so far over to the goalie that he himself is cut off) */ ab = aa + dab * mix(0.40, 1, Math.max((F9 || !RPSEE ? seeG : 1) * (fit - 0.40) / 0.60, F9 ? 0 : smooth(RP.off - 0.16, Math.max(RP.off + 0.06, Math.min(RP.hit, RP.off + 0.14)), RP.t))), /* (while he loads it is his picture: the net only comes into it as he lets go) */ ma = mix(1.02, 0.66, w) / la, mb = mix(F9 || !RPSEE ? 0.12 : 0.62, 0.75, w) / lb, gp = F9 || !RPSEE ? null : G.getWorldPosition(RP.v4 ||= V()).sub(RP.cam), lg = gp ? Math.hypot(gp.x, gp.z) : 1, ag = gp ? aa + Math.atan2(Math.sin(Math.atan2(gp.x, -gp.z) - aa), Math.cos(Math.atan2(gp.x, -gp.z) - aa)) : 0, mg = (0.62 / lg) * (1 - w), /* (the man in the net himself, pads and all, until the puck is on its way) */ lo = gp ? mix(Math.min(aa - ma, ab - mb, ag - mg), Math.min(aa - ma, ab - mb), w) : Math.min(aa - ma, ab - mb), hi = gp ? mix(Math.max(aa + ma, ab + mb, ag + mg), Math.max(aa + ma, ab + mb), w) : Math.max(aa + ma, ab + mb), // (room for the leg behind him and for the stick; the whole net once the puck is on its way)
         asp = Math.min(1, innerWidth / innerHeight), f0 = F9 ? 51 : mix(58, mix(46, 53, nr), w), need = 114.592 * Math.atan(Math.tan(Math.min(1.2, hi - lo) / 2) / asp), n = need - f0, // (he and the mouth of the net stay in the picture together, however he glides on)
         fw = f0 + (n > 3 ? n : n > -3 ? ((n + 3) * (n + 3)) / 12 : 0), fv = fw > 60 ? 60 + 8 * Math.tanh((fw - 60) / 8) : fw, hw = Math.atan(Math.tan(fv / 114.592) * asp), sl = Math.max(0.004, hw - (hi - lo) / 2), y = (lo + hi) / 2 + sl * Math.tanh((mix(aa, ab, mix(0.34, 0.70, w)) - (lo + hi) / 2) / sl),
         pt = mix(Math.atan2(A.y, la), Math.atan2(B.y, lb), mix(0.50, 0.72, w));
@@ -787,6 +798,8 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
     RP.act0 = RP.act;
     RP.planK = k;
   }
+  // how much sooner the replay goes over to the picture with the goalie in it, in seconds of the rush (0: the cut as it was up to 0.60). Tried: 0.25, 0.35, 0.45, 0.7
+  const RPSEE = 0.35;
   function rpStart() {
     rpFar();
     rpMats();
@@ -823,6 +836,11 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
     // from well up the ice and nothing left out in between: the way in (4), his moves one after another in one go (7, a drag from close by: 8), the shot until the puck is in the mesh in one take (9), then him (10)
     const s0 = off - 0.60, end = RP.body && RP.body.till ? RP.body.till() : h + 1.3, bm = RP.bm, A = Math.max(t0 + 0.02, off - 3.9), drag = dg && dg.a - 0.55 > t0,
       s9 = (() => { // (where the shot takes over: in the calmest moment before it, never in the middle of a touch)
+        if (RPSEE) { // (a beat where one move is over and the next has not begun: never with the puck half way across)
+          const P = (RP.body && RP.body.track && RP.body.track.pull) || [], m0 = drag ? Math.max(Math.min(dg.b, off - 0.62), off - 0.47 - RPSEE) : off - 0.47 - RPSEE; let b = 9, r = m0;
+          for (let t = Math.max(t0 + 0.3, m0 - (drag ? 0.02 : 0.40)); t <= Math.min(off - 0.36, m0 + 0.16); t += 0.02) { let c = Math.abs(t - m0) * (t > m0 ? 1.4 : 0.7) + 0.25 * rpBusy(t); for (const p of P) c += 0.9 * smooth(p.a - 0.02, p.a + 0.05, t) * (1 - smooth(p.b - 0.05, p.b + 0.02, t)); if (c < b) (b = c), (r = t); }
+          return r;
+        }
         let b = 9, r = s0;
         for (let t = Math.max(s0 - 0.04, drag ? Math.min(dg.b - 0.04, off - 0.50) : 0); t <= off - (drag ? 0.49 : 0.33); t += 0.02) { const c = rpBusy(t) + 0.6 * ((t - s0) / 0.28); if (c < b) (b = c), (r = t); }
         return r;
@@ -833,7 +851,7 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
     const a7 = pre && pre[0] < e7 - 0.45 ? (pre[0] - 0.06 - A > 0.5 ? pre[0] - 0.06 : A) : e7;
     if (a7 > A + 0.3) add(4, A, a7, 1.12, 1.12); /* (a little quicker on the way in: the time goes to the finish) */
     if (a7 < e7) add(7, a7, e7, 0.9, 0.9);
-    if (drag) add(8, e7 - 0.02, Math.max(dg.b + 0.05, s9), 0.78, 0.78);
+    if (drag) add(8, e7 - 0.02, Math.max(dg.b + (RPSEE ? 0 : 0.05), s9), 0.78, 0.78);
     // a fake shot is a moment of its own. When the goalie goes for it, it is seen from behind him with the goalie in the picture, and in one go with the shot if that comes soon; otherwise from low in front, where the load shows best
     RP.fk = null;
     const fks = RP.body && RP.body.fakes ? RP.body.fakes().filter((f) => f.t - 0.5 > t0 && f.t < off - 0.36 && !(drag && f.t > dg.a - 0.45)) : [], fk = fks.filter((f) => f.bite).pop() || fks.pop();
@@ -973,9 +991,9 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
     if (RP.soft) {
       // still under some 11 pictures a second: then it is no pleasure, and this visit has no more of them
       const now = performance.now();
-      if (RP.at && now - RP.at < 1000 && ++RP.fn > 8) RP.fr = RP.fr ? RP.fr * 0.93 + (now - RP.at) * 0.07 : now - RP.at;
+      if (RP.at && RP.ran > 1 && now - RP.at < 1000 && ++RP.fn > 8) RP.fr = RP.fr ? RP.fr * 0.93 + (now - RP.at) * 0.07 : now - RP.at;
       RP.at = now;
-      if (RP.fn > 40 && RP.fr > 90 && !RP.cutT) (RP.no = true), rpWipe(rpStop);
+      if (RP.fn > 40 && RP.fr > 90 && !RP.cutT) (RP.slowN = (RP.slowN | 0) + 1) > 2 && (RP.no = true), rpWipe(rpStop);
     }
     Q.n = Math.min(Q.n, -20); // (frames of a replay say nothing about how sharp play can be)
     let q = RP.seg[RP.si];
@@ -988,7 +1006,7 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
     }
     const near = RP.t - RP.hit,
       fv = RP.fk ? RP.t - RP.fk.t : 9, slowF = (v) => (fv > -0.5 && fv < 0.7 ? mix(mix(v, 0.50, smooth(-0.40, -0.16, fv) * (1 - smooth(0.42, 0.62, fv))), 0.20, smooth(0.02, 0.09, fv) * (1 - smooth(0.25, 0.33, fv))) : v), // (the load is seen, what he sells and where he stops even more)
-      v = slowF(q.view == 7 ? mix(1.06, mix(0.58, 0.42, rpSmall(RP.t)), rpBusy(RP.t)) : q.view == 8 ? mix(mix(q.v, 0.36, smooth(RP.dg.a - 0.20, RP.dg.a + 0.03, RP.t) * (1 - smooth(RP.dg.b - 0.10, RP.dg.b + 0.12, RP.t))), 1, RP.dg.h1 ? smooth(RP.dg.h0 - 0.05, RP.dg.h0 + 0.20, RP.t) * (1 - smooth(RP.dg.h1 - 0.22, RP.dg.h1, RP.t)) : 0) /* (held: the time he waits runs at its own speed) */ : q.view == 9 ? mix(mix(q.v, 0.50, smooth(RP.off + 0.04, RP.off + 0.14, RP.t) * (1 - smooth(RP.off + 0.26, RP.off + 0.40, RP.t))), 0.22, smooth(RP.off - 0.20, RP.off - 0.11, RP.t) * (1 - smooth(RP.off + 0.05, RP.off + 0.14, RP.t))) /* (the load at speed, the release slowly, the finish has a moment to be seen) */ : near > -0.1 && near < 0.14 ? q.slow : q.view == 0 && near > 0.14 ? mix(q.v, 0.72, smooth(0.2, 0.45, near)) : q.v); // (once it is in, on to his stop: a little quicker)
+      v = slowF(q.view == 7 ? mix(1.06, mix(0.58, 0.42, rpSmall(RP.t)), rpBusy(RP.t)) : q.view == 8 ? mix(mix(q.v, 0.36, smooth(RP.dg.a - 0.20, RP.dg.a + 0.03, RP.t) * (1 - smooth(RP.dg.b - 0.10, RP.dg.b + 0.12, RP.t))), 1, RP.dg.h1 ? smooth(RP.dg.h0 - 0.05, RP.dg.h0 + 0.20, RP.t) * (1 - smooth(RP.dg.h1 - 0.22, RP.dg.h1, RP.t)) : 0) /* (held: the time he waits runs at its own speed) */ : q.view == 9 ? mix(mix(RPSEE && RP.t < RP.off - 0.20 ? mix(1, 0.62, rpBusy(RP.t) * (1 - smooth(RP.off - 0.40, RP.off - 0.24, RP.t))) * q.v : q.v, 0.50, smooth(RP.off + 0.04, RP.off + 0.14, RP.t) * (1 - smooth(RP.off + 0.26, RP.off + 0.40, RP.t))), 0.22, smooth(RP.off - 0.20, RP.off - 0.11, RP.t) * (1 - smooth(RP.off + 0.05, RP.off + 0.14, RP.t))) /* (the load at speed, the release slowly, the finish has a moment to be seen) */ : near > -0.1 && near < 0.14 ? q.slow : q.view == 0 && near > 0.14 ? mix(q.v, 0.72, smooth(0.2, 0.45, near)) : q.v); // (once it is in, on to his stop: a little quicker)
     RP.v = RP.ran == dt ? v : mix(RP.v, v, 1 - Math.exp(-dt * 14));
     RP.segT += dt;
     const t9 = RP.t;
@@ -1066,7 +1084,7 @@ for era in ('modern','vintage'):
     sub("    glow.visible = f > 0;\n","    glow.visible = paintF > 0;\n")
     sub("    trM.visible = S.mode == 'play' && S.user;\n    R.shadowMap.needsUpdate = true;\n    R.render(scene, cam);\n  }\n","    trM.visible = S.mode == 'play' && S.user && !RP.on;\n    if (RP.on) snowM.visible = skidM.visible = bank.visible = crumb.visible = false;\n    R.shadowMap.needsUpdate = true;\n    R.render(scene, cam);\n  }\n"+RP.replace('@@ERA@@',era))
     i=s.index("  function frame(dt) {\n    S.dt = dt;\n");s=s[:i]+"  function frame(dt) {\n    if (rpFrame(dt)) return;\n    S.dt = dt;\n"+s[i+len("  function frame(dt) {\n    S.dt = dt;\n"):]
-    sub("    step(dt);\n    poseGear(dt);\n    poseCam();\n    draw();\n  }\n","    step(dt);\n    poseGear(dt);\n    poseCam();\n    draw();\n    rpNote(dt);\n  }\n")
+    sub("    draw();\n    S.bx = bx_;\n","    draw();\n    rpNote(dt);\n    S.bx = bx_;\n")
     sub("  function reset() {\n    SLOW.ice","  function reset() {\n    if (RP.L) rpStop();\n    RP.n = RP.wait = 0;\n    RP.hit = RP.off = -1;\n    RP.done = false;\n    for (const e of RP.A || []) e.was = null;\n    SLOW.ice")
     sub("  function takeOver() {\n","  function takeOver() {\n    if (RP.on) rpStop();\n")
     sub("  host.rest = () => {\n","  host.ahead = () => !!RP.going && !RP.ready && !RP.no;\n  if (!still && !LITE[1]) rpAll(rpStore());\n  rpAhead();\n  host.rest = () => {\n    if (RP.on) rpStop();\n")

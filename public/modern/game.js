@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 DANGLE.modern.game = async (host, { GLOVES, LEGS, GOALIE, BODY }, state) => {
 // both looks can be alive at once: each has its own part of the page (host.root), and only listens and draws while host.on
 const root = host.root,
@@ -74,8 +75,66 @@ const root = host.root,
         'float five=texture2DCompare(shadowMap,uv,shadowCoord.z)+texture2DCompare(shadowMap,uv-texelSize,shadowCoord.z)+texture2DCompare(shadowMap,uv+vec2(2.*dx,-dy),shadowCoord.z)+texture2DCompare(shadowMap,uv+vec2(-dx,2.*dy),shadowCoord.z)+texture2DCompare(shadowMap,uv+2.*texelSize,shadowCoord.z);if(five<.5)shadow=0.;else if(five>4.5)shadow=1.;else ' +
         was.slice(i);
   }
+  // The engine round's savings, each with a switch in the address for comparing on a device (#engst0 #engdp0 #englm0 #engob1 #engop1, #eng0: none). One judgement for both rinks.
+  const ENG = (window.DANGLEENG ||= (() => {
+    // (a word in the address wins: #engdp1 on, #engdp0 off, #eng0 all off; else what this build was given in window.DANGLEENGSET, e.g. { dp: true }, for where the address cannot be reached; else the default)
+    const h = location.hash,
+      set = window.DANGLEENGSET || {},
+      on = (k, d) => !/\beng0\b/.test(h) && (new RegExp('\\beng' + k + '1\\b').test(h) || ((k in set ? !!set[k] : d) && !new RegExp('\\beng' + k + '0\\b').test(h)));
+    return { st: on('st', true), dp: on('dp', false), lm: on('lm', false), ob: on('ob', false), op: on('op', false), qc: on('qc', true), kp: on('kp', false), ws: on('ws', true), ax: on('ax', false) || /\bengaxs\b/.test(h), sg: on('sg', false) };
+  })());
   await breathe();
-  const R = new T.WebGLRenderer({ canvas: $('c'), antialias: !SLOW.edge && !/\blite(?!\d)|\blite\d*3/.test(location.hash), powerPreference: 'high-performance' });
+  const R = new T.WebGLRenderer({ canvas: $('c'), antialias: !SLOW.edge && !/\blite(?!\d)|\blite\d*3/.test(location.hash), powerPreference: 'high-performance', ...(ENG.st ? { stencil: false } : {}), ...(ENG.op ? { alpha: false } : {}) });
+  // The shadow picture as depth alone. The library (r160) draws every shadow caster's depth into a colour picture, four bytes a dot packed by a shader, beside a depth buffer of the same size,
+  // and unpacks it at every look: 16 MB for 1024x2048, and a colour picture to copy out every frame. Newer versions of the library (r182) keep the depth itself; this does the same here:
+  // the depth is the picture, nothing else is kept, and a look reads it directly. Asked once whether this chip can do it (a depth-only picture, read as numbers); if not, all stays as it was.
+  if (ENG.dp && ENG.dpOk === undefined) {
+    const g = R.getContext(),
+      t = g.createTexture(),
+      f = g.createFramebuffer(),
+      K = 'packing',
+      was = T.ShaderChunk[K],
+      a = 'float unpackRGBAToDepth( const in vec4 v ) {\n\treturn dot( v, UnpackFactors );\n}';
+    g.bindTexture(g.TEXTURE_2D, t);
+    g.texImage2D(g.TEXTURE_2D, 0, g.DEPTH_COMPONENT24, 4, 4, 0, g.DEPTH_COMPONENT, g.UNSIGNED_INT, null);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.NEAREST);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.NEAREST);
+    g.bindFramebuffer(g.FRAMEBUFFER, f);
+    g.framebufferTexture2D(g.FRAMEBUFFER, g.DEPTH_ATTACHMENT, g.TEXTURE_2D, t, 0);
+    g.drawBuffers([g.NONE]);
+    g.readBuffer(g.NONE);
+    ENG.dpOk = g.checkFramebufferStatus(g.FRAMEBUFFER) == g.FRAMEBUFFER_COMPLETE && was.split(a).length == 2 && !window.DANGLEGENTLE;
+    g.bindFramebuffer(g.FRAMEBUFFER, null);
+    g.bindTexture(g.TEXTURE_2D, null);
+    g.deleteFramebuffer(f);
+    g.deleteTexture(t);
+    R.resetState();
+    // every look at the shadow picture, the library's and the game's own, goes through this one function: it now takes the number as it is. (Depth has to be read at full precision:
+    // the library of this age leaves pictures at the lowest, which is enough for colours only.)
+    if (ENG.dpOk) T.ShaderChunk[K] = was.replace(a, 'precision highp sampler2D;\nfloat unpackRGBAToDepth( const in vec4 v ) {\n\treturn v.r;\n}');
+  }
+  await breathe();
+  if (ENG.ob) {
+    // A shape that changes every frame was written into the buffer the chip may still be drawing the last frame from. Handing over a fresh one each time never has to wait for that.
+    const g = R.getContext(),
+      size = new WeakMap(),
+      bind = g.bindBuffer,
+      data = g.bufferData,
+      sub = g.bufferSubData;
+    let at = null;
+    g.bindBuffer = function (k, b) {
+      if (k == 34962) at = b;
+      return bind.call(g, k, b);
+    };
+    g.bufferData = function (k, d, u) {
+      if (k == 34962 && at) size.set(at, typeof d == 'number' ? d : d.byteLength);
+      return data.call(g, k, d, u);
+    };
+    g.bufferSubData = function (k, o, d, a, n) {
+      if (k == 34962 && at && o === 0 && a === undefined && d.byteLength === size.get(at)) return data.call(g, k, d, 35048);
+      return a === undefined ? sub.call(g, k, o, d) : sub.call(g, k, o, d, a, n);
+    };
+  }
   await breathe();
   R.setPixelRatio(Math.min(devicePixelRatio || 1, window.DANGLESAFE ? 1.25 : 2));
   await breathe();
@@ -93,7 +152,10 @@ const root = host.root,
   {
     const shadows = R.shadowMap.render;
     R.shadowMap.render = function (lights, scene, camera) {
+      if (ENG.dp && ENG.dpOk && this.enabled && (this.autoUpdate || this.needsUpdate)) for (const l of lights) if (l.shadow && !l.shadow.map) engDepth(l.shadow);
+      const sgGo = ENG.sg && this.enabled && (this.autoUpdate || this.needsUpdate);
       shadows.call(this, lights, scene, camera);
+      if (sgGo) sgFill(lights[0]);
       if (wipe && !R.getRenderTarget()) {
         R.setClearColor(wipe);
         R.clear();
@@ -107,8 +169,25 @@ const root = host.root,
       gone = [g.DEPTH_ATTACHMENT];
     R.setRenderTarget = function (t, a, b) {
       const was = R.getRenderTarget();
-      if (was && was !== t && !window.DANGLEGENTLE) g.invalidateFramebuffer(g.FRAMEBUFFER, gone);
+      if (was && was !== t && !window.DANGLEGENTLE && !was.engDepth) g.invalidateFramebuffer(g.FRAMEBUFFER, gone); // (a depth-only shadow picture IS its depth: that one is kept)
       return to.call(R, t, a, b);
+    };
+    // the library builds the picture with a colour side as always; that side is taken off again and given back, and the depth is what lights read from then on
+    const engDepth = (sh) => {
+      const d = new T.DepthTexture(sh.mapSize.x, sh.mapSize.y, T.UnsignedIntType),
+        rt = new T.WebGLRenderTarget(sh.mapSize.x, sh.mapSize.y, { minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthTexture: d }),
+        was = R.getRenderTarget();
+      to.call(R, rt);
+      const col = R.properties.get(rt.texture).__webglTexture;
+      g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, null, 0);
+      g.drawBuffers([g.NONE]);
+      g.readBuffer(g.NONE);
+      if (col) g.deleteTexture(col);
+      rt.texture = d;
+      rt.engDepth = true;
+      to.call(R, was);
+      sh.map = rt;
+      sh.camera.updateProjectionMatrix();
     };
   }
   await breathe();
@@ -501,14 +580,82 @@ diffuseColor.rgb=c;}`,
   },
     LITE = [0, 1, 2, 3, 4, 5].map(lite);
   await breathe();
+  const AX = { list: [], put: 0, left: 0, mb: 0, why: '' };
+  await breathe();
+  if (ENG.ax && typeof host != 'undefined' && host.idle)
+    (async () => {
+      const g = R.getContext(),
+        stand = /\bengaxs\b/.test(location.hash),
+        ext = stand || g.getExtension('WEBGL_compressed_texture_astc');
+      if (!ext) return void (AX.why = 'no ASTC on this chip');
+      let man;
+      try {
+        man = await (await fetch('tex/modern.json')).json();
+      } catch {
+        return void (AX.why = 'no list');
+      }
+      ENG.axState = AX; // (for a device report)
+      for (const e of man.list) {
+        await host.idle();
+        const t = AX.list[e.i];
+        // only a picture that is painted once and let go, of the size the file was made from, in plain colour
+        if (!t || t.axDone || !t.image || t.image.width !== 0 || t.axw !== e.w || t.axh !== e.h || t.format !== T.RGBAFormat || t.colorSpace !== T.SRGBColorSpace || t.version < 1) {
+          AX.left++;
+          continue;
+        }
+        try {
+          if (stand) {
+            const im = new Image();
+            im.src = 'tex/' + e.f.replace(/astc$/, 'png');
+            await im.decode();
+            await host.idle();
+            t.image = im;
+          } else {
+            const d = new Uint8Array(await (await fetch('tex/' + e.f)).arrayBuffer()),
+              mips = [];
+            let at = 0;
+            for (let w = e.w, h = e.h; ; w = Math.max(1, w >> 1), h = Math.max(1, h >> 1)) {
+              const n = Math.ceil(w / e.b) * Math.ceil(h / e.b) * 16;
+              mips.push({ data: d.subarray(at, at + n), width: w, height: h });
+              at += n;
+              if (w == 1 && h == 1) break;
+            }
+            if (at !== d.length) throw 0;
+            await host.idle();
+            while (g.getError()); // (only errors of this hand-over count)
+            t.isCompressedTexture = true;
+            t.mipmaps = mips;
+            t.image = { width: e.w, height: e.h };
+            t.format = e.b == 4 ? T.RGBA_ASTC_4x4_Format : T.RGBA_ASTC_6x6_Format;
+            t.flipY = false; // (the file is made upside down already)
+            t.generateMipmaps = false;
+          }
+          t.axDone = true;
+          t.needsUpdate = true;
+          R.initTexture(t);
+          if (!stand && g.getError()) {
+            AX.why = 'the chip refused a file';
+            break; // (whatever was put in before stays; the rest stays painted)
+          }
+          AX.put++;
+          AX.mb += (e.w * e.h * 4 * 4) / 3 / 1048576 - (stand ? 0 : (t.mipmaps.reduce((a, m) => a + m.data.length, 0)) / 1048576);
+        } catch {
+          AX.left++;
+        }
+      }
+    })();
+  await breathe();
   const canvasTex = (w, h, f) => {
     const c = document.createElement('canvas');
     c.width = w;
     c.height = h;
     f(c.getContext('2d', link('gpu2d') ? undefined : { willReadFrequently: true }), w, h);
     const t = new T.CanvasTexture(c);
+    c.axi = t.axi = AX.list.push(t) - 1; // (its place in the order the pictures are painted: the name of its ready-made file)
+    t.axw = w;
+    t.axh = h;
     // once the graphics side has its copy the painting itself is let go: together these were as much memory again as the picture on screen. Each is handed over once, when everything is painted
-    t.onUpdate = () => ((t.onUpdate = null), (c.width = c.height = 0));
+    t.onUpdate = () => ((t.onUpdate = null), (t.axw = c.width), (t.axh = c.height), (c.width = c.height = 0)); // (its size as handed over: a painter may have changed it)
     t.colorSpace = T.SRGBColorSpace;
     t.anisotropy = Math.min(8, R.capabilities.getMaxAnisotropy());
     return t;
@@ -814,12 +961,15 @@ diffuseColor.rgb=c;}`,
   await breathe();
   const FAST = window.DANGLEFAST || {},
     smoothRead = (q) => {
+      const lm = ENG.lm && /varying vec2 vW/.test(q.fragmentShader); // (the ice itself; the owl at centre ice is small and all paint)
+      if (lm) (q.fragmentShader = 'uniform sampler2D tK;uniform float uK;\n' + q.fragmentShader), Object.assign(q.uniforms, lineK);
+      q.fragmentShader = q.fragmentShader.replace('#include <map_fragment>', lm ? '#define LM_ &&(uK<.5||textureLod(tK,vMapUv,0.).r>.5)\n#include <map_fragment>' : '#define LM_\n#include <map_fragment>');
       // (the plain ice under the big owl needs none of it: there is nothing painted in it)
       q.fragmentShader = q.fragmentShader.replace(
         '#include <map_fragment>',
         `{vec2 z_=vec2(textureSize(map,0)),s_=vMapUv*z_-.5;float m_=max(fwidth(s_.x),fwidth(s_.y));${/varying vec2 vW/.test(q.fragmentShader) ? 'if(distance(vW,vec2(0.,26.3))<2.9)m_=1.;' : ''}
 vec4 c_=texture2D(map,vMapUv);
-if(m_<.9){vec2 i=floor(s_+.5),f=s_-i,a=.5*(.5-f)*(.5-f),b=.5*(.5+f)*(.5+f),c=.375-.5*f*f,g=a+c,h=b+c,u=(i+.5-a/g)/z_,v=(i+.5+b/h)/z_;
+if(m_<.9 LM_){vec2 i=floor(s_+.5),f=s_-i,a=.5*(.5-f)*(.5-f),b=.5*(.5+f)*(.5+f),c=.375-.5*f*f,g=a+c,h=b+c,u=(i+.5-a/g)/z_,v=(i+.5+b/h)/z_;
 vec4 k=g.y*(g.x*textureLod(map,u,0.)+h.x*textureLod(map,vec2(v.x,u.y),0.))+h.y*(g.x*textureLod(map,vec2(u.x,v.y),0.)+h.x*textureLod(map,v,0.));c_=mix(k,c_,smoothstep(.55,.9,m_));}diffuseColor*=c_;}`,
       );
     },
@@ -828,6 +978,75 @@ vec4 k=g.y*(g.x*textureLod(map,u,0.)+h.x*textureLod(map,vec2(v.x,u.y),0.))+h.y*(
       m.onBeforeCompile = (q, r) => (was.call(m, q, r), r && f(q));
       m.customProgramCacheKey = () => was.toString() + f.toString();
     };
+  await breathe();
+  const lineK = { tK: { value: null }, uK: { value: 0 } };
+  await breathe();
+  if (FAST.lines && ENG.lm && typeof host != 'undefined' && host.idle) {
+    const N = 1024,
+      d = new Uint8Array(N * N).fill(255),
+      t = (lineK.tK.value = new T.DataTexture(d, N, N, T.RedFormat)),
+      was = iceTex.onUpdate;
+    t.minFilter = t.magFilter = T.NearestFilter;
+    t.needsUpdate = true;
+    // The painted ice is read once as it is handed over (before its painting is let go); the map is then worked out in quiet moments, a few milliseconds at a time. Until it is there every dot is smoothed, as before.
+    const job = async (p, W) => {
+      const B = W / N,
+        lo = new Uint8Array(N * N * 3).fill(255),
+        hi = new Uint8Array(N * N * 3);
+      for (let y = 0, i = 0; y < W; y++) {
+        if (y % 96 == 0) await host.idle();
+        const r = ((y / B) | 0) * N * 3;
+        for (let x = 0; x < W; x++, i += 4) {
+          const k = r + ((x / B) | 0) * 3,
+            a = p[i],
+            b = p[i + 1],
+            e = p[i + 2];
+          if (a < lo[k]) lo[k] = a;
+          if (a > hi[k]) hi[k] = a;
+          if (b < lo[k + 1]) lo[k + 1] = b;
+          if (b > hi[k + 1]) hi[k + 1] = b;
+          if (e < lo[k + 2]) lo[k + 2] = e;
+          if (e > hi[k + 2]) hi[k + 2] = e;
+        }
+      }
+      p = null;
+      let n = 0;
+      for (let y = 0; y < N; y++) {
+        if (y % 48 == 0) await host.idle();
+        const v0 = Math.max(0, y - 1),
+          v1 = Math.min(N - 1, y + 1);
+        for (let x = 0; x < N; x++) {
+          const u0 = Math.max(0, x - 1),
+            u1 = Math.min(N - 1, x + 1);
+          let on = 0;
+          for (let ch = 0; ch < 3 && !on; ch++) {
+            let a = 255,
+              b = 0;
+            for (let v = v0; v <= v1; v++)
+              for (let u = u0, k = (v * N + u0) * 3 + ch; u <= u1; u++, k += 3) {
+                if (lo[k] < a) a = lo[k];
+                if (hi[k] > b) b = hi[k];
+              }
+            if (b - a > 6) on = 1;
+          }
+          d[(N - 1 - y) * N + x] = on ? 255 : 0; // (the picture is handed over upside down, this map is not)
+          n += on;
+        }
+      }
+      await host.idle();
+      t.needsUpdate = true;
+      lineK.uK.value = 1;
+      ENG.lmOn = n / (N * N); // (for a device report: the share of the ice that still gets the four looks)
+    };
+    iceTex.onUpdate = () => {
+      try {
+        const c = iceTex.image,
+          W = c.width;
+        if (c.height == W && W % N == 0) job(c.getContext('2d').getImageData(0, 0, W, W).data, W).catch(() => {});
+      } catch {}
+      was && was();
+    };
+  }
   await breathe();
   if (FAST.lines) also(ice.material, smoothRead);
   await breathe();
@@ -965,6 +1184,112 @@ if(n<.5)return 0.;float h=b/n*15.,o=mix(1.12,1.,smoothstep(.1,1.,h));if(n>7.5)re
 float w=clamp(h*.035,.008,.045);p=d;for(int i=0;i<16;i++){s+=step(look_(c.xy+p*sqrt((float(i)+.5)*.0625)*w*M),z);p=G*p;}return min(1.,s*.0844)*o;}`,
       );
     });
+  await breathe();
+  const SG = { W: 24, H: 40, d: new Uint8Array(960), list: null, age: 0, v: null, lo: null, hi: null },
+    sgU = { tSG: { value: null }, uSG: { value: 0 } };
+  await breathe();
+  if (ENG.sg) {
+    const t = (sgU.tSG.value = new T.DataTexture(SG.d, SG.W, SG.H, T.RedFormat)),
+      was = shade.material.onBeforeCompile,
+      key = shade.material.customProgramCacheKey;
+    t.minFilter = t.magFilter = T.NearestFilter;
+    t.needsUpdate = true;
+    SG.v = V();
+    SG.lo = V();
+    SG.hi = V();
+    shade.material.onBeforeCompile = (q, r) => {
+      was.call(shade.material, q, r);
+      if (!r) return; // (only the paint the game itself draws with: a replay's own paints are built from the plain one)
+      Object.assign(q.uniforms, sgU);
+      const f = q.fragmentShader;
+      q.fragmentShader =
+        'uniform sampler2D tSG;uniform float uSG;\n' +
+        (f.includes('float soft_(){')
+          ? f.replace('if(min(e.x,e.y)<=0.)return 0.;', 'if(min(e.x,e.y)<=0.)return 0.;if(uSG>.5&&textureLod(tSG,c.xy,0.).r<.5)return 0.;')
+          : f
+              .replace('( 1.0 - getShadowMask() )', '( sg_() ? 1.0 - getShadowMask() : 0.0 )')
+              .replace('void main() {', 'bool sg_(){vec4 q=vDirectionalShadowCoord[0];return uSG<.5||textureLod(tSG,q.xy/q.w,0.).r>.5;}\nvoid main() {'));
+    };
+    shade.material.customProgramCacheKey = () => (key ? key.call(shade.material) : '') + 'sg';
+  }
+  function sgFill(light) {
+    const sh = light && light.shadow,
+      d = SG.d,
+      W = SG.W,
+      H = SG.H,
+      v = SG.v;
+    if (!sh || RP.on || !shade.visible || ENG.sgOff) return void (sgU.uSG.value = 0); // (ENG.sgOff: for comparing in one page)
+    if (!SG.list || ++SG.age > 120) {
+      // whatever can cast: asked again every two seconds (a thing may be added)
+      SG.list = [];
+      SG.age = 0;
+      scene.traverse((o) => {
+        if ((o.isMesh || o.isPoints) && (o.castShadow || casts.includes(o))) SG.list.push(o);
+      });
+    }
+    d.fill(0);
+    const M = sh.matrix,
+      mark = (u0, u1, v0, v1) => {
+        const a = Math.max(0, Math.floor(u0 * W) - 1),
+          b = Math.min(W - 1, Math.floor(u1 * W) + 1),
+          c = Math.max(0, Math.floor(v0 * H) - 1),
+          e = Math.min(H - 1, Math.floor(v1 * H) + 1);
+        for (let y = c; y <= e; y++) for (let x = a; x <= b; x++) d[y * W + x] = 255;
+      };
+    for (const o of SG.list) {
+      if (!o.castShadow) continue;
+      let seen = true;
+      for (let p = o; p; p = p.parent) if (!p.visible) seen = false;
+      if (!seen) continue;
+      if (o.customDepthMaterial || o.isInstancedMesh || o.isPoints) {
+        // moved on the chip: a ball round the goalie
+        v.setFromMatrixPosition(G.matrixWorld).applyMatrix4(M);
+        mark(v.x - 2.3 / 6, v.x + 2.3 / 6, v.y - 2.3 / 10, v.y + 2.3 / 10);
+        continue;
+      }
+      const g = o.geometry,
+        p = g.attributes.position,
+        lo = SG.lo,
+        hi = SG.hi;
+      if (p.usage == T.DynamicDrawUsage) {
+        const a = p.array;
+        lo.set(1e9, 1e9, 1e9);
+        hi.set(-1e9, -1e9, -1e9);
+        for (let i = 0, n = p.count * 3; i < n; i += 3) {
+          const x = a[i],
+            y = a[i + 1],
+            z = a[i + 2];
+          if (x < lo.x) lo.x = x;
+          if (x > hi.x) hi.x = x;
+          if (y < lo.y) lo.y = y;
+          if (y > hi.y) hi.y = y;
+          if (z < lo.z) lo.z = z;
+          if (z > hi.z) hi.z = z;
+        }
+      } else {
+        if (!g.boundingBox) g.computeBoundingBox();
+        lo.copy(g.boundingBox.min);
+        hi.copy(g.boundingBox.max);
+      }
+      let u0 = 9,
+        u1 = -9,
+        v0 = 9,
+        v1 = -9;
+      for (let i = 0; i < 8; i++) {
+        v.set(i & 1 ? hi.x : lo.x, i & 2 ? hi.y : lo.y, i & 4 ? hi.z : lo.z)
+          .applyMatrix4(o.matrixWorld)
+          .applyMatrix4(M);
+        if (v.x < u0) u0 = v.x;
+        if (v.x > u1) u1 = v.x;
+        if (v.y < v0) v0 = v.y;
+        if (v.y > v1) v1 = v.y;
+      }
+      if (!(u1 >= u0)) return void (sgU.uSG.value = 0); // (a shape without numbers: then every dot looks, as before)
+      mark(u0, u1, v0, v1);
+    }
+    sgU.tSG.value.needsUpdate = true;
+    sgU.uSG.value = 1;
+  }
   await breathe();
   shade.renderOrder = -4;
   await breathe();
@@ -2963,6 +3288,7 @@ else{float h=vH<.5?vH*.72:.36+(vH-.5)*1.28,y=vP.y,ax=abs(vP.x),arm=step(.205,ax)
       { material } = L[0][0],
       line = L[0][0].parent.children[1].material;
     g.keep = []; // points of parts that are plain enough already, see thin()
+    g.hold = []; // points slim() may not take: 1 in the picture, 2 in the ink line too
     for (const [m, node, back] of L) {
       const q = m.geometry.clone(),
         o = A.aB.length,
@@ -2972,11 +3298,12 @@ else{float h=vH<.5?vH*.72:.36+(vH-.5)*1.28,y=vP.y,ax=abs(vP.x),arm=step(.205,ax)
         p.updateMatrix();
         jm.premultiply(p.matrix);
       }
-      q.applyMatrix4(jm);
+      if (!m.thin) q.applyMatrix4(jm); // (this makes all normals the same length, and with it every ink line as thick: his cage's wires keep their own)
       const flip = jm.determinant() < 0 != !!back; // a left pad is a right pad seen in a mirror
       for (let k = 0; k < i.length; k += 3) I.push(o + i[k], o + i[k + (flip ? 2 : 1)], o + i[k + (flip ? 1 : 2)]);
       for (const k of ['position', 'normal', 'color', 'aW']) for (const v of q.attributes[k]?.array || []) A[k].push(v);
       for (let k = q.attributes.position.count; k--; g.keep.push(i.length < 7500)) A.aB.push(on.indexOf(node));
+      g.hold.push(...(m.hold || Array(q.attributes.position.count).fill(0)));
       m.layers.set(UNSEEN);
       m.material = toon;
       m.castShadow = false;
@@ -3334,7 +3661,9 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
         }
         // grip tape, wrapped on a slant
         band(0, 0.105, '#1d2228');
-        for (const t of [0.0035, 0.0068, 0.0101, 0.0134]) band(t - 0.0003, t + 0.0003, '#0c0f13'); // the turns of the knob, faint
+        band(0, 0.017, '#dfe1dc'); // the knob at the butt end: white cloth tape, so it does not read as a hole in the fist
+        for (const t of [0.0035, 0.0068, 0.0101, 0.0134]) band(t - 0.0003, t + 0.0003, '#a3a8aa'); // its turns
+        band(0.0152, 0.017, '#7d8488'); // and its lower edge in shade
         for (let i = 1.4; i < 10; i++) {
           x.strokeStyle = '#0c0f13';
           x.lineWidth = 5;
@@ -3571,6 +3900,12 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
   kind(topG, 1.3, GLOVES.top.w); // (still 'a glove' to the paint below, which tells the top one by it: its fist is turned further on the heel of the hand)
   kind(cuffG, 2, GLOVES.cuff.w); // (w: how near the edge of the pale panel inside the cuff is)
   kind(tcufG, 2, (GLOVES.topcuff || GLOVES.cuff).w);
+  // The leather lip round the shaft at both ends of each fist is a part of its own, which goes with the shaft and not with the hand: the hand leans and rolls on the stick, the lip always fits it.
+  const lipG = [GLOVES.lipt, GLOVES.lipl].map(sculpted);
+  await breathe();
+  kind(lipG[0], 0.9, GLOVES.lipt.w);
+  await breathe();
+  kind(lipG[1], 0.9, GLOVES.lipl.w);
   // leather grain: pebbles two to three millimetres across, gone before they could sparkle
   const GRAIN = 'vec3 gq=o*1350.;float gr=(sin(gq.x+1.9*sin(gq.y*.61+gq.z*.33))*sin(gq.y+1.9*sin(gq.z*.57+gq.x*.41))+sin(gq.z+1.7*sin(gq.x*.53+gq.y*.37))*.5)*smoothstep(.0012,.0005,px);';
   await breathe();
@@ -3592,11 +3927,30 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
  c=mix(c,c*2.2+.03,dk*max(DS(o.x-.0025,.0006,o.y+o.z),DS(o.x-.069,.0006,o.y+o.z)));`.replace('NUM', '0.'); // (the little 8 on the glove went when the number changed)
   detail(shiny, 'fine', `if(vW>2.5){${fine[3]}}else if(vW>1.5){${fine[2]}}else if(vW>.5){${fine[1]}}`);
   await breathe();
-  const gTop = { h: held(topG), c: held(tcufG) },
-    gLow = { h: held(handG), c: held(cuffG) };
+  const gTop = { h: held(topG), c: held(tcufG), l: held(lipG[0]) },
+    gLow = { h: held(handG), c: held(cuffG), l: held(lipG[1]) };
+  await breathe();
+  const inHand = [];
+  await breathe();
+  {
+    const fill = (o, x, y, z, rx, ry, rz) => {
+      const g = new T.SphereGeometry(1, 12, 8).scale(rx, ry, rz),
+        c = new T.Color('#56606b'),
+        C = new Float32Array(g.attributes.position.count * 3);
+      for (let i = 0; i < C.length; i += 3) c.toArray(C, i);
+      g.setAttribute('color', new T.BufferAttribute(C, 3));
+      kind(g, 0);
+      const m = inked(g, shiny);
+      m.position.set(x, y, z);
+      o.h.add(m);
+      return [m.children[0], o.h, o == gLow];
+    };
+    for (const o of [gTop, gLow]) inHand.push(fill(o, 0.077, 0.02, 0.038, 0.042, 0.032, 0.031));
+    inHand.push(fill(gLow, 0, 0, 0, 0.0138, 0.046, 0.0138)); // and where the shaft goes through the lower fist: inside the shaft while he holds it, seen only once he has let go
+  }
   await breathe();
   const mitts = joint(
-    [gTop, gLow].flatMap((g) => [g.h, g.c].map((o) => [o.children[0], o, g == gLow])), // the low hand is the top hand's mirror image
+    [...inHand, ...[gTop, gLow].flatMap((g) => [g.h, g.c].map((o) => [o.children[0], o, g == gLow])), ...[gTop, gLow].map((g) => [g.l.children[0], g.l, false])], // the low hand is the top hand's mirror image
     gear,
   );
   // Jersey sleeve: a cloth tube re-skinned every frame along shoulder, elbow, wrist, with folds that bunch at the bend
@@ -4168,6 +4522,10 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
           flip ? I.push(p, q, p + 1, p + 1, q, q + 1) : I.push(p, p + 1, q, p + 1, q + 1, q);
         }
       }
+    // closed at the top, a little rounded
+    P.push(0, (1 - 0.045) * THIGH + 0.02, 0);
+    U.push(0.5, 1);
+    for (let j = 0, p = (n - 1) * (PM + 1), q = n * (PM + 1); j < PM; j++) flip ? I.push(p + j, q, p + j + 1) : I.push(p + j, p + j + 1, q);
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
     g.setAttribute('uv', new T.Float32BufferAttribute(U, 2));
@@ -4240,6 +4598,61 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
     }
     o.c.matrix.makeBasis(N.multiplyScalar(BULK.leg), D.multiplyScalar(o.long), B.negate().multiplyScalar(BULK.leg)).setPosition(knee);
     o.c.matrixWorldNeedsUpdate = true;
+  }
+
+  // In tight, or down on one knee, his eyes come so near his own legs that the far end of a trouser leg was in the picture, cut off. Once the eyes are placed: the nearer an end is to
+  // the edge of the picture, the more the leg runs from its knee to where his hips are, below and a little behind his eyes, which is never in it. (dn, bk, x: how far below, behind and to either side, m;
+  // r: how thick the end is taken; far: how far outside the picture it begins to give, m)
+  const HIP = { dn: 0.62, bk: 0.14, x: 0.12, r: 0.12, far: 0.22 },
+    hipQ = new T.Quaternion(),
+    hipS = new T.Quaternion(),
+    hipV = [...Array(9)].map(() => V());
+  function legEnds() {
+    if (!FPX.ends || !S.user || S.mode != 'play') return;
+    const [R_, U_, B_, E, N, D, K_, P, M] = hipV,
+      h = Math.tan((cam.fov * Math.PI) / 360),
+      cy = 1 / Math.hypot(1, h),
+      w = h * cam.aspect,
+      cx = 1 / Math.hypot(1, w),
+      eye = onTable(cam.position.x, cam.position.y, cam.position.z);
+    hipQ.copy(cam.quaternion).premultiply(hipS.copy(sim.quaternion).invert());
+    R_.set(1, 0, 0).applyQuaternion(hipQ);
+    U_.set(0, 1, 0).applyQuaternion(hipQ);
+    B_.set(0, 0, 1).applyQuaternion(hipQ);
+    M.set(0, 0, 0);
+    for (const o of legs) M.x += o.c.matrix.elements[12] / 2, M.z += o.c.matrix.elements[14] / 2;
+    const l = Math.hypot(B_.x, B_.z) || 1,
+      bx = B_.x / l, // straight back, level
+      bz = B_.z / l;
+    for (const o of legs) {
+      const e = o.c.matrix.elements;
+      K_.set(e[12], e[13], e[14]);
+      D.set(e[4], e[5], e[6]);
+      const len = D.length() * THIGH;
+      E.copy(K_).addScaledVector(D, THIGH).sub(eye);
+      const f = -E.dot(B_),
+        out = Math.max((Math.abs(E.dot(R_)) - f * w) * cx, (Math.abs(E.dot(U_)) - f * h) * cy), // how far outside the picture its end is (m)
+        k = FPX.ends * smooth(HIP.r + HIP.far, HIP.r + 0.03, out);
+      if (!(k > 0)) continue;
+      const side = clamp((K_.x - M.x) * bz - (K_.z - M.z) * bx, -HIP.x, HIP.x); // (each hip on the side its knee is)
+      P.set(eye.x + bx * HIP.bk + bz * side, Math.max(0.12, eye.y - HIP.dn), eye.z + bz * HIP.bk - bx * side);
+      // the way it points and how long it is, from what they were to that
+      D.normalize();
+      P.sub(K_);
+      const to = Math.max(THIGH, P.length());
+      D.lerp(P.normalize(), k).normalize();
+      N.set(e[0], e[1], e[2]);
+      const n = N.length();
+      E.set(e[8], e[9], e[10]);
+      const z = E.length(),
+        turn = E.dot(hipV[7].crossVectors(N, hipV[5])) < 0 ? -1 : 1;
+      N.addScaledVector(D, -N.dot(D)).normalize();
+      E.crossVectors(N, D).multiplyScalar(z * turn);
+      N.multiplyScalar(n);
+      D.multiplyScalar(mix(len, to, k) / THIGH);
+      o.c.matrix.makeBasis(N, D, E).setPosition(K_);
+      o.c.matrixWorldNeedsUpdate = true;
+    }
   }
 
   // ---------- goalie ----------
@@ -4529,6 +4942,34 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
         .add(cyl(0.064, 0.1, 0.2, 20), GNECK, [0, 0.775, 0.05], [0.35, 0, 0]) // his neck: it narrows, leans forward and runs up into the head (it was a short wide disc whose shiny top showed between collar and mask)
         .build(),
     );
+    // what you see of his neck: padded, filling the jersey's collar and going up into the mask (the thin one above is what the puck hits)
+    {
+      const o = torso.children[1].children[0],
+        was = o.geometry,
+        N = [[0.66, 0.03, 0.09, 0.07], [0.72, 0.034, 0.096, 0.076], [0.752, 0.037, 0.1, 0.08], [0.77, 0.04, 0.1, 0.081], [0.784, 0.043, 0.093, 0.077], [0.79, 0.045, 0.086, 0.073], [0.88, 0.076, 0.082, 0.074]],
+        P = [],
+        I = [];
+      N.forEach(([y, z, a, b], j) => {
+        for (let i = 0; i <= 20; i++) {
+          const t = (i / 20) * 6.28319;
+          P.push(Math.sin(t) * a, y, z + Math.cos(t) * b);
+          if (j && i) {
+            const k = j * 21 + i;
+            I.push(k - 22, k - 21, k - 1, k - 21, k, k - 1);
+          }
+        }
+      });
+      const g = new T.BufferGeometry();
+      g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
+      g.setIndex(I);
+      g.computeVertexNormals();
+      o.geometry = new Part()
+        .add(box(0.5, 0.25, 0.32, 0.1), GPANT, [0, -0.065, -0.005])
+        .add(g, (x, y) => (y > 0.74 && y < 0.78 ? '#2c3843' : GNECK))
+        .build(false).children[0].geometry;
+      o.hit = { p: was.attributes.position, I: was.index.array };
+      torso.children[1].children[1].geometry = o.geometry;
+    }
   }
   await breathe();
   const head = new T.Group();
@@ -4694,10 +5135,29 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
         x.stroke();
         // the plate behind the head, in blue with a gold edge
         for (const s of [-1, 1]) {
-          x.fillStyle = '#ffb02e';
-          x.fillRect(A(s * 122), Yy(0.29), s * (A(180) - A(122)) + s * 2, Yy(0.04) - Yy(0.29));
+          const E = [];
+          for (let i = 0; i <= 30; i++) {
+            const y = i < 7 ? -0.2 + 0.3 * smooth(0.16, -0.08, -0.007 * i) : mix(0.0887, 0.2961, (i - 6) / 24),
+              z = i < 7 ? -0.007 * i : -0.052 - 0.07 * smooth(0.2, 0.33, y),
+              f = prof(SF, y),
+              b = prof(SB, y),
+              u = Math.min(1, Math.abs((z - (f + b) / 2) / ((f - b) / 2)));
+            E.push([(Math.atan2(prof(SW, y) * Math.pow(1 - Math.pow(u, 2 / PE), PE / 2), z) * 180) / Math.PI, y]);
+          }
+          path([...E, [181, 0.2975], [181, -0.01]], s);
           x.fillStyle = '#1c3f9e';
-          x.fillRect(A(s * 134), Yy(0.262), s * (A(180) - A(134)) + s * 2, Yy(0.082) - Yy(0.262));
+          x.fill();
+          x.beginPath();
+          x.moveTo(A(s * 181), Yy(0.079));
+          x.lineTo(A(s * 152), Yy(0.081));
+          x.quadraticCurveTo(A(s * 126), Yy(0.085), A(s * 123.5), Yy(0.118));
+          for (const [a, y] of E) if (y > 0.13) x.lineTo(A(s * Math.min(180, a + 9)), Yy(y - 0.02 * smooth(0.2, 0.28, y)));
+          x.lineTo(A(s * 181), Yy(0.2761));
+          for (const [w, c] of [[30, '#14202b'], [18, '#ffb02e']]) {
+            x.lineWidth = w;
+            x.strokeStyle = c;
+            x.stroke();
+          }
         }
         x.strokeStyle = '#14202b';
         // number on the chin and on the back plate
@@ -4771,7 +5231,6 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
       })(),
       plate = (x, y, z) => Math.min(-z - 0.078 - 0.07 * smooth(0.2, 0.33, y), 1 - Math.pow(Math.abs(y - 0.172) / 0.118, 3) - Math.pow(Math.abs(x) / 0.112, 3)), // the plate behind the head
       shell = wrapRound(slice(slice(grid, (x, y, z) => Math.max(edge(x, y, z), plate(x, y, z)))[1], hole)[1], Y0, Y1);
-    head.add(inked(shell, artMat(0.7, tex)));
     const p = new Part(),
       D = '#c78f6b';
     p.add(ball(0.118, 28, 18), '#10181f', [0, 0.158, 0], [0, 0, 0], [0.99, 1.2, 0.9]);
@@ -4887,7 +5346,249 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
         p.add(tube(S_, 0.006, 10), '#10181f').add(ball(0.0065, 8, 6), '#dfe8ee', S_[0]);
       }
     }
-    head.add(p.build(true, shiny));
+    // All of the above is what the puck hits: that stays as it was (patches() takes it from here). What you see is the same mask fitted to a man's head:
+    let held = 1; // how dear the next parts are to the light levels (see slim): 1 his face, 2 the cage, ink line and all, 0 may lose points, 3 that too and no line (nor has 1)
+    const was = p.build(false).children[0].geometry,
+      hp = new Part(),
+      hold = [],
+      // a surface from a function of two numbers, 0 to 1 each (the first to his left, the second up)
+      sheet = (nu, nv, f) => {
+        const P = [],
+          I = [];
+        for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) P.push(...f(i / nu, j / nv));
+        for (let j = 0; j < nv; j++)
+          for (let i = 0; i < nu; i++) {
+            const a = j * (nu + 1) + i;
+            I.push(a, a + 1, a + nu + 1, a + 1, a + nu + 2, a + nu + 1);
+          }
+        const g = new T.BufferGeometry();
+        g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
+        g.setIndex(I);
+        g.computeVertexNormals();
+        return g;
+      },
+      // on with it; l: how much of the ink line it gets (short normals, see farInk)
+      // n: turned this much toward the front and down, d (the blue light along his edges has no business inside a mask)
+      wear = (g, c, l = 1, n = 0, d = 0) => {
+        hp.add(g, c);
+        for (let i = g.attributes.position.count; i--; ) hold.push(held);
+        const N = hp.l[hp.l.length - 1][0].attributes.normal.array;
+        for (let i = 0; i < N.length; i += 3) {
+          const k = l / Math.hypot((N[i] *= 1 - n), (N[i + 1] = mix(N[i + 1], -d, n)), (N[i + 2] = mix(N[i + 2], 1, n)));
+          for (let j = 0; j < 3; j++) N[i + j] *= k;
+        }
+      },
+      hill = (x, w, y, h) => Math.exp(-(x * x) / (w * w) - (y * y) / (h * h));
+    // the shell you see: the chin a little shorter, the back plate coming up under the shell's edge instead of standing off behind a gap. Half the triangles, same outline
+    const short = (y) => (y < 0.02 ? 0.02 + (y - 0.02) * (1 - 0.2 * smooth(0.02, -0.06, y)) : y),
+      part = (g, q, f) => slice(g, f)[q];
+    {
+      const YS = [-0.0765, -0.075, -0.066, -0.054, -0.04, -0.022, 0, 0.02, 0.04, 0.06, 0.082, 0.105, 0.13, 0.155, 0.18, 0.2, 0.218, 0.235, 0.252, 0.268, 0.282, 0.295, 0.306, 0.315, 0.3215, 0.325],
+        nv = YS.length - 1,
+        front = sheet(46, nv, (u, v) => {
+          const y = YS[Math.round(v * nv)],
+            k = shellAt((2 * u - 1) * 3.14159, y);
+          return v ? [k[0], short(y), k[2]] : [0, short(y), 0.161]; // (closed under the chin: there was a hole)
+        }),
+        back = sheet(14, 10, (u, v) => {
+          const y = mix(0.03, 0.302, v),
+            k = shellAt(mix(1.75, 4.5332, u), y),
+            m = (prof(SF, y) + prof(SB, y)) / 2,
+            e = 0.985;
+          return [k[0] * e, y, m + (k[2] - m) * e];
+        }),
+        f = part(part(front, 1, edge), 1, hole),
+        b = part(back, 1, (x, y, z) => 1 - Math.pow(Math.max(0, 0.15 - y) / 0.095, 4) - Math.pow(Math.max(0, Math.abs(x) - 0.06) / 0.075, 4) * smooth(0.14, 0.06, y)),
+        join = new T.BufferGeometry(),
+        n = f.attributes.position.count;
+      for (const k of ['position', 'normal']) join.setAttribute(k, new T.Float32BufferAttribute([...f.attributes[k].array, ...b.attributes[k].array], 3));
+      join.setIndex([...f.index.array, ...[...b.index.array].map((i) => i + n)]);
+      head.add(inked(wrapRound(join, Y0, Y1), artMat(0.7, tex)));
+      head.children[0].children[0].hit = { p: shell.attributes.position, I: shell.index.array };
+    }
+    // ---- his face, as wide as the padding leaves room for and a finger behind the cage: brow, sunk eyes, cheeks, nose, lips, chin
+    const FW = [[-0.005, 0.03], [0.012, 0.052], [0.035, 0.07], [0.07, 0.086], [0.11, 0.096], [0.155, 0.101], [0.2, 0.099], [0.24, 0.088]],
+      FF = [[-0.005, 0.12], [0.012, 0.146], [0.035, 0.157], [0.06, 0.152], [0.08, 0.157], [0.11, 0.155], [0.15, 0.151], [0.18, 0.158], [0.21, 0.155], [0.24, 0.142]],
+      NO = [[0.094, 0], [0.101, 0.008], [0.109, 0.022], [0.116, 0.0235], [0.13, 0.016], [0.148, 0.0085], [0.165, 0.003], [0.18, 0]], // how far the nose stands out
+      skinZ = (x, y) => {
+        const w = prof(FW, y),
+          s = Math.min(1, Math.abs(x) / w),
+          e = Math.abs(x);
+        return (
+          0.03 +
+          (prof(FF, y) - 0.03) * Math.pow(Math.max(0, 1 - Math.pow(s, 2.3)), 0.42) +
+          (y > 0.094 && y < 0.18 ? prof(NO, y) * Math.exp(-Math.pow(x / mix(0.0145, 0.0085, smooth(0.106, 0.15, y)), 2)) : 0) +
+          0.006 * hill(e - 0.034, 0.03, y - 0.1765, 0.009) -
+          0.011 * hill(e - 0.043, 0.02, y - 0.152, 0.014) +
+          0.005 * hill(e - 0.054, 0.02, y - 0.115, 0.018) +
+          0.0045 * hill(x, 0.024, y - 0.0865, 0.005) +
+          0.0055 * hill(x, 0.019, y - 0.0735, 0.005) -
+          0.005 * hill(x, 0.022, y - 0.061, 0.006) +
+          0.006 * hill(x, 0.02, y - 0.042, 0.013)
+        );
+      },
+      SHADE = '#c78f6b',
+      YF = [0.01, 0.024, 0.036, 0.048, 0.058, 0.066, 0.072, 0.077, 0.082, 0.087, 0.093, 0.098, 0.103, 0.108, 0.113, 0.12, 0.128, 0.136, 0.143, 0.15, 0.158, 0.166, 0.173, 0.18, 0.19, 0.205, 0.228];
+    wear(
+      sheet(22, YF.length - 1, (u, v) => {
+        const s = u * 2 - 1,
+          y = YF[Math.round(v * (YF.length - 1))],
+          x = prof(FW, y) * Math.sin(1.5708 * (0.5 * s + 0.5 * s * s * s));
+        return [x, y, skinZ(x, y)];
+      }),
+      (x, y) => {
+        const e = Math.abs(x);
+        return hill(e - 0.043, 0.024, y - 0.158, 0.011) > 0.45 || hill(x, 0.011, y - 0.0985, 0.0045) > 0.5 || hill(x, 0.016, y - 0.061, 0.005) > 0.5 ? SHADE : hill(x, 0.026, y - 0.08, 0.0095) > 0.45 ? '#c9805f' : SKIN;
+      },
+      0.3,
+    );
+    // flat paint laid on the face: a sheet of it given by its place across and up, d in front of the skin
+    const laid = (q, nu, nv, f, c, l = 0.01) =>
+      wear(
+        sheet(nu, nv, (u, v) => {
+          const [x, y, d] = f(q > 0 ? u : 1 - u, v);
+          return [q * x, y, skinZ(x, y) + d];
+        }),
+        c,
+        l,
+        0.55,
+        0.2,
+      );
+    for (const q of [-1, 1]) {
+      // the eye: the white, the iris and its pupil under a heavy lid that drops toward the nose (x from the nose outwards)
+      const lid = (x) => 0.1555 + 0.0035 * smooth(0.022, 0.05, x) - 0.0075 * smooth(0.05, 0.068, x) - 0.0035 * smooth(0.032, 0.022, x),
+        bag = (x) => 0.1425 + 0.0085 * Math.pow(Math.abs(x - 0.043) / 0.022, 2.4),
+        cut = (x, y) => clamp(y, Math.min(bag(x), lid(x)), lid(x)),
+        disc = (x0, y0, r, d) => (u, v) => {
+          const a = u * 6.28319,
+            k = (1 - v) * r,
+            x = x0 + Math.cos(a) * k;
+          return [x, cut(x, y0 + Math.sin(a) * k), d + 0.0012 * v];
+        };
+      laid(q, 10, 2, (u, v) => {
+        const x = mix(0.0215, 0.0655, u);
+        return [x, mix(Math.min(bag(x), lid(x)), lid(x), v), 0.0025 + 0.0035 * Math.sin(3.1416 * u)];
+      }, '#f4f8fc');
+      laid(q, 14, 2, disc(0.0405, 0.1495, 0.0105, 0.0068), '#3b2a1e');
+      laid(q, 10, 1, disc(0.0403, 0.1493, 0.0058, 0.0086), '#0c1116');
+      laid(q, 6, 1, disc(0.0435, 0.1525, 0.0021, 0.0102), '#ffffff');
+      // the lid's edge, dark, thickest over the middle
+      laid(q, 12, 1, (u, v) => {
+        const x = mix(0.0185, 0.0695, u);
+        return [x, lid(x) - 0.001 + v * (0.0015 + 0.0045 * Math.sin(3.1416 * Math.min(1, u * 0.9 + 0.1))), 0.0092 - 0.0005 * v];
+      }, '#2a1c14');
+      // the brow: a wedge, low at the nose
+      wear(
+        sheet(9, 6, (u, v) => {
+          const t = q > 0 ? u : 1 - u,
+            x = mix(0.0125, 0.073, t),
+            a = (0.5 - v) * 6.28319,
+            y = 0.1675 + 0.0165 * Math.sin(t * 1.9) - 0.002 * t,
+            k = Math.pow(Math.sin(3.1416 * clamp(t * 0.9 + 0.07, 0, 1)), 0.45);
+          return [q * x, y - Math.sin(a) * mix(0.0088, 0.0048, t) * k, skinZ(x, y) + 0.001 + Math.cos(a) * 0.006 * k];
+        }),
+        '#3b2a1e',
+        0.01,
+      );
+    }
+    laid(1, 8, 1, (u, v) => [mix(-0.025, 0.025, u), 0.0797 - 0.0035 * Math.pow(2 * u - 1, 2) + (v - 0.5) * 0.0038 * Math.sin(3.1416 * mix(0.15, 0.85, u)), 0.0022], '#7c3f31');
+    // ---- the padding: from a rubber lip on the edge of the opening in to his forehead, cheeks and chin, so there is no way past his face
+    wear(
+      sheet(44, 4, (u, v) => {
+        const a = u * 6.28319,
+          i = Math.round(v * 4),
+          [x, y, z] = rim(a, [1.035, 1, 0.965, 0.93, 0.86][i]);
+        if (i < 4) return [x, y, shellZ(x, y) + [0.0005, 0.0045, 0.001, -0.011][i]];
+        const X = clamp(x, -0.93 * prof(FW, y), 0.93 * prof(FW, y));
+        return [X, y, skinZ(X, y) - 0.003];
+      }),
+      (x, y, z) => (z > shellZ(x, y) - 0.004 ? '#222c36' : '#121920'),
+      0.35,
+      0.8,
+      0.75,
+    );
+    held = 3;
+    // behind it, and behind the gap before the back plate: a dark cap as deep as the shell
+    wear(ball(0.112, 16, 10).scale(1, 1.2, 0.86).translate(0, 0.158, 0), '#10181f');
+    wear(
+      sheet(18, 8, (u, v) => {
+        const y = mix(-0.01, 0.298, v),
+          [x, , z] = shellAt(mix(1.45, 4.833, u), y),
+          m = (prof(SF, y) + prof(SB, y)) / 2;
+        return [x * 0.945, y, m + (z - m) * 0.95];
+      }),
+      '#1b242d',
+      0.1,
+    );
+    // ---- the cage, sitting on the shell: its frame lies on the edge of the opening and only the wires bow out, a finger clear of his nose
+    const CG = (t, y) => {
+        const v = shellAt(t, y),
+          e = 0.0068 + 0.0185 * Math.sqrt(Math.max(0, 1 - Math.pow(t / side(y), 2)) * Math.max(0, 1 - Math.pow((y - 0.12) / 0.108, 2)));
+        return [v[0] + Math.sin(t) * e, y, v[2] + Math.cos(t) * e];
+      },
+      bar = (L, q = 0.0042, n = 14) => wear(tube(L.map(([t, y]) => CG(t, y)), q, n), CAGE, q > 0.005 ? 0.65 : 0.36),
+      bar2 = (L, q, n) => (bar(L, q, n), bar(L.map(([t, y]) => [-t, y]), q, n));
+    held = 2;
+    bar(F, 0.0062, 56);
+    bar2([[0, 0.196], [0.24, 0.2], [0.55, 0.194], [0.86, 0.17], [side(0.14), 0.14]], 0.0044, 16);
+    bar2([[0, 0.146], [0.16, 0.12], [0.36, 0.108], [0.66, 0.11], [side(0.126), 0.126]], 0.0044, 16);
+    bar([[0, top(0)], [0, 0.196], [0, 0.17], [0, 0.146], [0, 0.11], [0, 0.076], [0, 0.046], [0, low(0)]], 0.0042, 18);
+    bar2([[0.42, top(0.42)], [0.4, 0.198]], 0.0042, 5);
+    bar2([[0.84, top(0.84)], [0.8, 0.176]], 0.0042, 5);
+    for (const [y, d] of [[0.078, 0.004], [0.047, 0.002]]) bar(Array.from({ length: 9 }, (_, i) => [(i / 4 - 1) * side(y), y + d * (1 - Math.pow(i / 4 - 1, 2))]), 0.0042, 18);
+    bar2([[0.34, 0.108], [0.3, 0.07], [0.24, low(0.24)]], 0.0042, 10);
+    bar2([[0.68, 0.11], [0.58, 0.07], [0.46, low(0.46)]], 0.0042, 10);
+    held = 0;
+    // flat bands lying on the shell: from one place (angle, height) to another, w wide, o off it; and a stud
+    const band = (a, b, w, c, o0 = 0.001, o1 = o0, n = 6) =>
+        wear(
+          sheet(n, 3, (u, v) => {
+            const i = Math.round(v * 3),
+              t = mix(a[0], b[0], a[0] < b[0] ? u : 1 - u),
+              s = (t - a[0]) / (b[0] - a[0]),
+              y = mix(a[1], b[1], s) + w * [-1, -0.8, 0.8, 1][i],
+              p_ = shellAt(t, y),
+              e = mix(o0, o1, s) + (i % 3 ? 0.0045 : 0);
+            return [p_[0] + Math.sin(t) * e, y, p_[2] + Math.cos(t) * e];
+          }),
+          c,
+          0.4,
+        ),
+      stud = (t, y, r, o) => {
+        const v = shellAt(t, y);
+        wear(ball(r, 8, 6).scale(1, 1, 0.42).rotateY(t).translate(v[0] + Math.sin(t) * o, y, v[2] + Math.cos(t) * o), CAGE, 0.01);
+      };
+    for (const q of [-1, 1]) {
+      // what holds the cage: a clip over the frame at each corner and at the ear
+      for (const [t, y] of [[0.66, TOP + 0.002], [0.42, 0.014]]) {
+        const v = CG(q * t, y);
+        wear(cyl(0.0095, 0.0095, 0.012, 10).rotateX(1.5708).rotateY(q * t * 0.8).translate(...v), '#26313c', 0.5);
+        wear(ball(0.0062, 8, 6).translate(v[0] + Math.sin(q * t) * 0.006, v[1], v[2] + Math.cos(t) * 0.006), CAGE, 0.3);
+      }
+      band([q * 1.02, 0.15], [q * 1.36, 0.153], 0.0125, '#26313c', 0.006, 0.001, 5);
+      stud(q * 1.3, 0.1525, 0.0075, 0.005);
+      // the elastic that holds the back plate on, flat round the back, a stud at each end
+      for (const y of [0.228, 0.1]) {
+        band([q * 1.5, y], [q * 2.42, y + 0.006], 0.0085, '#10181f', 0.001, 0.001, 8);
+        stud(q * 1.55, y, 0.0062, 0.0045);
+        stud(q * 2.37, y + 0.006, 0.0062, 0.0045);
+      }
+      // rubber along the cut edge of the shell, from under the chin up past the ear and over the crown
+      const L = [];
+      for (let i = 0; i <= 26; i++) {
+        const z = mix(0.0295, -0.052, Math.min(1, i / 11)),
+          y = i < 12 ? -0.2 + 0.3 * smooth(0.16, -0.08, z) : mix(0.0887, 0.2961, (i - 11) / 15),
+          e = i < 12 ? z : -0.052 - 0.07 * smooth(0.2, 0.33, y),
+          f = prof(SF, y),
+          b = prof(SB, y),
+          u = clamp((e - (f + b) / 2) / ((f - b) / 2), -1, 1);
+        L.push([q * (i % 26 ? prof(SW, y) * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(u), 2 / PE)), PE / 2) : 0), short(y), e]);
+      }
+      wear(tube(L, 0.0048, 40), '#26313c', 0.6);
+    }
+    head.add(hp.build(true, shiny));
+    head.children[1].children[0].hit = { p: was.attributes.position, I: was.index.array };
+    Object.assign(head.children[1].children[0], { thin: true, hold });
     head.position.set(0, 0.735, 0.07);
     head.scale.setScalar(1.12); // a mask is about a third as wide as he is across the shoulders; his was nearer a fifth
   }
@@ -4929,8 +5630,8 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
     mN = mittG.attributes.normal.array.slice();
   // The glove is stored opened flat: x across from the break (+ is the finger side), z toward the shooter. Below RIG is the cuff, which stays put.
   // Closing rolls both sides up along the break like a book, so the leather keeps its length and the pocket stays a pocket.
-  let mK = -1;
-  await breathe();
+  let mK = -1,
+    mPK = 0; // (how far the play has it shut; what is shown may be shut sooner: see khold)
   const mF = new Float32Array(442 * 4),
     mI = Int32Array.from([...Array(mP.length / 3).keys()].filter((i) => mP[i * 3 + 1] > -0.118), (i) => i * 3), // the part that folds
     mT = Float32Array.from(mI, (i) => mP[i] * 1000 + 220 - Math.floor(mP[i] * 1000 + 220)),
@@ -4989,7 +5690,9 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
       T_ = on && gl.cover == 'T';
     // a covered puck, once the whistle has gone: the glove shuts on it and it comes up with him, in the pocket, the way a caught one sits there
     const lf = S.phase == 'save' && gl.cover ? smooth(GUP.t, GUP.t + 0.22, t) : 0;
-    foldMitt(on && !T_ ? smooth(0.035, 0.17, t) : T_ ? mix(0.3 * smooth(0.05, 0.2, t), 0.9, lf) : 0.9 * lf);
+    const mK_ = on && !T_ ? smooth(0.035, 0.17, t) : T_ ? mix(0.3 * smooth(0.05, 0.2, t), 0.9, lf) : 0.9 * lf,
+      mK = (mPK = Math.abs(mK_ - mPK) < 0.004 ? mPK : mK_);
+    if (!GKX.on || S.mode != 'play') foldMitt(mK);
     if (S.phase == 'save' && gl.cover == 'C' && t > 0.1) {
       mitt.updateWorldMatrix(true, false);
       PK.set(mix(0.01, mix(0.004, -0.06, mK), lf), mix(0.07, mix(0.062, 0.128, mK), lf), mix(0.03, mix(-0.04, 0.05, mK), lf)).applyMatrix4(mitt.matrixWorld);
@@ -5595,7 +6298,7 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
   // What you see is worked out here, after it: a man with weight. He sits deep with his chest over his knees, his skates bite and push and glide, a deke takes his weight with it, beaten he
   // stretches, topples, ends on his side or his heels, looks back at it and gathers himself up over one knee. Where the puck is about to meet him each part goes to where the play has it
   // (see kmeet), so it is stopped by what you see stopping it and never goes in through him. Nothing here is read by the play. GKX.on = 0: he is drawn as he was before, to the last digit.
-  const GKX = (window.GKX = Object.assign({ on: 1 }, window.GKX));
+  const GKX = (window.GKX = Object.assign({ on: 1, glove: 1 }, window.GKX));
   await breathe();
   const KN = [torso, head, pads[0], pads[1], thigh[0], thigh[1], mitt, block, gStick, gBlade],
     kset = () => ({ P: KN.map(() => V()), Q: KN.map(() => new T.Quaternion()), L: [1, 1], A: [0, 1].map(() => [V(), V(), V()]) }),
@@ -6063,6 +6766,7 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
     if (!K.on) return;
     const k = judge ? KJ : KS;
     kput(k);
+    foldMitt(judge ? 0 : KC.f); // (it is judged open)
     for (let i = 0; i < 2; i++) skin(arms[i], k.A[i][0], k.A[i][1], k.A[i][2]);
   }
   function gkArm(i, a, b, c) {
@@ -6351,7 +7055,7 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
       D[25] = KJ.P[7].z;
       if (sv && gl.caught && !gl.cover) {
         // what he has caught he shows (up and out), or takes in to his chest
-        const e = smooth(0.35, 0.8, t1) * (1 - smooth(1.5, 2.1, t1)),
+        const e = 1 - smooth(1.5, 2.1, t1),
           up = K.r2 < 0.5;
         D[20] = mix(D[20], up ? 0.66 : 0.3, e);
         D[21] = mix(D[21], X[1] + (up ? 0.52 : 0.2), e);
@@ -6393,7 +7097,7 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
     W[3] = W[4] = W[5] = fast * 0.7;
     Z[3] = Z[5] = 0.8;
     W[16] = W[17] = go && t1 > 2 ? 9 : 34;
-    for (let i = 20; i < 26; i++) (W[i] = shot ? (sv && t1 > 0.35 ? 12 : 40) : go && t1 < 0.5 ? 36 : fast * 0.75), (Z[i] = shot ? 1 : 0.85);
+    for (let i = 20; i < 26; i++) (W[i] = shot ? (sv && (gl.caught || t1 > 0.35) ? 12 : 40) : go && t1 < 0.5 ? 36 : fast * 0.75), (Z[i] = shot ? 1 : 0.85);
     W[26] = go && t1 > 0.4 ? 7 : 18;
     W[27] = go && t1 > 0.4 ? 6 : 15;
     W[28] = 10;
@@ -6702,11 +7406,36 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
     const q = clamp(X[34], 0, 1),
       flat = smooth(0.34, 0.12, mitt.position.y);
     mitt.quaternion.setFromEuler(ke.set(-0.12 + flat * 1.35, -0.2, -0.04 - clamp(X[20] - 0.6, 0, 0.3) * 3 * (1 - flat), 'XYZ')).slerp(KJ.Q[6], q);
-    if (w) mitt.position.lerp(KJ.P[6], wh), mitt.quaternion.slerp(KJ.Q[6], wh);
-    if (sv && gl.caught) (mitt.position.z -= 0.1 * bump(t1 / 0.32)), (mitt.position.x += 0.04 * bump(t1 / 0.32)); // soft hands
+    kfold(dt, sh, sv);
+    {
+      // at the ready: fingers up and out, the palm on the puck wherever it goes
+      const px = S.px - G.position.x,
+        pz = S.pz - gl.z,
+        cy = Math.cos(G.rotation.y),
+        sy = Math.sin(G.rotation.y),
+        a = Math.atan2(px * cy - pz * sy - mitt.position.x, Math.max(0.5, px * sy + pz * cy - mitt.position.z)),
+        e = GKX.glove * (1 - flat) * (S.phase == 'skate' || sh ? 1 : 0) * (1 - q * (sh ? 0 : 1));
+      if (dt > 0 && !K.nu) (KC.rz += ((S.phase == 'skate' || sh ? 1 : 0) - KC.rz) * (1 - Math.exp(-dt * 7))), (KC.ry += (clamp(a, -0.5, 0.35) - KC.ry) * (1 - Math.exp(-dt * 12)));
+      else (KC.rz = 1), (KC.ry = clamp(a, -0.5, 0.35));
+      if (KC.rz > 0.01) mitt.quaternion.multiply(kq[3].setFromEuler(ke.set(0.1 * KC.rz * e, (KC.ry + 0.2) * 0.8 * KC.rz * e, -0.26 * KC.rz * e, 'XYZ')));
+    }
+    if (w) mitt.position.lerp(KJ.P[6], wh), mitt.quaternion.slerp(KJ.Q[6], wh * (1 - KC.w));
+    {
+      // held low, the fingers go out to the side (or in, across him): so the forearm comes into the cuff, not through the palm
+      const y = mitt.position.y,
+        x = mitt.position.x,
+        l = smooth(0.56, 0.36, y) * (1 - smooth(0.2, 0.12, y)) * (sv && gl.cover ? 0 : GKX.glove),
+        to = l * (x > (KC.rl < 0 ? 0.3 : 0.16) ? 1.7 : -1.5);
+      if (K.nu) KC.rl = to;
+      else if (dt > 0) KC.rl += (to - KC.rl) * (1 - Math.exp(-dt * 16));
+      if (Math.abs(KC.rl) > 1e-3) mitt.quaternion.multiply(kq[3].setFromAxisAngle(KBL.set(0, 0, 1), -KC.rl));
+    }
+    kreach(dt, sh, sv, t1);
     if (pk > 0) {
       block.position.lerp(KJ.P[7], smooth(0, 0.85, pk));
     } else if (w) block.position.lerp(KJ.P[7], wh);
+    const swp = GKX.glove && sv && !gl.cover && !gl.ks && !gl.caught ? smooth(0.03, 0.15, t1) * (1 - smooth(0.24, 0.62, t1)) : 0; // the blocker steers it off to the corner and carries through
+    if (swp) (block.position.x -= 0.13 * swp), (block.position.y += 0.03 * swp), (block.position.z += 0.02 * swp);
     KHD.set(0, 0.87, 0.1).applyMatrix4(torso.matrix);
     KTB.copy(KHD);
     KHD.add(KTD); // (where it was once his arms had pulled him over, a moment ago)
@@ -6756,6 +7485,7 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
       HEEL.y = Math.max(HEEL.y, by);
     }
     block.quaternion.setFromEuler(ke.set(-0.12, 0.18, clamp(0.2 + (Math.atan2(HEEL.x - block.position.x, Math.max(0.1, block.position.y - HEEL.y)) - 0.32) * 0.9, -0.3, 0.9), 'XYZ')).slerp(KJ.Q[7], Math.max(q, wh));
+    if (swp) block.quaternion.multiply(kq[3].setFromEuler(ke.set(0, -0.5 * swp, 0.12 * swp, 'XYZ')));
     KBT.set(0.009, -0.004, 0.002).applyQuaternion(block.quaternion).add(block.position);
     khands(0, dt);
     // coming out of the last rush he moves over into his stance
@@ -6778,8 +7508,8 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
       if (!K.nu && dt > 0) {
         KT.copy(p).sub(o);
         const l = KT.length(),
-          m = (i == 2 ? 4.9 : 4.2) * dt;
-        if (l > m) p.copy(o).addScaledVector(KT, (m + (l - m) * 0.25) / l);
+          m = (i == 2 ? 4.9 : i == 0 && !go && (KC.w > 0.05 || KC.s) ? 5.4 : 4.2) * dt;
+        if (l > m) p.copy(o).addScaledVector(KT, (m + (l - m) * (i == 0 && go ? 0.1 : 0.25)) / l);
       }
       o.copy(p);
     }
@@ -6835,6 +7565,7 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
       thighTo(i);
     }
     // arms: shoulder, elbow out and back, wrist
+    KC.c = K.nu ? 0 : KC.c + ((KC.s == 1 ? 1 - smooth(0.2, 0.6, S.t - KC.t) : KC.s ? 1 : KC.w) - KC.c) * (1 - Math.exp(-dt * 30));
     const lazy = S.phase == 'skate' && gl.n > 8 && S.bz - gl.z > 11 ? 2 : 1;
     for (let i = 0; i < 2; i++) {
       if ((gl.n + i) % lazy && !(dt == 0)) continue;
@@ -6843,16 +7574,17 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
         [a, b, c] = KS.A[i];
       a.set(s * 0.31, 0.52, 0.04).applyMatrix4(torso.matrix);
       (i ? c.set(-0.083, -0.1, -0.1) : c.set(-0.05, -0.19, -0.075)).applyMatrix4(o.matrix);
-      const lo = smooth(0.42, 0.2, c.y) * clamp(Math.max(X[16], X[17]), 0, 1);
+      const cl = i ? 0 : Math.max(KC.c, smooth(0, 1, Math.abs(KC.rl))),
+        lo = smooth(0.42, 0.2, c.y) * clamp(Math.max(X[16], X[17]), 0, 1) * (1 - cl);
       b.copy(a).lerp(c, 0.5);
       b.x += s * 0.2;
       b.y -= 0.12;
       b.z -= 0.18;
       (i ? E.set(-0.105, -0.24, -0.27) : E.set(-0.06, -0.38, -0.27)).applyMatrix4(o.matrix);
-      b.lerp(E, 0.5);
+      b.lerp(E, 0.5 + 0.35 * cl);
       E.set(s * -0.05, 0.3, -0.26).add(c);
       b.lerp(E, lo);
-      if (w) b.lerp(KJ.A[i][1], w);
+      if (w) b.lerp(KJ.A[i][1], w * (1 - cl));
       // the sleeve goes round the pads and the belly, elbow out
       for (let n = 0, any = 1; n < 4 && any; n++) {
         any = 0;
@@ -6901,7 +7633,8 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
     ktake(KS);
     K.nu = false;
     // a puck he holds goes with the hand (or the chest) that holds it
-    if (sv && S.shot && (S.shot.hold || gl.cover == 'C')) {
+    khold(dt, sh, sv);
+    if (sv && S.shot && ((S.shot.hold && !(gl.caught && GKX.glove)) || gl.cover == 'C')) {
       const lf = smooth(GUP.t, GUP.t + 0.22, S.t - gl.st),
         T_ = gl.cover == 'T' && lf < 1,
         k = gl.cover == 'C' ? smooth(0.1, 0.24, S.t - gl.st) : smooth(0, 0.055, S.t - gl.st);
@@ -6923,6 +7656,214 @@ c=mix(c,mix(#56646f,#9aa8b4,rub),smoothstep(.0405,.0425,k)*smoothstep(.0262,.029
     H.x += G.position.x;
     H.z += G.position.z;
     puck.position.lerp(H, k);
+  }
+  // ---- the catch ----
+  // The play calls it a glove save when a high puck on his glove side meets any of him: more often his pad or his chest than the glove. What you see is a hand that is there: as soon as it is certain
+  // (ksure: worked out from where the puck comes by and how the play moves the hand, nothing of it is read by the play) the glove goes to meet the puck, open, turned to it and in line with the forearm.
+  // It shuts on it, gives with it and keeps it. If the puck gets to him before the hand can, it drops off him and the hand traps it there.
+  const KC = {
+    w: 0, // how far the hand is over to where the puck comes
+    t: -9, // when the puck met the glove
+    s: 0, // 1 met, 2 off his body and not in the glove yet
+    rl: 0, // how far the hand is turned over, held low
+    rz: 1, // the ready hand
+    ry: 0,
+    n: 0, // it will hit him somewhere near
+    g: 1, // how hard it came
+    f: 0, // how far it is shut
+    p: V(), // where the pocket has to be
+    q: new T.Quaternion(), // and how the hand is turned there
+    h: V(), // the pocket as it was last shown
+    c: 0, // how much the arm is laid in line with the glove
+    m: V(), // where the hand was as they met
+    d: V(), // which way the puck was going
+    a: V(), // where the puck is (his frame)
+    v: V(),
+    o: V(), // how far the puck still is from its place in the pocket
+  };
+  await breathe();
+  const KPK = V(),
+    KZ = V(),
+    KPA = V(),
+    KPB = V(),
+    KYY = V(),
+    KXX = V(),
+    KQQ = new T.Quaternion();
+  // the place of the puck in the glove as far as it is shut, into KPK (his frame)
+  const kpocket = () => KPK.set(mix(0.004, -0.06, KC.f), mix(0.062, 0.128, KC.f), mix(-0.04, 0.05, KC.f)).multiplyScalar(mitt.scale.x).applyQuaternion(mitt.quaternion).add(mitt.position);
+  await breathe();
+  const kown = (o, v) => o.copy(v).sub(G.position).applyAxisAngle(Y, -G.rotation.y); // a place on the table, as he sees it
+  function ksure(s, tta) {
+    const k = clamp((s.a.z - gl.z - 0.2) / (s.a.z - s.b.z), 0, 1),
+      x = mix(s.a.x, s.b.x, k) - gl.x,
+      y = mix(s.a.y, s.b.y, Math.sin(k * 1.57));
+    KC.n = s.iron || Math.abs(x) > 0.4 || y < 0.34 || y > 1.12 ? 0 : smooth(-0.07, 0, x) * smooth(0.31, 0.27, x) * smooth(0.34, 0.42, y); // (it will hit him, hand or no hand)
+    if (x < 0.04 || y < 0.43 || s.iron) return 0;
+    let c = smooth(0.33, 0.29, x) * smooth(1.12, 1.04, y);
+    if (c < 1) {
+      // where the play's own hand will be by then
+      const rate = gl.set > 0 ? 11 : gl.bite > 0 ? 5 : 7.5,
+        t0 = clamp(gl.blind ? gl.st + gl.blind - S.t : 0, 0, tta),
+        e0 = Math.exp(-rate * t0),
+        e1 = Math.exp(-rate * Math.max(0, tta - t0)),
+        hi = s.b.y > 0.62,
+        w0 = gl.w0 || gl.hL,
+        hx = mix(clamp(x, 0.14, 0.72), mix(hi ? 0.37 : w0.x, gl.hL.x, e0), e1),
+        hy = mix(clamp(y, 0.25, 1.15) - 0.05, mix(hi ? 0.55 : w0.y, gl.hL.y, e0), e1);
+      c = Math.max(c, smooth(0.19, 0.165, Math.hypot(x - hx, y - hy - 0.05)));
+      // or it is about to hit his pad there
+      if (c < 1 && tta < 0.07 && y > 0.45 && kpush(kpadS, KJO[0], 1, KBL.set(x, y, 0.2), -0.025)) c = Math.max(c, 0.9);
+    }
+    if (c < 1 && tta < 0.1 && y > 0.5) {
+      // or his arm
+      const A = KJ.A[0];
+      let l = 9;
+      KBL.set(x, y, 0);
+      for (let n = 0; n < 2; n++) {
+        KEL.copy(A[n]).setZ(0);
+        knear(KBL, KEL, KTB.copy(A[n + 1]).setZ(0));
+        l = Math.min(l, KBL.distanceTo(KT));
+      }
+      c = Math.max(c, 0.9 * smooth(0.07, 0.045, l));
+    }
+    return c * smooth(0.04, 0.07, x) * smooth(0.43, 0.48, y);
+  }
+  // how the hand is turned to take a puck at p that comes along d: the palm to it, the fingers on from the forearm
+  function kface(p, d, o) {
+    KZ.copy(d).multiplyScalar(-1).add(KT.set(-0.22 * smooth(0.45, 0.75, p.x), 0, 0.15)).normalize();
+    KYY.set(p.x - 0.5, p.y - clamp(torso.position.y + 0.1, 0.4, 0.78), 0.1).multiplyScalar(1.5);
+    KYY.y = Math.max(KYY.y, -0.1) + 0.42;
+    KYY.addScaledVector(KZ, -KYY.dot(KZ)).normalize();
+    KXX.crossVectors(KYY, KZ);
+    return o.setFromRotationMatrix(km.makeBasis(KXX, KYY, KZ));
+  }
+  // in kdraw, for the glove: where it goes instead
+  function kreach(dt, sh, sv, t1) {
+    const s = S.shot,
+      has = sv && gl.caught && !gl.cover;
+    if (!GKX.glove) {
+      // (switched off: the catch as it was)
+      KC.s = KC.w = 0;
+      if (sv && gl.caught) (mitt.position.z -= 0.1 * bump(t1 / 0.32)), (mitt.position.x += 0.04 * bump(t1 / 0.32));
+      return;
+    }
+    if (K.nu || !(sh || has)) {
+      if (KC.s || K.nu) KC.s = 0;
+      KC.w = K.nu ? 0 : KC.w * Math.exp(-dt * 9);
+      if (!has) return;
+    }
+    if (sh && s && !KC.s) {
+      kown(KPA, s.a);
+      kown(KPB, s.b);
+      kpocket();
+      const KZ = KPA,
+        KT = KPB,
+        k = clamp((KZ.z - 0.44) / (KZ.z - KT.z || 1), 0, 1.2),
+        tta = k * s.T - s.t,
+        c = ksure(s, Math.max(0, tta)),
+        b = Math.max(c, 0.85 * KC.n);
+      if (b > 0.02) {
+        const y = mix(KZ.y, KT.y, Math.sin(Math.min(k, 1) * 1.57));
+        KC.d.set((KT.x - KZ.x) / s.T, ((KT.y - KZ.y) * 1.57 * Math.cos(Math.min(k, 1) * 1.57)) / s.T, (KT.z - KZ.z) / s.T).normalize();
+        KC.p.set(Math.max(mix(KZ.x, KT.x, k), 0.13 * (1 - c)), Math.max(y, 0.44), 0.44);
+        kface(KC.p, KC.d, KC.q);
+      }
+      const far = KC.p.distanceTo(KPK),
+        on = b * smooth(clamp(far / 2.6, 0.12, 0.4), 0.025, tta);
+      KC.w += (Math.max(on, b > 0.5 ? KC.w : 0) - KC.w) * (1 - Math.exp(-dt * 60));
+    }
+    if (KC.w > 0.002 && !KC.s) {
+      KPK.set(0.004, 0.062, -0.04).multiplyScalar(mitt.scale.x).applyQuaternion(KC.q);
+      mitt.position.lerp(KPK.negate().add(KC.p), KC.w);
+      mitt.quaternion.slerp(KC.q, Math.min(1, KC.w * 1.2));
+    }
+    if (!KC.s) return;
+    // ---- he has it
+    if (KC.s == 2) {
+      // off his body: it drops, the hand is after it
+      KC.v.y -= 7 * dt;
+      KC.a.addScaledVector(KC.v, dt);
+      KC.a.y = Math.max(KC.a.y, 0.06);
+      KC.a.lerp(KC.h, 1 - Math.exp(-dt * 16 * smooth(0.02, 0.09, S.t - K.t1)));
+      KC.p.copy(KC.a);
+      KC.p.z = Math.max(KC.p.z, 0.44);
+      kface(KC.p, KC.d, KQQ);
+      KC.q.slerp(KQQ, 1 - Math.exp(-dt * 30));
+      KPK.set(0.004, 0.062, -0.04).multiplyScalar(mitt.scale.x).applyQuaternion(KC.q);
+      KC.m.copy(KC.p).sub(KPK);
+      KT.copy(KSH[0]).sub(KE_[0][0]);
+      mitt.position.copy(KT.lerp(KC.m, 1 - Math.exp(-dt * 32)));
+      mitt.quaternion.copy(KIN.slerp(KC.q, 1 - Math.exp(-dt * 30)));
+      return;
+    }
+    const t = S.t - KC.t,
+      // it gives: back with the puck at once, then slowly up to where he wants it
+      e = smooth(0, 0.07, t) * (1 - smooth(0.1, 0.42, t)),
+      u = smooth(0.13, 0.52, t);
+    KBL.copy(KC.m).addScaledVector(KC.d, 0.16 * e * KC.g);
+    KBL.y -= 0.045 * e;
+    KBL.x += 0.02 * e;
+    mitt.position.lerpVectors(KBL, KT.copy(mitt.position), u);
+    KQQ.copy(KC.q).multiply(kq[3].setFromEuler(ke.set(-0.35 * e, 0, 0.12 * e, 'XYZ')));
+    mitt.quaternion.copy(KQQ.slerp(kq[3].copy(mitt.quaternion), u));
+  }
+  await breathe();
+  const KIN = new T.Quaternion(); // how the hand was last shown
+  // how far it is shut now (before the hand is put down anywhere: shut it is deeper)
+  function kfold(dt, sh, sv) {
+    const has = sv && gl.caught && !gl.cover && S.shot && S.shot.hold;
+    if (!GKX.glove) KC.f = mPK;
+    else if (!has && !(sh && KC.s)) KC.f = sh || S.phase == 'goal' ? 0 : sv && gl.cover ? mPK : Math.max(0, KC.f - dt * 3); // (covered: as the play has it)
+    else if (KC.s == 1) KC.f = 0.6 * smooth(-0.012, 0.045, S.t - KC.t) + 0.35 * smooth(0.04, 0.15, S.t - KC.t);
+    else KC.f = 0.12;
+    foldMitt(KC.f);
+  }
+  // at the end of a frame: has the puck met the glove, how far is it shut, and where is the puck
+  function khold(dt, sh, sv) {
+    if (!GKX.glove) return;
+    const has = sv && gl.caught && !gl.cover && S.shot && S.shot.hold,
+      s = S.shot;
+    KIN.copy(mitt.quaternion);
+    KC.h.copy(kpocket());
+    if (sh && s && !(s.w > 0) && !KC.s && KC.w > 0.5) {
+      kown(KC.a, puck.position);
+      kpocket();
+      // already at the glove, and it is certain: here it stays
+      if (KC.a.z < KPK.z + 0.02 && Math.hypot(KC.a.x - KPK.x, KC.a.y - KPK.y) < 0.13 && ksure(s, 0) > 0.98) kmet(KC.a.sub(KPK), 1);
+    }
+    if (has && !KC.s) {
+      kown(KC.a, s.a);
+      kpocket();
+      KT.copy(KC.a).sub(KPK);
+      KT.addScaledVector(KC.d, -KT.dot(KC.d));
+      if (KT.length() < 0.11) kmet(KT, 1);
+      else {
+        KC.s = 2;
+        KC.q.copy(mitt.quaternion);
+        KC.v.set(KPK.x - KC.a.x, KPK.y - KC.a.y, 0).multiplyScalar(2.2).clampLength(0, 1.4).add(KT.set(0, 0.2, 1.6));
+      }
+    } else if (has && KC.s == 2) {
+      kpocket();
+      KT.copy(KC.a).sub(KPK);
+      if (KT.length() < 0.06 || S.t - K.t1 > 0.25) kmet(KT, 0.35);
+    }
+    if (!has && !(sh && KC.s)) return;
+    if (KC.s == 1) KC.o.multiplyScalar(dt > 0 ? Math.exp(-dt * 45) : 1);
+    if (KC.s == 1) KC.a.copy(kpocket()).add(KC.o);
+    KT.copy(KC.a).applyAxisAngle(Y, G.rotation.y).add(G.position);
+    puck.position.copy(KT);
+    // flat against the leather
+    KQQ.copy(G.quaternion).multiply(mitt.quaternion).multiply(kq[3].setFromUnitVectors(Y, KT.set(0.66 * KC.f, 0.12, 1 - 0.25 * KC.f).normalize()));
+    if (KC.s == 1) puck.quaternion.slerp(KQQ, smooth(0, 0.07, S.t - KC.t));
+  }
+  function kmet(o, g) {
+    KC.s = 1;
+    KC.t = S.t;
+    KC.g = g;
+    KC.o.copy(o).clampLength(0, 0.12);
+    KC.m.copy(mitt.position).sub(KE_[0][0]); // (without what khands holds it off by: that comes on top again)
+    KC.q.copy(mitt.quaternion);
+    KC.w = 1;
   }
   // How much of him is where the play has him: it comes on from the moment the shot is being let go, until the puck has gone by or he has it.
   function kmeet(dt, sh, sv, go, t1) {
@@ -8569,8 +9510,7 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
     INV = new T.Matrix4(),
     BOX = new T.Box3();
   function patches(o) {
-    const p = o.geometry.attributes.position,
-      I = o.geometry.index.array,
+    const { p, I } = o.hit || { p: o.geometry.attributes.position, I: o.geometry.index.array }, // (his head and neck are drawn finer than what the puck hits)
       L = [],
       v = V(),
       b = new T.Box3(),
@@ -9213,7 +10153,9 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
     gat = V(),
     gx = V(),
     gz = V(),
-    gy = V();
+    gy = V(),
+    lipX = V(1, 0, 0), // the stick as it is drawn in this frame: one side of its box, and which way it runs
+    lipD = V(0, 1, 0);
   await breathe();
   let stride = 0;
   function setGlove(g, sl, on, shaft, back, side, body, pole, dt, open) {
@@ -9268,6 +10210,21 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
           .copy(on)
           .addScaledVector(shaft, g.slip);
       put(g.h, hx, hy, b, gat, gs);
+      if (n) {
+        // (turned as the stick's box is; in a hand that has let go it stays as it was in that hand, and comes back to the stick's faces by the shortest way)
+        const k = smooth(0.995, 0.93, shaft.dot(lipD)),
+          at = Math.atan2(lipX.dot(b), lipX.dot(w)),
+          near = k < 1 ? (g.lt ?? at) : (g.la ?? at);
+        g.lt = at + Math.round((near - at) / Math.PI) * Math.PI;
+        if (!(k > 0) || g.la === undefined) g.la = g.lt;
+        const an = mix(g.lt, g.la, k),
+          u = gx.copy(w).multiplyScalar(Math.cos(an)).addScaledVector(b, Math.sin(an));
+        mx.makeBasis(u, shaft, gz.copy(u).cross(shaft))
+          .scale(gsv.set(1, 1 - 0.3 * k, 1))
+          .setPosition(gy.copy(on).addScaledVector(shaft, g.slip));
+        g.l.matrix.copy(mx);
+        g.l.matrixWorldNeedsUpdate = true;
+      }
       j.set(0.078, 0.02, 0.03).applyMatrix4(g.h.matrix);
       // shoulder: where the body carries it, pulled in softly so the arm never runs out of length, and kept back so it never folds shut
       q.copy(body).sub(j);
@@ -9456,13 +10413,71 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
   const STOPLEG = 0.7;
   // Drawn only, each behind its own switch (0 .. 1, read every frame; at 0 the picture is what it was): slide: the low hand slides on the shaft; toe: the stick stands up in a toe drag.
   // All of it is added after the blade has been put down: nothing in the play reads it.
-  const FPX = (window.FPX = Object.assign({ slide: 1, toe: 1, cross: 1, stop: 1, ice: 1, thru: 1, load: 1, spray: 1, shade: link('noshade') ? 0 : 1, mini: link('notoe') ? 0 : 1, feet: 1, vary: 1, quick: 1 }, window.FPX));
+  const FPX = (window.FPX = Object.assign({ slide: 1, toe: 1, cross: 1, stop: 1, ice: 1, thru: 1, load: 1, spray: 1, shade: link('noshade') ? 0 : 1, mini: link('notoe') ? 0 : 1, feet: 1, vary: 1, quick: 1, glide: link('noglide') ? 0 : 1, reach: link('reach') ? 1 : 0, step: link('nostep') ? 0 : 1, still: link('still') ? 1 : 0, close: link('close') ? 1 : 0, solid: link('nosolid') ? 0 : 1, ends: link('noends') ? 0 : 1 }, window.FPX));
   // slide: how far up the shaft on a reach to the forehand and to the backhand, how far down with the puck in front of him or in tight, and in a toe drag, where he holds it lower already (m); k: how quickly
   // toe: where the top hand is held in a drag (from his own middle: across; ahead), how steep the stick stands (rad)
   const HND = { up: 0.155, ub: 0.11, ct: 0.05, dt: 0.025, k: 20, tx: 0.34, tz: 0.2, el: 0.73, tk: 60, cf: 0.2, cb: 0.21, ck: 14 }, // cross: the top hand swings to the far side of him as the puck goes wide: how far the shaft turns round the blade (rad), to the forehand (cf) and to the backhand (cb)
     // stop: where his feet are planted (to the top hand's side, and where he turns the toes that way: there the arms cover more; ahead; less of it with no room to stop), half the stance, how far each foot is set along its blade, in the same two cases, how far both turn (rad), how far they lie over
     STP = { x: 0.03, xb: -0.06, z: 0.94, hz: 0.12, w: 0.2, st: 0.06, sb: 0.15, turn: 1.55, lean: 0.5 },
     HX = { run: -1, sl: -0, _sl: -0, te: -0, _te: -0, bo: -0, _bo: -0, cr: -0, _cr: -0, tn: -0, _tn: -0, frun: -1, fw: -0, _fw: -0, hw: -0, _hw: -0, fl: -0, _fl: -0, ft: -0, fd: -0, qrun: -1, qx: -0, _qx: -0, qz: -0, _qz: -0, qm: -0, qt: -0, qs: -0, _qs: -0, qr: -0, qb: -0, mrun: -1, mi: -0, _mi: -0, pp: -0, pw: -0, v: V(), m: new Float64Array(4) };
+  // What the rest of him does while the hands work (drawn only):
+  // glide: hands at work, feet at rest. Once the puck is being moved for a while (v0..v1 m/s across; up, dn: how quickly that counts, and is forgotten) he lets the strides go, each leg finishing the push it is in,
+  //   and stands on both feet, this much wider (w m) and lower (sit m), the foot on the puck's side a little behind
+  // reach: the puck held far out (r0..r1 m): eyes down and over to it (y, x m), the far leg set out wide (w m) and back (z m). Unhurried (k), so quick hands don't rock the view
+  // step: a big pull right across (from at least `from` m out, faster than v m/s): the foot on the side it goes to comes off the ice and is set down further over (x, z, y m, in t s), he rides up with it and sinks as it lands (up, dn m)
+  // still: quick hands don't roll the head (roll: that share of it taken out) nor drag it along (x: share, at most m metres)
+  // close: the blade never runs far ahead of a puck on its way across: it goes over with it, at most about m metres off (in the clips 5 to 10 cm, here it was up to 20). Only the drawn stick; the puck goes where it went
+  const WRK = { v0: 1.1, v1: 2.6, up: 4.5, dn: 1.5, w: 0.075, sit: 0.035, z: 0.05 },
+    RCH = { r0: 0.5, r1: 0.74, k: 6, y: 0.035, x: 0.03, w: 0.07, z: 0.07 },
+    STEP = { from: 0.42, v: 1.8, t: 0.36, x: 0.17, z: -0.1, y: 0.065, up: 0.016, dn: 0.026, rest: 0.75 },
+    CLS = { m: 0.08 },
+    STL = { roll: 0.65, x: 0.4, m: 0.03 },
+    WK = { run: -1, w: -0, g: -0, r: -0, _r: -0, side: 0, far: -0, t: 9, h: 1, on: -0, bs: -0, hx: -0, _hx: -0, cl: -0 };
+  function fpWork(dt, skating) {
+    if (WK.run !== S.run) {
+      WK.run = S.run;
+      WK.w = WK.g = WK.r = WK._r = WK.far = WK.on = WK.hx = WK._hx = WK.cl = legs[0].w = legs[1].w = legs[0].so = legs[1].so = legs[0]._so = legs[1]._so = -0;
+      WK.side = 0;
+      WK.t = 9;
+      WK.bs = S.bx;
+    }
+    if (!(dt > 0)) return;
+    const p = S.px - S.bx,
+      v = S.pv - (S._bx || 0),
+      on = skating && !(S.pre > 0) && S.fk <= 0 && !S.sk0 ? 1 : 0,
+      to = on * smooth(WRK.v0, WRK.v1, Math.abs(v)) * (1 - smooth(0.5, 2.5, Math.abs(S.lat))) * smooth(4, 7, S.v);
+    WK.w += (to - WK.w) * (1 - Math.exp(-dt * (to > WK.w ? WRK.up : on ? WRK.dn : 6)));
+    WK.g = smooth(0.25, 0.6, WK.w);
+    for (const o of legs) {
+      // (a push once begun is finished: a leg goes over to the glide, and back, only while it is under him)
+      const c = fract(stride / 6.28319 + (o.s > 0 ? 0 : 0.5));
+      if (c < STR.p0 - 0.02 || c > STR.rz || o.g < 0.05) o.w += (WK.g - o.w) * (1 - Math.exp(-dt * 14));
+    }
+    sp(WK, 'r', on && S.dm != 'drag' ? smooth(RCH.r0, RCH.r1, Math.abs(p)) * (p < 0 ? -1 : 1) : 0, RCH.k, dt);
+    // a pull right across
+    const sd = p < 0 ? -1 : 1;
+    if (sd != WK.side) {
+      if (on && WK.side && WK.far > STEP.from && Math.abs(v) > STEP.v && WK.t > STEP.rest) {
+        WK.t = 0;
+        WK.h = sd;
+        WK.on = FPX.glide ? WK.g : 1;
+      }
+      WK.side = sd;
+      WK.far = 0;
+    }
+    WK.far = Math.max(WK.far, Math.abs(p));
+    WK.t += dt;
+    if (!on) WK.on *= Math.exp(-dt * 12);
+    for (const o of legs) {
+      const t = o.s == WK.h && WK.t < STEP.t + 0.2 ? WK.on : 0;
+      sp(o, 'so', t, t ? 15 : 4.5, dt); // (and he drifts back over his feet)
+    }
+    WK.bs += (S.bx - WK.bs) * (1 - Math.exp(-dt * 2.2));
+    sp(WK, 'hx', on ? clamp((WK.bs - S.bx) * STL.x, -STL.m, STL.m) * WK.g : 0, 12, dt);
+  }
+  await breathe();
+  const stepUp = () => (WK.t < STEP.t ? Math.sin((WK.t / STEP.t) * Math.PI) : 0) * WK.on,
+    stepSet = () => bell(STEP.t * 0.8, STEP.t + 0.3, WK.t) * WK.on;
   // A small pull back from the forehand side: how much of a toe drag it is drawn as. Read from how far the puck has come back from where it was furthest out (which is let go of slowly).
   function fpMini(dt, skating, p) {
     if (!FPX.mini) return 0;
@@ -9596,9 +10611,9 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
       for (const o of legs) {
         const p = o.a.position,
           carve = o.s * S.cv < 0 ? clamp(Math.abs(S.cv) * 5 - 0.7, 0, 1) * (1 - S.go) : 0;
-        if (Math.random() < 90 * dt * smooth(0.55, 0.95, o.push || 0)) spray(p.x + o.way * 0.03, 0, p.z, o.way * 1.9, 1.1, -S.v * 0.7, 1, 0.6); // off the edge that is pushing, the way it pushes
+        if (Math.random() < 90 * dt * smooth(0.55, 0.95, o.push || 0)) spray(p.x + o.way * 0.03, 0, p.z + (o.w * FPX.glide > 0.5 ? 60 : 0), o.way * 1.9, 1.1, -S.v * 0.7, 1, 0.6); // off the edge that is pushing, the way it pushes
         if (Math.random() < 110 * dt * carve) spray(p.x + o.s * 0.03, 0, p.z - 0.1, o.s * 2.2, 1.3, -S.v * 0.86, 1, 0.65);
-        if (Math.random() < 9 * dt * (carve + smooth(0.6, 1, o.push || 0))) puff(p.x + o.way * 0.06, p.z - 0.1, o.way * 1.7, 0.25, -S.v * 0.8, 0.045);
+        if (Math.random() < 9 * dt * (carve + smooth(0.6, 1, o.push || 0))) puff(p.x + o.way * 0.06, p.z - 0.1 + (o.w * FPX.glide > 0.5 && carve < 0.3 ? 60 : 0), o.way * 1.7, 0.25, -S.v * 0.8, 0.045);
       }
   }
   // The stride: when a leg starts to push (p0) and is right out (p1), when it leaves the ice (r0), is back in beside the other (rx) and forward under the hip again (rz);
@@ -9641,7 +10656,11 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
   function poseLegs() {
     const vy = FPX.vary,
       vx = vy * (1 - S.go * smooth(0.5, 3.4, Math.abs(S.lat))), // (crossing over in a turn the steps keep the shape they have)
-      fw = FPX.feet * HX.fw * (1 - S.skid) * (1 - 0.8 * S.go), // (still striding, the strides are his footwork)
+      GW = FPX.glide * WK.g,
+      go_ = S.go * (1 - FPX.glide * 0.5 * (legs[0].w + legs[1].w)),
+      RW = FPX.reach * WK.r,
+      SU = FPX.step * stepUp(),
+      fw = FPX.feet * HX.fw * (1 - S.skid) * (1 - 0.8 * go_), // (still striding, the strides are his footwork)
       hw = FPX.feet * HX.hw * (1 - S.skid),
       ph = edgeP(HX.ft);
     for (const o of legs) {
@@ -9656,7 +10675,7 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
         o.sr = mix(1, VRY.z + VRY.rc * (chance(n, o.s, 3) * 2 - 1), vx);
       }
     }
-    const go = S.go,
+    const go = go_,
       k0 = S.skid,
       cs = Math.cos(S.hd),
       sn_ = Math.sin(S.hd),
@@ -9677,15 +10696,19 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
         c0 = (((stride / 6.28319 + (s > 0 ? 0 : 0.5)) % 1) + 1) % 1, // (as the play's dice know it: they are thrown by how hard a leg pushes)
         c = vy ? o.sc : c0,
         c2 = vy ? legs[s > 0 ? 1 : 0].sc : c < 0.5 ? c + 0.5 : c - 0.5,
-        ext = o.g * smooth(STR.p0, STR.p1, c),
+        og = o.g * (1 - FPX.glide * o.w),
+        ext = og * smooth(STR.p0, STR.p1, c),
         out = ext * (1 - smooth(STR.r0, STR.rx, c)),
         back = ext * (1 - smooth(STR.r0 + 0.07, STR.rz, c)),
-        other = legs[s > 0 ? 1 : 0].g * smooth(STR.p0, STR.p1, c2) * (1 - smooth(STR.r0, STR.rx, c2)),
-        air = o.g * bell(STR.r0 - 0.02, STR.rz - 0.01, c),
-        toe = o.g * smooth(STR.p0 - 0.04, STR.p0 + 0.16, c) * (1 - smooth(STR.r0 + 0.02, STR.rz - 0.06, c)),
+        oo = legs[s > 0 ? 1 : 0],
+        other = oo.g * (1 - FPX.glide * oo.w) * smooth(STR.p0, STR.p1, c2) * (1 - smooth(STR.r0, STR.rx, c2)),
+        air = og * bell(STR.r0 - 0.02, STR.rz - 0.01, c),
+        toe = og * smooth(STR.p0 - 0.04, STR.p0 + 0.16, c) * (1 - smooth(STR.r0 + 0.02, STR.rz - 0.06, c)),
         push = o.g * smooth(STR.p0 + 0.14, STR.p1 - 0.02, c0) * (1 - smooth(STR.r0 - 0.01, STR.r0 + 0.07, c0)),
-        tip = vx * o.g * smooth(STR.p1 - 0.1, STR.r0 + 0.02, c) * (1 - smooth(STR.r0 + 0.04, STR.rx, c)), // off the toe
-        wide = 0.15 + S.td * 0.05 + Math.abs(S.cv) * 0.16,
+        tip = vx * og * smooth(STR.p1 - 0.1, STR.r0 + 0.02, c) * (1 - smooth(STR.r0 + 0.04, STR.rx, c)), // off the toe
+        fr_ = s * RW < 0 ? Math.abs(RW) : 0, // (the leg on the far side of a long reach)
+        st_s = s == WK.h ? 1 : 0,
+        wide = 0.15 + S.td * 0.05 + Math.abs(S.cv) * 0.16 + GW * WRK.w + fr_ * RCH.w,
         lead = s * S.veer > 0 ? 1 : -1,
         k = lead > 0 ? k0 : k0 * k0,
         n = 1 - k;
@@ -9697,11 +10720,12 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
         ous = xo - ins,
         reach = mix(STR.short, 1, smooth(4.2, 8.6, S.v));
       let x = s * mix(wide, 0.075, go) + s * (out * reach * mix(STR.x * o.sm, STR.xu, ins) - other * STR.in) + turnTo * (ous * STR.xc + ins * 0.025) * (1 - out) - S.cv * 0.62,
-        z = -0.76 + back * mix(STR.z * o.sr, STR.zc, ous) + air * 0.03 - ous * STR.fc * (1 - back) + ins * 0.04 - s * S.cv * 0.34 * (1 - go) + s * opn * GLD.z;
+        z = -0.76 + back * mix(STR.z * o.sr, STR.zc, ous) + air * 0.03 - ous * STR.fc * (1 - back) + ins * 0.04 - s * S.cv * 0.34 * (1 - go) + s * opn * (GLD.z + GW * WRK.z) + fr_ * RCH.z * (1 - go) + FPX.step * o.so * STEP.z * (1 - go);
+      x += s * FPX.step * o.so * STEP.x * (1 - go);
       const quick = mix(STR.q, 1, smooth(3, 8, S.v)),
         yaw = S.hd * 0.9 - s * (0.05 + toe * STR.yaw * quick) - opn * GLD.yaw - s * Math.max(0, s * opn) * GLD.out,
         edge = -S.cv * 1.1 + s * (out * STR.edge - (1 - out) * 0.03),
-        y = air * (STR.up + ous * STR.over) + 4 * k * (1 - k) * 0.03,
+        y = air * (STR.up + ous * STR.over) + 4 * k * (1 - k) * 0.03 + st_s * SU * STEP.y * n * (1 - go),
         // stop: across the slide, a shoulder width apart, front foot a touch ahead, both leaning back on their uphill edges
         along = lead * (0.19 + S.hard * 0.03),
         ch = dig * (Math.sin(S.t * 91 + s) * 0.65 + Math.sin(S.t * 57 + s * 2) * 0.35),
@@ -9786,7 +10810,7 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
         T = S.hd + S.veer * 1.35;
       hip.set(
         S.bx + S.hand * S.cx + (fw ? S.hand * fw * FTW.sway * (HX.fl * (1 - hw) + hw * Math.sin(ph)) : 0) + mix(s * 0.13 - S.cv * 0.2 - s * (out - other) * STR.hip, gx * 0.55 - sn_ * h + Math.sin(T) * 0.1, k),
-        0.66 - (out + other) * STR.sit * n - k * 0.06 + k0 * (1 - S.br) * 0.1 - S.br * (0.1 + S.hard * 0.03), // up on the feet to swing them, down into the edges, then stand
+        0.66 - (GW * WRK.sit + FPX.step * stepSet() * STEP.dn - SU * STEP.up) * n - (out + other) * STR.sit * n - k * 0.06 + k0 * (1 - S.br) * 0.1 - S.br * (0.1 + S.hard * 0.03), // up on the feet to swing them, down into the edges, then stand
         S.bz + mix(0.03, -cs * h - 0.1 + S.ln * 0.1 + S.hard * 0.14, k),
       );
       pole.set(mix(s * 0.12 - Math.sin(yaw) * 0.6, -Math.sin(T) * 0.9, k), mix(0.9, 0.3, k), mix(-0.55, -Math.cos(T) * 0.9 - 0.25, k));
@@ -9826,6 +10850,210 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
     KOO = new T.Vector3(),
     KOC = new T.Vector3(),
     KOP = new T.Vector3();
+  // In tight, once the puck has gone: the goalie as he is shown, each rigid part of him a box that fits it (measured once, before anyone plays). The stick rides up over him, turning about the top hand, or is drawn back
+  // toward the skater, whichever takes less; the skater himself is kept beside him. Everything is eased, and nothing the play reads is touched.
+  // r: how thick the stick is taken (m); k, off: how quickly it gives, and comes back (1/s); sw: changing from one way to the other; lift, back: the most it goes up and comes back (m);
+  // body: how thick a leg is taken, bk, bo: how quickly he gives and comes back, most: at most (m); arm: half an arm of the goalie's. Boxes: his ten parts, four pieces of arm, the net (not through its mouth), two posts, the bar
+  const OFF = { r: 0.04, k: 60, off: 11, sw: 22, lift: 0.9, back: 0.5, body: 0.1, bk: 18, bo: 6, most: 0.6, arm: 0.07 },
+    OB = [],
+    OFS = { up: -0, _up: -0, aw: -0, _aw: -0, st: -0, _st: -0, by: -0, sw: -9, run: -1, x: -0, _x: -0, z: -0, _z: -0, w: -1, w_: 0 },
+    ON = 18,
+    OM = Array.from({ length: ON }, () => new T.Matrix4()),
+    OQ = new T.Matrix4(),
+    OX = new T.Vector3(),
+    OY = new T.Vector3(),
+    OZ = new T.Vector3(),
+    OG = new T.Matrix4(),
+    OA = new T.Vector3(),
+    OP = new T.Vector3(),
+    OU = new T.Vector3(),
+    OT = new T.Vector3(),
+    OF = new T.Vector3(),
+    OH = new T.Vector3(),
+    OR = new T.Quaternion();
+  function offBoxes() {
+    const v = new T.Vector3(),
+      m = new T.Matrix4();
+    for (const o of KN) {
+      const b = new T.Box3();
+      o.updateWorldMatrix(true, true);
+      o.traverse((c) => {
+        if (!c.isMesh || c.material === ink || c.material === farInk) return;
+        const p = c.geometry.attributes.position;
+        m.copy(o.matrixWorld).invert().multiply(c.matrixWorld);
+        for (let i = 0; i < p.count; i++) b.expandByPoint(v.fromBufferAttribute(p, i).applyMatrix4(m));
+      });
+      OB.push(b);
+    }
+    const bx = (x0, y0, z0, x1, y1, z1) => OB.push(new T.Box3(new T.Vector3(x0, y0, z0), new T.Vector3(x1, y1, z1)));
+    for (let i = 0; i < 4; i++) bx(-OFF.arm, -0.5, -OFF.arm, OFF.arm, 0.5, OFF.arm);
+    bx(-0.97, 0, -1.08, 0.97, 1.2, -0.06);
+    for (const e of [-1, 1]) bx(e * 0.945 - 0.034, 0, -0.034, e * 0.945 + 0.034, 1.22, 0.034);
+    bx(-0.97, 1.186, -0.034, 0.97, 1.254, 0.034);
+  }
+  // how far along a direction (u) a point has to go to be out of box i (0: it is outside already); both in the frame OM was made for
+  function offOut(i, p, u, r) {
+    const b = OB[i];
+    OP.copy(p).applyMatrix4(OM[i]);
+    if (OP.x < b.min.x - r || OP.x > b.max.x + r || OP.y < b.min.y - r || OP.y > b.max.y + r || OP.z < b.min.z - r || OP.z > b.max.z + r) return 0;
+    const e = OM[i].elements,
+      x = e[0] * u.x + e[4] * u.y + e[8] * u.z,
+      y = e[1] * u.x + e[5] * u.y + e[9] * u.z,
+      z = e[2] * u.x + e[6] * u.y + e[10] * u.z;
+    return Math.min(
+      Math.abs(x) < 1e-4 ? 9 : ((x > 0 ? b.max.x + r : b.min.x - r) - OP.x) / x,
+      Math.abs(y) < 1e-4 ? 9 : ((y > 0 ? b.max.y + r : b.min.y - r) - OP.y) / y,
+      Math.abs(z) < 1e-4 ? 9 : ((z > 0 ? b.max.z + r : b.min.z - r) - OP.z) / z,
+    );
+  }
+  function offFrame(from) {
+    for (let i = 0; i < 10; i++) OM[i].copy(KN[i].matrixWorld).invert().multiply(from);
+    for (let i = 0; i < 4; i++) {
+      // a piece of arm: a box stretched from joint to joint
+      const A = KS.A[i >> 1],
+        a = A[i & 1],
+        b = A[(i & 1) + 1];
+      OY.copy(b).sub(a);
+      OX.set(OY.y, OY.z, OY.x).cross(OY).normalize();
+      OZ.crossVectors(OX, OY).normalize();
+      OQ.makeBasis(OX, OY, OZ).setPosition((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+      OM[10 + i].multiplyMatrices(G.matrixWorld, OQ).invert().multiply(from);
+    }
+    for (let i = 14; i < ON; i++) OM[i].copy(from);
+  }
+  // the stick as it is about to be drawn (heel: where the shaft meets the blade, dir up the shaft; in the gear's own frame): how far its blade end must rise (the top hand stays) or come back for all of it to be clear
+  function offStick(heel, dir, dt) {
+    const f = OF.set(0, 0, -1).applyQuaternion(blade.quaternion);
+    let up = 0,
+      aw = 0;
+    const held = S.phase == 'skate';
+    if (K.on && S.mode == 'play' && gl.vis !== false && S.user && !(S.pre > 0) && S.bz - gl.z < 4) {
+      OB.length || offBoxes();
+      gear.updateWorldMatrix(true, false);
+      offFrame(gear.matrixWorld);
+      OG.copy(gear.matrixWorld).invert();
+      OA.set(S.bx - gl.x, 0, S.bz - gl.z).normalize(); // from him to the skater
+      OA.transformDirection(sim.matrixWorld).transformDirection(OG);
+      OA.y = 0;
+      OA.normalize();
+      OT.copy(heel).addScaledVector(dir, 1).applyMatrix4(gear.matrixWorld); // (where his low hand is, over the rink: from in front the stick may reach into the net)
+      const open = OT.z > 0.02 && Math.abs(OT.x) < 1;
+      for (let pass = 0; pass < 3; pass++) {
+        let u = 0,
+          a = 0;
+        for (let k = held ? 3 : -3; k < 14; k++) {
+          const d = k < 0 ? 0 : k * 0.09,
+            g = k < 0 ? 1 : 1 - d / (L - 0.075); // (how much of the rise of the blade end reaches this point)
+          for (let w = 0; w < (held ? 1 : 2); w++) {
+            OT.copy(heel).addScaledVector(k < 0 ? f : dir, k < 0 ? (-k * BLEN) / 3 : d);
+            if (w) OT.addScaledVector(OA, aw);
+            else OT.y += up * (held ? 1 - g : g);
+            for (let i = 0; i < ON; i++) {
+              if (i == 14 && open) continue;
+              const t = offOut(i, OT, w ? OA : OU.set(0, 1, 0), OFF.r);
+              if (t <= 0 || t > 8) continue;
+              if (w) a = Math.max(a, t);
+              else u = Math.max(u, t / Math.max(0.15, held ? 1 - g : g));
+            }
+          }
+        }
+        up += u;
+        aw += a;
+        if (!u && !a) break;
+      }
+    }
+    if (OFS.run != S.run) (OFS.run = S.run), (OFS.up = OFS._up = OFS.aw = OFS._aw = OFS.st = OFS._st = OFS.by = -0), (OFS.sw = -9);
+    const ease = (n, to) => sp(OFS, n, to, to > OFS[n] ? OFF.k : OFF.off, dt);
+    if (held) {
+      // the puck is still his: the blade stays on it, his hands go up and the shaft stands steeper
+      if (up > 0 || OFS.st > 1e-4) {
+        sp(OFS, 'st', Math.min(up, 0.4), up > OFS.st ? 30 : OFF.off, dt);
+        OT.copy(heel).addScaledVector(dir, L - 0.075);
+        OT.y += OFS.st * FPX.solid;
+        dir.copy(OT).sub(heel).normalize();
+      }
+      return 0;
+    }
+    if (OFS.st > 1e-4) sp(OFS, 'st', 0, OFF.off, dt);
+    // (which of the two: the cheaper one; once chosen it stays unless the other is a good deal cheaper)
+    const cu = up > OFF.lift ? 9 : up,
+      ca = aw > OFF.back ? 9 : aw * 1.3,
+      by = up > 0 || aw > 0 ? (OFS.by > 0 ? (ca < cu * 0.5 ? -1 : 1) : OFS.by < 0 ? (cu < ca * 0.5 ? 1 : -1) : cu <= ca ? 1 : -1) : OFS.by;
+    if (by != OFS.by) (OFS.by = by), (OFS.sw = S.t);
+    const tu = by > 0 ? Math.min(up, OFF.lift) : 0,
+      ta = by < 0 ? Math.min(aw, OFF.back) : 0;
+    if (S.t - OFS.sw < 0.16) sp(OFS, 'up', tu, OFF.sw, dt), sp(OFS, 'aw', ta, OFF.sw, dt);
+    else ease('up', tu), ease('aw', ta);
+    if (OFS.up + OFS.aw < 1e-4 && OFS.up + OFS.aw > -1e-4) return 0;
+    const k = FPX.solid;
+    OH.copy(heel);
+    OF.copy(dir);
+    OT.copy(heel).addScaledVector(dir, L - 0.075);
+    heel.y += OFS.up * k;
+    dir.copy(OT).sub(heel).normalize(); // turned about the top hand, as long as ever
+    heel.copy(OT).addScaledVector(dir, 0.075 - L);
+    heel.addScaledVector(OA, OFS.aw * k);
+    blade.quaternion.premultiply(OR.setFromUnitVectors(OF, dir)); // and the blade with it
+    blade.position.add(OH.subVectors(heel, OH));
+    return Math.max(0, OH.y); // (how high it has come off the ice)
+  }
+  // the skater: his legs against the goalie as both were last shown; he is drawn that much further off (S.bx, S.bz are lent the difference while he is posed and drawn)
+  function offBody(dt) {
+    let bx = 0,
+      bz = 0;
+    if (FPX.solid && K.on && S.phase != 'skate' && S.mode == 'play' && S.user && gl.vis !== false && S.bz - gl.z < 3.2) {
+      OB.length || offBoxes();
+      offFrame(sim.matrixWorld);
+      const p = legs[0].a.position,
+        q = legs[1].a.position;
+      let best = 9;
+      for (let w = 0; w < 3; w++) {
+        if (w == 0) OA.set((p.x + q.x) / 2 - OFS.x - G.position.x, 0, (p.z + q.z) / 2 - OFS.z - G.position.z).normalize();
+        else if (w == 1) OA.set(Math.sign((p.x + q.x) / 2 - OFS.x - G.position.x) || 1, 0, 0);
+        else OA.set(0, 0, 1);
+        let t = 0;
+        for (let pass = 0; pass < 3; pass++) {
+          let m = 0;
+          for (const o of legs)
+            for (let k = 0; k < 4; k++) {
+              OT.copy(o.a.position);
+              OT.x += OA.x * t - OFS.x;
+              OT.z += OA.z * t - OFS.z;
+              OT.y += 0.05 + k * 0.14;
+              for (let i = 0; i < ON; i++) {
+                const e = offOut(i, OT, OA, OFF.body);
+                if (e > 0 && e < 8) m = Math.max(m, e);
+              }
+            }
+          t += m;
+          if (!m) break;
+        }
+        if (w == OFS.w) t *= 0.7; // (the way he already gives)
+        if (t < best) {
+          best = t;
+          OFS.w_ = w;
+          const c = Math.min(w == OFS.w ? t / 0.7 : t, OFF.most);
+          bx = OA.x * c;
+          bz = OA.z * c;
+        }
+      }
+      if (best > 0) OFS.w = OFS.w_;
+      // ended up in the mouth of the goal: right out in front of it, or his stick would stand in the netting
+      const gx = outX(S.bx, S.bz),
+        gz = outZ(S.bx, S.bz);
+      if (gz < 1.3 && Math.abs(gx) < 1.1 && bx * bx + bz * bz < (1.3 - gz) * (1.3 - gz)) {
+        OA.copy(onTable(0, 0, 1.3 - gz));
+        bx = OA.x;
+        bz = OA.z;
+      }
+    }
+    if (S.phase == 'skate') (OFS.x = OFS._x = OFS.z = OFS._z = -0), (OFS.w = -1);
+    else {
+      const k = bx * bx + bz * bz > OFS.x * OFS.x + OFS.z * OFS.z ? OFF.bk : OFF.bo;
+      sp(OFS, 'x', bx, k, dt);
+      sp(OFS, 'z', bz, k, dt);
+    }
+  }
   function poseGear(dt) {
     tvi = 0;
     const h = S.hand,
@@ -9898,6 +11126,11 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
       opa = 0, // and his arms
       ld = 0, // how far the stick is loaded
       bw = 0; // and how far it bows (it snaps straight as the puck goes, and a touch past it)
+    if (skating) {
+      const g = (S.fx - p_) * h;
+      WK.cl = FPX.close && !(S.pre > 0) ? FPX.close * (1 - S.td) * (CLS.m * Math.tanh(g / CLS.m) - g) : 0;
+      ox += WK.cl;
+    } else if (dt > 0) WK.cl *= Math.exp(-dt * 30);
     const rs = S.t - S.tw;
     if (!skating && S.tw && FPX.load && rs < 0.2 && S.w0 > 0) {
       const u = 1 + rs / S.w0,
@@ -9978,7 +11211,7 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
         S.fx = S.qx + S.vo;
         S.fy = S.qy + S.vw;
       }
-      ox = S.fx * h;
+      ox = S.fx * h + WK.cl;
       oy = S.fy + S.fo;
       // follow through: up and at the target, blade still square, then bring it back
       const g_ = clamp(r / 0.2, 0, 1),
@@ -10122,7 +11355,7 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
     if (ce_ > 0) heel.lerp(eyeOwn(tv(), CEL.x * h, CEL.y + csk, CEL.z, 1).addScaledVector(dir, -(L - 0.075)), ce_); // the blade end, a stick's length from where the top hand is held
     // Once the puck has gone the stick is kept out of the goalie: it used to pass straight through him when you finished in tight. He is taken as a few balls
     // (body, pads, hands); whichever the blade or shaft is deepest inside pushes the whole stick out, eased so it never jumps. In a rush the blade stays where the play has it
-    {
+    if (!FPX.solid) {
       let dep = 0;
       const out = KOO.set(0, 0, 0); // (its own vectors: the frame's shared ones are few, and the stick's are still in use)
       if (S.phase != 'skate' && S.mode == 'play' && gl.vis !== false) {
@@ -10213,6 +11446,7 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
       dir.multiplyScalar(1 - te_).addScaledVector(v, te_).normalize();
     }
     if (cr_) dir.applyAxisAngle(Y, cr_); // the top hand to the far side of him, the shaft swings under it
+    if (FPX.solid) seH += offStick(hos, dir, dt);
     sx.addScaledVector(dir, -sx.dot(dir)).normalize();
     {
       // the hands hold the straight part, so when the shaft bows they lean with it
@@ -10220,6 +11454,8 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
       hos.addScaledVector(dir, l2);
       dir.addScaledVector(bow, -1 / l2).normalize();
       hos.addScaledVector(dir, -l2);
+      lipX.copy(sx);
+      lipD.copy(dir);
     }
     const a = tc(hos).addScaledVector(dir, L - 0.075),
       b = tc(hos).addScaledVector(dir, l2),
@@ -10295,6 +11531,7 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
     );
     // skates
     if (dt > 0) skate(dt * S.ts);
+    fpWork(dt, skating);
     fpFeet(dt, skating, mi);
     poseLegs();
     if (dt > 0 && skating && S.dm == 'drag' && !S.free) {
@@ -10434,10 +11671,12 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
       const grind = S.br * smooth(0, 3, S.v),
         jit = grind * (0.0011 + S.hard * 0.0005),
         up_ = 4 * S.skid * (1 - S.skid) * (1 - S.br), // light on the feet for a moment while they swing round
-        g_ = S.go * Math.max(S.kick, STR.drive * (1 - smooth(4.6, 8.2, S.v))), // the head rides over the gliding leg, sinks as it loads and lifts as it pushes; the first hard strides move it as much as full speed does
+        g_ = S.go * (1 - FPX.glide * 0.5 * (legs[0].w + legs[1].w)) * Math.max(S.kick, STR.drive * (1 - smooth(4.6, 8.2, S.v))),
+        rw = FPX.reach * WK.r,
+        calm = 1 - FPX.still * STL.roll * WK.g, // the head rides over the gliding leg, sinks as it loads and lifts as it pushes; the first hard strides move it as much as full speed does
         sway = Math.sin(stride + 0.35);
       cam.position.set(
-        S.bx + S.hand * (S.cx + BK.cx * S.fc) + BK.ax * S.fs + sway * 0.045 * g_ + S.cv * 0.13 + (Math.sin(S.t * 53) + Math.sin(S.t * 87 + 2) * 0.6) * jit,
+        S.bx + S.hand * (S.cx + BK.cx * S.fc) + BK.ax * S.fs + sway * 0.045 * g_ + S.cv * 0.13 + rw * RCH.x + FPX.still * WK.hx + (Math.sin(S.t * 53) + Math.sin(S.t * 87 + 2) * 0.6) * jit,
         1.76 -
           S.td * 0.07 -
           Math.abs(S.cv) * 0.1 -
@@ -10447,6 +11686,8 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
           Math.sin(S.t * 71 + 1) * jit +
           Math.sin(stride * 2 - 0.5) * 0.028 * g_ -
           S.fv * 0.03 -
+          Math.abs(rw) * RCH.y +
+          FPX.step * (stepUp() * STEP.up - stepSet() * STEP.dn) -
           CELS[celK].kn * smooth(0, 1, celUp()),
         S.bz + S.ln * 0.17 - S.fu * 0.06,
       );
@@ -10511,7 +11752,7 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
       cam.rotation.set(
         mix((A < 0.8 ? -0.49 : -0.5) - 0.15 * near__ + S.fu * 0.035, pi + Math.sin(S.t * 64) * jit * 0.5, foc),
         mix(yaw + S.hand * (BK.yt * S.fd - BK.yl * S.fc) - BK.av * S.fs, ya, foc) + SAD.shake * sadUp() * Math.sin((S.t - S.end) * SAD.w),
-        (roll - S.cv * 0.19 - S.tilt - sway * 0.017 * g_ + S.hand * (BK.rl * S.fc - BK.rt * S.fd)) * (1 - foc) + S.veer * S.ln * (0.1 + S.hard * 0.03),
+        (roll * calm - S.cv * 0.19 * calm - S.tilt - sway * 0.017 * g_ + S.hand * (BK.rl * S.fc - BK.rt * S.fd)) * (1 - foc) + S.veer * S.ln * (0.1 + S.hard * 0.03),
         'YXZ',
       );
     } else {
@@ -10532,6 +11773,7 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
       cam.rotation.y += arc.a + S.cy;
     }
     cam.updateProjectionMatrix();
+    legEnds();
     const gz = S.mode == 'goalie';
     // the shadow box moves in whole shadow-map texels, so the edges of shadows don't crawl as you skate
     const sx = S.bx * 0.5,
@@ -10557,10 +11799,22 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
   try {
     q0 = JSON.parse(localStorage.getItem('dangle-q3') || '{}');
   } catch {}
-  const Q = { dpr: Math.min(window.DANGLESAFE ? 1.25 : 9, devicePixelRatio || 1, (Date.now() - (q0.t || 0) < 864e5 && q0.d && Math.min(1.8, q0.d + (SLOW.l > 2 ? 0 : 0.25))) || (link('sharp2') ? 2 : 1.8)), refl: true, deep: false, floor: false, n: -45, sum: 0, base: 16.7, q: 0, e: 0, off: 0, gaps: [], half: 0, fast: 0, tap: -1e4, seen: 0, miss: 0, held: 0, full: 0, cut: false, back: false, was: 0, slow: 0, hi: 0, twice: false, bad: false }; // the first moments after loading don't count; a slow day is forgotten the next
+  const Q = { dpr: Math.min(window.DANGLESAFE ? 1.25 : 9, devicePixelRatio || 1, (Date.now() - (q0.t || 0) < (ENG.qc ? 12096e5 : 864e5) && q0.d && Math.min(1.8, q0.d + (SLOW.l > 2 || (ENG.qc && q0.c) ? 0 : 0.25))) || (link('sharp2') ? 2 : 1.8)), refl: true, deep: false, floor: false, n: -45, sum: 0, base: 16.7, q: 0, e: 0, off: 0, gaps: [], half: 0, fast: 0, tap: -1e4, seen: 0, miss: 0, held: 0, full: 0, cut: false, back: false, was: 0, slow: 0, hi: 0, twice: false, bad: false }; // the first moments after loading don't count; a slow day is forgotten the next
   R.setPixelRatio(Q.dpr);
   await breathe();
   Q.top = Math.min(devicePixelRatio || 1, link('sharp2') ? 2 : 1.8);
+  await breathe();
+  Q.ceil = ENG.qc && Date.now() - (q0.t || 0) < 12096e5 ? q0.c || 0 : 0; // (where a step back up last failed on this device)
+  const inRush = () => S.user && S.mode == 'play' && !S.wait && (S.phase == 'skate' || S.phase == 'shot'),
+    // a new sharpness is put in at once outside a rush, else as soon as the rush is over (nothing is judged until then)
+    qset = () => {
+      if (ENG.qc && inRush()) return void ((Q.late = true), (Q.n = -1e6));
+      Q.late = false;
+      R.setPixelRatio(Q.dpr);
+      size();
+      Q.n = -6;
+    },
+    qnote = () => JSON.stringify(Q.ceil ? { d: Q.dpr, t: Date.now(), c: Q.ceil } : { d: Q.dpr, t: Date.now() });
   await breathe();
   Q.up = window.DANGLERISE ||= { ms: 0, n: 0, late: 0, wait: 8000, cut: -1e9, at: -1e9, hold: 0, fails: 0, go: false }; // (one phone, one judgement: both rinks share it)
   // And sharpness comes back in play too, slowly (the golf game's rules): 8 s of rushes with fewer than 8 in 100 frames late, at least 30 s after the last cut, and it goes up a quarter
@@ -10573,19 +11827,20 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
     if (late) u.late++;
     if (u.ms < u.wait) return;
     const now = performance.now();
-    u.go = u.late < 0.08 * u.n && Q.dpr < Q.top - 0.04 && now - u.cut > 3e4 && now > u.hold;
+    u.go = u.late < (ENG.qc ? 0.04 : 0.08) * u.n && Q.dpr < Q.top - 0.04 && now - u.cut > 3e4 && now > u.hold && !(ENG.qc && (now - u.at < 3e4 || (Q.ceil && Q.dpr > Q.ceil - 0.04)));
     u.ms = u.n = u.late = 0;
   }
   function rise() {
     Q.up.go = Q.cut = Q.deep = Q.floor = Q.twice = false;
     Q.up.at = performance.now();
-    Q.dpr = Math.min(Q.top, Math.round((Q.dpr + 0.25) * 20) / 20);
+    (Q.up.st ||= []).push(Q.dpr);
+    Q.dpr = Math.min(Q.top, (ENG.qc && Q.ceil) || 9, Math.round((Q.dpr + 0.25) * 20) / 20);
     R.setPixelRatio(Q.dpr);
     size();
     Q.n = -20;
     try {
       if (Q.dpr > Q.top - 0.04) localStorage.removeItem('dangle-q3');
-      else localStorage.setItem('dangle-q3', JSON.stringify({ d: Q.dpr, t: Date.now() }));
+      else localStorage.setItem('dangle-q3', qnote());
     } catch {}
   }
   // If the phone falls behind, give up sharpness at once, even mid-play: one resize is felt far less than a stutter. Back up: rising().
@@ -10593,9 +11848,11 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
     // Until the page has been touched for the first time the phone itself holds it to 30 a second (an embedded page nobody has touched yet: his reports show a steady 33 ms on
     // the opening screen however long he waits, and 60 the moment he taps). That says nothing about the picture, so nothing is judged before the first touch.
     if (!Q.met) return;
+    if (Q.late && !inRush()) return qset();
     if (Q.up.go && S.wait) return rise();
     if (ms < 90 && performance.now() - Q.tap < 130) return; // an iPhone drops a frame or two as a thumb lands, however light the picture is: not the picture's fault, so it doesn't count
     if (ms > 120) return void (Q.n = Math.min(Q.n, -3)); // came back from another app, or a one-off hiccup (a longer grace already given stands)
+    if (performance.now() < (window.DANGLEBUSY || 0)) return void (Q.n = Math.min(Q.n, -3)); // the browser is busy with something that is not the picture (programs for the first replay, music being unpacked)
     if (Q.n < 0) return void (Q.n = Math.min(0, Q.n + ms / 16.7)); // a grace is a stretch of time (counted in sixtieths): not twice as long on a phone that runs at half the pace, nor half as long on a fast screen
     Q.n++;
     if (Q.n == 1) Q.sum = Q.slow = Q.hi = 0;
@@ -10623,9 +11880,7 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
       Q.floor = true;
       Q.cut = false;
       Q.dpr = Q.full;
-      R.setPixelRatio(Q.dpr);
-      size();
-      Q.n = -6;
+      qset();
       return;
     }
     if (Q.held && Math.abs(a - Q.held) < 0.06 * a && Q.hi < a * 1.35) return; // still the steady beat the phone itself keeps: nothing to give up for
@@ -10638,9 +11893,7 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
       if (Q.back) return; // once a visit: a phone whose own pace changes from screen to screen must not see the picture go soft and sharp by turns
       Q.back = true;
       Q.dpr = Q.full;
-      R.setPixelRatio(Q.dpr);
-      size();
-      Q.n = -6;
+      qset();
       try {
         localStorage.removeItem('dangle-q3');
       } catch {}
@@ -10667,13 +11920,16 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
     u.ms = u.n = u.late = 0;
     Q.was = a;
     Q.full = Q.dpr;
-    Q.dpr = Math.max(low, Math.round(Math.min(Q.dpr - 0.2, Q.dpr * Math.sqrt(15 / a)) * 20) / 20);
-    R.setPixelRatio(Q.dpr);
-    size();
-    Q.n = -6;
+    Q.dpr = Math.max(low, Math.round(Math.min(Q.dpr - (ENG.qc && Q.slow >= 10 ? 0.4 : 0.2), Q.dpr * Math.sqrt(15 / a)) * 20) / 20);
+    if (ENG.qc && u.st && u.st.length) {
+      // a step back up did not hold: back to where it was before that step, no more steps up this visit, and that level is this device's ceiling from now on
+      Q.dpr = Q.ceil = Math.max(low, Math.min(Q.full, u.st.pop()));
+      u.hold = now + 36e5;
+    }
+    qset();
     if (!S.user) return; // only what happens in play counts for the next visit (which then tries a step sharper: a bad moment mustn't last)
     try {
-      localStorage.setItem('dangle-q3', JSON.stringify({ d: Q.dpr, t: Date.now() }));
+      localStorage.setItem('dangle-q3', qnote());
     } catch {}
   }
   // Is this a slow device? Counted in rounds of 900 frames in play. Slow: more than 7 in 100 late; two such rounds running make the first step, one is enough for each after it.
@@ -10945,8 +12201,11 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
           let c = i * w.length;
           for (const [n] of use) for (let d = 0; d < Math.min(3, A[n].itemSize); d++) at[c++] = A[n].getComponent(i, d);
         }
-        const ix = new Uint32Array(g.index.array),
-          [few] = MO.simplifyWithAttributes(ix, ps, 3, at, w.length, w, null, Math.floor((ix.length * part) / 3) * 3, err);
+        const H = g.hold || [], // his face and his cage stay as they are, and inside the mask no ink line is drawn
+          ix = new Uint32Array(hull ? g.index.array.filter((a, i, I) => !(H[I[i - (i % 3)]] & 1)) : g.index.array),
+          lock = g.hold ? Uint8Array.from(H, (h) => h == 1 || h == 2) : null,
+          kept = lock ? ix.reduce((n, a) => n + lock[a], 0) : 0,
+          [few] = MO.simplifyWithAttributes(ix, ps, 3, at, w.length, w, lock, Math.floor(((ix.length - kept) * part + kept) / 3) * 3, err);
         e = new T.BufferGeometry();
         for (const p in g) if (Object.hasOwn(g, p) && !Object.hasOwn(e, p)) e[p] = g[p]; // whatever the game has hung on it
         e.userData = g.userData;
@@ -11009,8 +12268,8 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
       solid(99, 0, 99); // sort his shape into patches now, not on the first shot
       {
         // (a list made beforehand, one number after the other as the step from the last; taken only if the shell is the one it was made for)
-        const few = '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',
-          was = [12528, 2448];
+        const few = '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AS8CMC8yAS8CMC8yAS8CMC8yAS8CMC8yAS8CMC8yAS8CMC8yAS8CMC8yAS8GLCsuASsyAykMJiUqAyUGJCMmASMCJCMmASMCJCMmASMCJCMmASMCJCMmASMCJCMmASMCJCMmASMCJCMmASMCJCMmASMCJCMmASMCJCMmASMCJCMmASMCJCMmASMEIiEoBTIrJwQEKCcsAycCKiksASkCKiksASkCKiksASkCKiksASkCKiksASkCKiksASkCKiksASkCKiksASkCKiksASkCKiksASkCKiksASkCKiksASkCKiksASkGJiUoASUsAwQCBTQtASMEKikuAykCLCsuASsCLCsuASsCLCsuASsCLCsuASsCLCsuASsCLCsuASsCLCsuASsCLCsuASsCLCsuASsCLCsuASsCLCsuASsCLCsuASsCLCsuASsCLCsuASsGKCcqAScuAwQCBQoDASUEMjE4BTECNjUCNDM4AzMCNjUCNDM4AzMCNjUCNDM2ATMCNDM2ATMCNDM2ATMCNDM2ATMCNDM2ATMCNDM2ATMCNDM2ATMCNDM2ATMCNDM2ATMCNDM2ATMGMC8yAS8ELi0wAS00AwQCBQoCBQQDAQwDAUA9BDUGOjlABTkEPDtAAzsEPDtAAzsCPj1CAz0CQD8CPj1CAz0CQD8CPj0CPDtCBTsCQD8CPj1CAz0CQD8CPj0CPDtCBTsCQD8GOjk+AzkGODdABzc+AgQCBQQDAS8GNjU+BzUEOjk+AzkEOjkENjU8BTUEODc+BTcGODc8AzcEODc+BTcGODc8AzcEODcIMC86CS8GNC8ILCs2CSsEMjE6BzEGNDMGLi02By0EMjE4BTEGMjEELi04CS0KLi00BSk+CTMKNDMILCs8DysINDMGLi0+Dy0KNDMGLi00BTQCBQQDAiUqAScsASkEKCcqAScGJCMmASMGIB8iAR8GHBseARsKFAQDEwQGEA8SAQ8CEA8SAQ8CEA8SAQ8CEA8SAQ8CEA8SAQ8CEA8SAQ8EDgQDDQICEA8SAQ8CEA8SAQ8CEA8SAQ8CEA8SAQ8CEA8SAQ8CEA8SAQ8EDhQTDQICEA8SAQ8CEA8SAQ8CEA8SAQ8CEA8SAQ8CEA8SAQ8CEA8SAQ8UARQTAg0CEA8SAQ8CEA8SAQ8CEA8SAQ8CEA8SAQ8CEA8SAQ8CEA8SAQ8UAQQDAg0CEA8SAQ8CEA8SAQ8CEA8SAQ8CEA8SAQ8CEA8SAQ8CEA8SAQ8EDgQDDQICEA8SAQ8CEA8SAQ8CEA8SAQ8CEA8SAQ8CEA8SAQ8CEA8SAQ8EDgQDDQICEA8SAQ8CEA8SAQ8CEA8SAQ8CEA8SAQ8CEA8SAQ8CEA8SAQ8EDhQTDQICEA8SAQ8CEA8SAQ8CEA8SAQ8CEA8SAQ8CEA8SAQ8CEA8SAQ8UAQQDAg==',
+          was = [6996, 1456];
         G.traverse((o) => {
           const g = o.geometry;
           if (!o.isMesh || !g.index || g.index.count != was[0] || g.attributes.position.count != was[1]) return;
@@ -11408,6 +12667,7 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
       if (two) (m.side = side), (m.needsUpdate = true);
       R.setRenderTarget(to);
       R.compile(o, cam, scene);
+      window.DANGLEBUSY = performance.now() + 1000; // (the pace judge: a program being made is not the picture's fault)
       R.setRenderTarget(was);
       if (two) (m.side = T.DoubleSide), (m.needsUpdate = true);
       yield 1;
@@ -11561,7 +12821,11 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
     return { S_, names: ['gear', 'lower', 'th', 'tc', 'lh', 'lc', 'cR', 'cL', 'aR', 'aL', 'puck', 'gl', 'blade'], gk: S_.filter((_, i) => i % 2 == 0).map((s) => [s.t, 0, 1.2]), fakes: [], first: 0, off: 2.9, hit: 3.25, kind: 'goal', side: -1, hand: -1, joy: 0, lead: 0.4, soft: false, THIGH: 0.5, net: [0, 0, 0] };
   };
   async function rpAhead() {
-    if (still || !host.idle || LITE[1] || SLOW.light) return; // (no replays; or a device whose shapes are still being made lighter: there it waits for the first shot)
+    if (still || !host.idle || LITE[1]) return; // (no replays)
+    if (SLOW.light) {
+      if (typeof slimmed == 'undefined' || !slimmed) return; // (without apply_engine.py's note of when the lighter shapes are done: as before, at the first shot)
+      await slimmed;
+    }
     while (!RP.ready && !RP.no) {
       await host.idle();
       if (!window.DANGLEBODY) {
@@ -11570,7 +12834,7 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
       }
       if (host.on && S.user && !(S.wait && RP.done)) continue;
       RP.going = true; // (the rink behind waits for this second)
-      rpWork(6);
+      rpWork(host.soon && host.soon() ? 2.5 : 6);
     }
     RP.going = false;
     if (RP.no || !RP.body || !RP.body.bake) return;
@@ -11654,10 +12918,16 @@ float b=a+(d-.5)*(.25+u.y*.75)*(1.+uF*u.y*1.3),s=smoothstep(.14,.32,b);if(s<.02)
         while (f < 0.85 && Math.atan2(r * Math.sin(f), d + r * Math.cos(f)) < 0.205) f += 0.01;
         RP.fi = f;
       }
-      const e = Math.max(0, RP.t - let9), c = rpWay(Math.min(RP.t, let9) + 0.42 * e + 0.145 * (1 - Math.exp(-e / 0.25)), (RP.w2 ||= {})), th = Math.atan2(o.x, o.z) + (sc ? sc.fi : m1 * RP.fi), w = F9 ? 0 : smooth(RP.off - 0.03, RP.hit + 0.10, RP.t), g = rpGoal();
+      const e = Math.max(0, RP.t - let9), c = rpWay(Math.min(RP.t, let9) + 0.42 * e + 0.145 * (1 - Math.exp(-e / 0.25)), (RP.w2 ||= {})), th = (() => {
+          const a0 = Math.atan2(o.x, o.z); let f = sc ? sc.fi : m1 * RP.fi; if (F9 || !RPSEE) return a0 + f;
+          const an = (x, z, f) => { const X = x + Math.sin(a0 + f) * D9, Z = z + Math.cos(a0 + f) * D9, v = Math.atan2(RP.g9x - X, Z) - Math.atan2(x - X, Z - z); return Math.atan2(Math.sin(v), Math.cos(v)); };
+          if (RP.g9K !== RP.off + RP.hit) (RP.g9K = RP.off + RP.hit), (RP.g9x = net.getWorldPosition(RP.v1 ||= V()).x), (RP.g9 = 0.27); // (so far apart they still fit into a tall picture)
+          for (let k = 0; k < 8; k++) { const v = an(c.x, c.z, f), q = Math.abs(v) - RP.g9; if (q < 0.002) break; f += Math.sign(v) * q * (an(c.x, c.z, f + 0.05) > v ? -1 : 1) * 1.1; }
+          return a0 + f;
+        })(), w = F9 ? 0 : smooth(RP.off - 0.03, RP.hit + 0.10, RP.t), g = rpGoal();
       RP.cam.set(clamp(c.x + Math.sin(th) * D9, -12, 12), H, c.z + Math.cos(th) * D9);
       const A = (RP.v1 ||= V()).set(b.x, 0.72, b.z).sub(RP.cam), B = (RP.v2 ||= V()).set(g.x, g.y, g.z).sub(RP.cam), la = Math.hypot(A.x, A.z), lb = Math.hypot(B.x, B.z),
-        aa = Math.atan2(A.x, -A.z), dab = Math.atan2(Math.sin(Math.atan2(B.x, -B.z) - aa), Math.cos(Math.atan2(B.x, -B.z) - aa)), fit = Math.min(1, Math.max(0.40, (0.50 - 1.02 / la) / Math.max(0.01, Math.abs(dab)))), /* (never so far over to the goalie that he himself is cut off) */ ab = aa + dab * mix(0.40, 1, Math.max(seeG * (fit - 0.40) / 0.60, F9 ? 0 : smooth(RP.off - 0.16, Math.max(RP.off + 0.06, Math.min(RP.hit, RP.off + 0.14)), RP.t))), /* (while he loads it is his picture: the net only comes into it as he lets go) */ ma = mix(1.02, 0.66, w) / la, mb = mix(0.12, 0.75, w) / lb, lo = Math.min(aa - ma, ab - mb), hi = Math.max(aa + ma, ab + mb), // (room for the leg behind him and for the stick; the whole net once the puck is on its way)
+        aa = Math.atan2(A.x, -A.z), dab = Math.atan2(Math.sin(Math.atan2(B.x, -B.z) - aa), Math.cos(Math.atan2(B.x, -B.z) - aa)), fit = Math.min(1, Math.max(0.40, ((F9 || !RPSEE ? 0.50 : 0.60) - 1.02 / la) / Math.max(0.01, Math.abs(dab)))), /* (never so far over to the goalie that he himself is cut off) */ ab = aa + dab * mix(0.40, 1, Math.max((F9 || !RPSEE ? seeG : 1) * (fit - 0.40) / 0.60, F9 ? 0 : smooth(RP.off - 0.16, Math.max(RP.off + 0.06, Math.min(RP.hit, RP.off + 0.14)), RP.t))), /* (while he loads it is his picture: the net only comes into it as he lets go) */ ma = mix(1.02, 0.66, w) / la, mb = mix(F9 || !RPSEE ? 0.12 : 0.62, 0.75, w) / lb, gp = F9 || !RPSEE ? null : G.getWorldPosition(RP.v4 ||= V()).sub(RP.cam), lg = gp ? Math.hypot(gp.x, gp.z) : 1, ag = gp ? aa + Math.atan2(Math.sin(Math.atan2(gp.x, -gp.z) - aa), Math.cos(Math.atan2(gp.x, -gp.z) - aa)) : 0, mg = (0.62 / lg) * (1 - w), /* (the man in the net himself, pads and all, until the puck is on its way) */ lo = gp ? mix(Math.min(aa - ma, ab - mb, ag - mg), Math.min(aa - ma, ab - mb), w) : Math.min(aa - ma, ab - mb), hi = gp ? mix(Math.max(aa + ma, ab + mb, ag + mg), Math.max(aa + ma, ab + mb), w) : Math.max(aa + ma, ab + mb), // (room for the leg behind him and for the stick; the whole net once the puck is on its way)
         asp = Math.min(1, innerWidth / innerHeight), f0 = F9 ? 51 : mix(58, mix(46, 53, nr), w), need = 114.592 * Math.atan(Math.tan(Math.min(1.2, hi - lo) / 2) / asp), n = need - f0, // (he and the mouth of the net stay in the picture together, however he glides on)
         fw = f0 + (n > 3 ? n : n > -3 ? ((n + 3) * (n + 3)) / 12 : 0), fv = fw > 60 ? 60 + 8 * Math.tanh((fw - 60) / 8) : fw, hw = Math.atan(Math.tan(fv / 114.592) * asp), sl = Math.max(0.004, hw - (hi - lo) / 2), y = (lo + hi) / 2 + sl * Math.tanh((mix(aa, ab, mix(0.34, 0.70, w)) - (lo + hi) / 2) / sl),
         pt = mix(Math.atan2(A.y, la), Math.atan2(B.y, lb), mix(0.50, 0.72, w));
@@ -11990,6 +13260,8 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
     RP.act0 = RP.act;
     RP.planK = k;
   }
+  // how much sooner the replay goes over to the picture with the goalie in it, in seconds of the rush (0: the cut as it was up to 0.60). Tried: 0.25, 0.35, 0.45, 0.7
+  const RPSEE = 0.35;
   function rpStart() {
     rpFar();
     rpMats();
@@ -12026,6 +13298,11 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
     // from well up the ice and nothing left out in between: the way in (4), his moves one after another in one go (7, a drag from close by: 8), the shot until the puck is in the mesh in one take (9), then him (10)
     const s0 = off - 0.60, end = RP.body && RP.body.till ? RP.body.till() : h + 1.3, bm = RP.bm, A = Math.max(t0 + 0.02, off - 3.9), drag = dg && dg.a - 0.55 > t0,
       s9 = (() => { // (where the shot takes over: in the calmest moment before it, never in the middle of a touch)
+        if (RPSEE) { // (a beat where one move is over and the next has not begun: never with the puck half way across)
+          const P = (RP.body && RP.body.track && RP.body.track.pull) || [], m0 = drag ? Math.max(Math.min(dg.b, off - 0.62), off - 0.47 - RPSEE) : off - 0.47 - RPSEE; let b = 9, r = m0;
+          for (let t = Math.max(t0 + 0.3, m0 - (drag ? 0.02 : 0.40)); t <= Math.min(off - 0.36, m0 + 0.16); t += 0.02) { let c = Math.abs(t - m0) * (t > m0 ? 1.4 : 0.7) + 0.25 * rpBusy(t); for (const p of P) c += 0.9 * smooth(p.a - 0.02, p.a + 0.05, t) * (1 - smooth(p.b - 0.05, p.b + 0.02, t)); if (c < b) (b = c), (r = t); }
+          return r;
+        }
         let b = 9, r = s0;
         for (let t = Math.max(s0 - 0.04, drag ? Math.min(dg.b - 0.04, off - 0.50) : 0); t <= off - (drag ? 0.49 : 0.33); t += 0.02) { const c = rpBusy(t) + 0.6 * ((t - s0) / 0.28); if (c < b) (b = c), (r = t); }
         return r;
@@ -12036,7 +13313,7 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
     const a7 = pre && pre[0] < e7 - 0.45 ? (pre[0] - 0.06 - A > 0.5 ? pre[0] - 0.06 : A) : e7;
     if (a7 > A + 0.3) add(4, A, a7, 1.12, 1.12); /* (a little quicker on the way in: the time goes to the finish) */
     if (a7 < e7) add(7, a7, e7, 0.9, 0.9);
-    if (drag) add(8, e7 - 0.02, Math.max(dg.b + 0.05, s9), 0.78, 0.78);
+    if (drag) add(8, e7 - 0.02, Math.max(dg.b + (RPSEE ? 0 : 0.05), s9), 0.78, 0.78);
     // a fake shot is a moment of its own. When the goalie goes for it, it is seen from behind him with the goalie in the picture, and in one go with the shot if that comes soon; otherwise from low in front, where the load shows best
     RP.fk = null;
     const fks = RP.body && RP.body.fakes ? RP.body.fakes().filter((f) => f.t - 0.5 > t0 && f.t < off - 0.36 && !(drag && f.t > dg.a - 0.45)) : [], fk = fks.filter((f) => f.bite).pop() || fks.pop();
@@ -12176,9 +13453,9 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
     if (RP.soft) {
       // still under some 11 pictures a second: then it is no pleasure, and this visit has no more of them
       const now = performance.now();
-      if (RP.at && now - RP.at < 1000 && ++RP.fn > 8) RP.fr = RP.fr ? RP.fr * 0.93 + (now - RP.at) * 0.07 : now - RP.at;
+      if (RP.at && RP.ran > 1 && now - RP.at < 1000 && ++RP.fn > 8) RP.fr = RP.fr ? RP.fr * 0.93 + (now - RP.at) * 0.07 : now - RP.at;
       RP.at = now;
-      if (RP.fn > 40 && RP.fr > 90 && !RP.cutT) (RP.no = true), rpWipe(rpStop);
+      if (RP.fn > 40 && RP.fr > 90 && !RP.cutT) (RP.slowN = (RP.slowN | 0) + 1) > 2 && (RP.no = true), rpWipe(rpStop);
     }
     Q.n = Math.min(Q.n, -20); // (frames of a replay say nothing about how sharp play can be)
     let q = RP.seg[RP.si];
@@ -12191,7 +13468,7 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
     }
     const near = RP.t - RP.hit,
       fv = RP.fk ? RP.t - RP.fk.t : 9, slowF = (v) => (fv > -0.5 && fv < 0.7 ? mix(mix(v, 0.50, smooth(-0.40, -0.16, fv) * (1 - smooth(0.42, 0.62, fv))), 0.20, smooth(0.02, 0.09, fv) * (1 - smooth(0.25, 0.33, fv))) : v), // (the load is seen, what he sells and where he stops even more)
-      v = slowF(q.view == 7 ? mix(1.06, mix(0.58, 0.42, rpSmall(RP.t)), rpBusy(RP.t)) : q.view == 8 ? mix(mix(q.v, 0.36, smooth(RP.dg.a - 0.20, RP.dg.a + 0.03, RP.t) * (1 - smooth(RP.dg.b - 0.10, RP.dg.b + 0.12, RP.t))), 1, RP.dg.h1 ? smooth(RP.dg.h0 - 0.05, RP.dg.h0 + 0.20, RP.t) * (1 - smooth(RP.dg.h1 - 0.22, RP.dg.h1, RP.t)) : 0) /* (held: the time he waits runs at its own speed) */ : q.view == 9 ? mix(mix(q.v, 0.50, smooth(RP.off + 0.04, RP.off + 0.14, RP.t) * (1 - smooth(RP.off + 0.26, RP.off + 0.40, RP.t))), 0.22, smooth(RP.off - 0.20, RP.off - 0.11, RP.t) * (1 - smooth(RP.off + 0.05, RP.off + 0.14, RP.t))) /* (the load at speed, the release slowly, the finish has a moment to be seen) */ : near > -0.1 && near < 0.14 ? q.slow : q.view == 0 && near > 0.14 ? mix(q.v, 0.72, smooth(0.2, 0.45, near)) : q.v); // (once it is in, on to his stop: a little quicker)
+      v = slowF(q.view == 7 ? mix(1.06, mix(0.58, 0.42, rpSmall(RP.t)), rpBusy(RP.t)) : q.view == 8 ? mix(mix(q.v, 0.36, smooth(RP.dg.a - 0.20, RP.dg.a + 0.03, RP.t) * (1 - smooth(RP.dg.b - 0.10, RP.dg.b + 0.12, RP.t))), 1, RP.dg.h1 ? smooth(RP.dg.h0 - 0.05, RP.dg.h0 + 0.20, RP.t) * (1 - smooth(RP.dg.h1 - 0.22, RP.dg.h1, RP.t)) : 0) /* (held: the time he waits runs at its own speed) */ : q.view == 9 ? mix(mix(RPSEE && RP.t < RP.off - 0.20 ? mix(1, 0.62, rpBusy(RP.t) * (1 - smooth(RP.off - 0.40, RP.off - 0.24, RP.t))) * q.v : q.v, 0.50, smooth(RP.off + 0.04, RP.off + 0.14, RP.t) * (1 - smooth(RP.off + 0.26, RP.off + 0.40, RP.t))), 0.22, smooth(RP.off - 0.20, RP.off - 0.11, RP.t) * (1 - smooth(RP.off + 0.05, RP.off + 0.14, RP.t))) /* (the load at speed, the release slowly, the finish has a moment to be seen) */ : near > -0.1 && near < 0.14 ? q.slow : q.view == 0 && near > 0.14 ? mix(q.v, 0.72, smooth(0.2, 0.45, near)) : q.v); // (once it is in, on to his stop: a little quicker)
     RP.v = RP.ran == dt ? v : mix(RP.v, v, 1 - Math.exp(-dt * 14));
     RP.segT += dt;
     const t9 = RP.t;
@@ -12338,10 +13615,17 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
       return;
     }
     step(dt);
+    offBody(dt);
+    const bx_ = S.bx,
+      bz_ = S.bz;
+    S.bx += OFS.x;
+    S.bz += OFS.z;
     poseGear(dt);
     poseCam();
     draw();
     rpNote(dt);
+    S.bx = bx_;
+    S.bz = bz_;
   }
   // Before anyone plays, two rushes are run through out of sight: one saved, one scored, each with its stop. The engine compiles as it goes and the graphics
   // chip prepares each kind of drawing the first time it meets it. Done here, the first real rush is as smooth as the tenth. It stops for breath after each frame.
@@ -12872,7 +14156,7 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
     };
   })();
   await breathe();
-  if (LITE[1] || SLOW.light) slim(); // (in its own time: the picture is the same either way)
+  const slimmed = LITE[1] || SLOW.light ? slim().catch(() => {}) : null; // (in its own time: the picture is the same either way)
   lean();
   await breathe();
   if (!calm && $('home').animate) glints();
@@ -12942,8 +14226,11 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
     if (s.k) [Q.held, Q.cut, Q.was, Q.full, Q.back] = s.k;
     Q.twice = false;
     if (s.r === false) Q.refl = false;
-    R.setPixelRatio(Q.dpr);
-    size();
+    if (!(ENG.kp && host.dim === dimNow(Q.dpr))) {
+      R.setPixelRatio(Q.dpr);
+      size();
+    }
+    host.dim = '';
     r1 = performance.now();
     $('call').classList.remove('on');
     S.t = s.t;
@@ -12966,12 +14253,16 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
     DANGLE.prof?.event?.(`shown: buffers ${(r1 - r0).toFixed(0)} ms, first picture ${(performance.now() - r1).toFixed(0)} ms`);
   };
   // a thumb is coming down on the switch: grow the picture buffers back and draw one picture out of sight now, so the switch itself has nothing left to wait for
-  host.wake = (q) => {
+  const dimNow = (v) => innerWidth + 'x' + innerHeight + '@' + v; // (what the buffers were made for: kept ones are only reused as they are)
+  host.wake = (q, part) => {
     if (host.on) return;
     const t = performance.now();
-    R.setPixelRatio(q || Q.dpr);
-    size();
-    frame(1 / 60);
+    if (part != 2 && !(ENG.kp && host.dim === dimNow(q || Q.dpr))) {
+      R.setPixelRatio(q || Q.dpr);
+      size();
+      host.dim = ENG.kp ? dimNow(q || Q.dpr) : '';
+    }
+    if (part != 1) frame(1 / 60);
     DANGLE.prof?.event?.(`woken early: ${(performance.now() - t).toFixed(0)} ms`);
   };
   await breathe();
@@ -12980,6 +14271,8 @@ vec2 e_=min(c.xy,1.-c.xy);return s/18.*mix(.60,.40,smoothstep(.15,1.6,h))*smooth
   rpAhead();
   host.rest = () => {
     if (RP.on) rpStop();
+    if (ENG.kp && !window.DANGLEGENTLE && !window.DANGLESAFE) return void (host.dim = dimNow(R.getPixelRatio())); // (kept as they are: showing it again costs the chip nothing)
+    host.dim = '';
     // out of sight: keep everything built, but let go of the big picture buffers
     R.setPixelRatio(1);
     R.setSize(8, 8, false);

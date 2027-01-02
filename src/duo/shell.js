@@ -436,14 +436,31 @@
       // ...and the rink itself is woken: full-size buffers and one picture drawn out of sight (the first switch stalled 120 ms on a phone doing this as the wipe began).
       // If the thumb slides off and nothing is switched, it is put away again.
       if (o.ready && o != live && !busy && o.wake) {
-        try {
-          o.wake(live.state?.().q);
-        } catch {}
+        const q = live.state?.().q;
+        if (!(window.DANGLEENG && window.DANGLEENG.ws))
+          try {
+            o.wake(q);
+          } catch {}
+        else
+          // (not inside the touch: the buffers in the next frame, the picture out of sight in the one after; a switch that gets there first does it all itself)
+          requestAnimationFrame(() => {
+            if (o == live || busy) return;
+            try {
+              o.wake(q, 1);
+            } catch {}
+            requestAnimationFrame(() => {
+              if (o == live || busy) return;
+              try {
+                o.wake(q, 2);
+              } catch {}
+            });
+          });
         clearTimeout(o.nap);
         o.nap = setTimeout(() => o != live && !busy && o.rest?.(), 3000);
       }
     });
     h.quick = () => h.rush;
+    h.soon = () => performance.now() < IN + 2050; // the opening screen is still settling in: work behind it in smaller bites
     // waits for a quiet moment, and then for the frame after it to have been drawn
     h.pause = () =>
       new Promise((r) => {
@@ -464,7 +481,7 @@
       new Promise((r) => {
         const go = () => {
           if (h.dead) return; // (never again)
-          if (up && performance.now() > IN + 2050 && resting() && !document.hidden && !live.root.classList.contains('rp') && (h == live || !live.ahead?.())) requestAnimationFrame(() => setTimeout(r, 0));
+          if (up && performance.now() > IN + (h == live && !window.DANGLEGENTLE ? 700 : 2050) && resting() && !document.hidden && !live.root.classList.contains('rp') && (h == live || (!live.ahead?.() && /\btitle\b/.test(live.root.className)))) requestAnimationFrame(() => setTimeout(r, 0));
           else setTimeout(go, Math.min(400, Math.max(60, hush - performance.now() + 5)));
         };
         go();
